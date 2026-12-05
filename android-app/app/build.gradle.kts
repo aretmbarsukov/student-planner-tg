@@ -15,8 +15,8 @@ android {
         applicationId = "com.studentplanner.widget"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     signingConfigs {
@@ -25,6 +25,8 @@ android {
             storePassword = releaseStorePassword
             keyAlias = releaseKeyAlias
             keyPassword = releaseKeyPassword
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 

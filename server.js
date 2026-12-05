@@ -1083,7 +1083,7 @@ function platformForUser(userId) {
 function mainKeyboard(lang, ctx = null) {
   const keyboard = new InlineKeyboard();
   if (WEBAPP_URL) {
-    const platform = ctx && userPlatforms.get(ctx.from.id) === "android" ? "android" : "ios";
+    const platform = ctx && ctx.from ? platformForUser(ctx.from.id) : "ios";
     keyboard.webApp(tr(lang, "openBuilder"), `${WEBAPP_URL}?lang=${lang}&platform=${platform}`).row();
   }
   keyboard.text(tr(lang, "aiPromptButton"), `prompt:${lang}`).row();
@@ -1207,51 +1207,122 @@ async function sendPlanner(chatId, code, normalized, lang) {
   await sendGuide(chatId, lang);
 }
 
+const APK_CACHE_TTL_MS = 10 * 60 * 1000;
+let cachedApkFileId = null;
+let cachedApkAt = 0;
+
+function apkDownloadKeyboard(lang) {
+  if (!APK_URL) return undefined;
+  const label = {
+    uk: "⬇️ Скачати APK через браузер",
+    ru: "⬇️ Скачать APK через браузер",
+    en: "⬇️ Download APK in browser"
+  }[lang] || "⬇️ Download APK in browser";
+  return new InlineKeyboard().url(label, APK_URL);
+}
+
+function isValidApkBuffer(buffer) {
+  return Boolean(buffer && buffer.length > 1024 && buffer[0] === 0x50 && buffer[1] === 0x4b);
+}
+
+async function fetchApkBuffer() {
+  if (fs.existsSync(APK_PATH)) {
+    const localBuffer = fs.readFileSync(APK_PATH);
+    if (isValidApkBuffer(localBuffer)) return localBuffer;
+  }
+  if (!APK_URL) return null;
+  try {
+    const headers = process.env.GITHUB_TOKEN
+      ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+      : {};
+    const response = await fetch(APK_URL, {
+      headers,
+      signal: AbortSignal.timeout(25000)
+    });
+    if (!response.ok) {
+      console.warn(`Android APK download failed: HTTP ${response.status}`);
+      return null;
+    }
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!isValidApkBuffer(buffer)) {
+      console.warn("Android APK download returned an invalid archive");
+      return null;
+    }
+    return buffer;
+  } catch (error) {
+    console.error("Android APK download failed:", error.message);
+    return null;
+  }
+}
+
 function androidInstallText(lang, importLink) {
   const copy = {
-    uk: "1. Дозволь установку застосунків із цього джерела в налаштуваннях Android.\n2. Відкрий StudentPlanner.apk і встанови застосунок.\n3. Натисни посилання імпорту або імпортуй JSON у застосунку.\n4. Додай віджет Student Planner на головний екран.",
-    ru: "1. Разреши установку приложений из этого источника в настройках Android.\n2. Открой StudentPlanner.apk и установи приложение.\n3. Нажми ссылку импорта или импортируй JSON в приложении.\n4. Добавь виджет Student Planner на главный экран.",
-    en: "1. Allow installs from this source in Android settings.\n2. Open StudentPlanner.apk and install it.\n3. Tap the import link or import the JSON in the app.\n4. Add the Student Planner widget to your home screen."
+    uk: "1. Якщо Telegram не відкриває APK, натисни «Скачати APK через браузер» під файлом вище і відкрий завантажений файл у Файлах.\n2. Дозволь установлення з цього джерела в налаштуваннях Android.\n3. Відкрий StudentPlanner.apk і встанови застосунок.\n4. Імпортуй файл StudentPlanner-config.json (або посилання вище) і додай віджет на головний екран.",
+    ru: "1. Если Telegram не открывает APK, нажми «Скачать APK через браузер» под файлом выше и открой файл в Загрузках.\n2. Разреши установку из этого источника в настройках Android.\n3. Открой StudentPlanner.apk и установи приложение.\n4. Импортируй файл StudentPlanner-config.json (или ссылку выше) и добавь виджет на главный экран.",
+    en: "1. If Telegram cannot open the APK, tap “Download APK in browser” under the file above and open it from Downloads.\n2. Allow installs from this source in Android settings.\n3. Open StudentPlanner.apk and install it.\n4. Import StudentPlanner-config.json (or use the link above) and add the widget to your home screen."
   };
   const title = { uk: "📱 Встановлення Android", ru: "📱 Установка Android", en: "📱 Android setup" }[lang] || "📱 Android setup";
-  return `<b>${title}</b>\n\n<a href="${escapeHtml(importLink)}">Імпортувати розклад одним дотиком</a>\n\n${escapeHtml(copy[lang] || copy.en)}`;
+  const linkLabel = {
+    uk: "🔗 Імпортувати розклад одним дотиком",
+    ru: "🔗 Импортировать расписание в одно касание",
+    en: "🔗 One-tap schedule import"
+  }[lang] || "🔗 One-tap schedule import";
+  const linkLine = importLink
+    ? `\n\n<a href="${escapeHtml(importLink)}">${linkLabel}</a>`
+    : "";
+  return `<b>${title}</b>${linkLine}\n\n${escapeHtml(copy[lang] || copy.en)}`;
 }
 
 async function sendAndroidPlanner(api, chatId, normalized, lang) {
   const configJson = JSON.stringify(normalized, null, 2);
   const encoded = Buffer.from(configJson, "utf8").toString("base64")
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  const importLink = `studentplanner://import?data=${encoded}`;
-  let apkBuffer = null;
-  if (fs.existsSync(APK_PATH)) {
-    apkBuffer = fs.readFileSync(APK_PATH);
-  } else if (APK_URL) {
+  const httpsImportLink = WEBAPP_URL && encoded.length <= 1800
+    ? `${WEBAPP_URL}/import?data=${encoded}`
+    : "";
+  const keyboard = apkDownloadKeyboard(lang);
+
+  let apkDelivered = false;
+  if (cachedApkFileId && Date.now() - cachedApkAt < APK_CACHE_TTL_MS) {
     try {
-      const headers = process.env.GITHUB_TOKEN
-        ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
-        : {};
-      const response = await fetch(APK_URL, { headers });
-      if (response.ok) apkBuffer = Buffer.from(await response.arrayBuffer());
-      else console.warn(`Android APK download failed: HTTP ${response.status}`);
+      await api.sendDocument(chatId, cachedApkFileId, keyboard ? { reply_markup: keyboard } : undefined);
+      apkDelivered = true;
     } catch (error) {
-      console.error("Android APK download failed:", error.message);
+      console.warn("Cached APK file_id failed, refreshing:", error.message);
+      cachedApkFileId = null;
+      cachedApkAt = 0;
     }
   }
-  if (apkBuffer) {
-    await api.sendDocument(chatId, new InputFile(apkBuffer, "StudentPlanner.apk"));
-  } else {
-    const apkUrl = APK_URL || "https://github.com";
-    await api.sendMessage(chatId, `⚠️ APK тимчасово недоступний. Завантаж його тут: ${escapeHtml(apkUrl)}`, {
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true }
-    });
+
+  if (!apkDelivered) {
+    const apkBuffer = await fetchApkBuffer();
+    if (apkBuffer) {
+      const sent = await api.sendDocument(
+        chatId,
+        new InputFile(apkBuffer, "StudentPlanner.apk"),
+        keyboard ? { reply_markup: keyboard } : undefined
+      );
+      if (sent && sent.document && sent.document.file_id) {
+        cachedApkFileId = sent.document.file_id;
+        cachedApkAt = Date.now();
+      }
+      apkDelivered = true;
+    } else {
+      const apkUrl = APK_URL || "https://github.com";
+      await api.sendMessage(chatId, `⚠️ APK тимчасово недоступний. Завантаж його тут: ${escapeHtml(apkUrl)}`, {
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+        ...(keyboard ? { reply_markup: keyboard } : {})
+      });
+    }
   }
+
   await api.sendDocument(chatId, new InputFile(Buffer.from(configJson, "utf8"), "StudentPlanner-config.json"));
-  await api.sendMessage(chatId, androidInstallText(lang, importLink), {
+  await api.sendMessage(chatId, androidInstallText(lang, httpsImportLink), {
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true }
   });
-  return Boolean(apkBuffer);
+  return apkDelivered;
 }
 
 async function handleConfig(api, chatId, rawConfig, lang, user = null) {
@@ -1267,7 +1338,7 @@ async function handleConfig(api, chatId, rawConfig, lang, user = null) {
   }
 
   try {
-    const platform = user && userPlatforms.get(user.id) === "android" ? "android" : "ios";
+    const platform = user && user.id ? platformForUser(user.id) : "ios";
     if (platform === "android") await sendAndroidPlanner(api, chatId, built.normalized, lang);
     else await sendPlanner(chatId, built.code, built.normalized, lang);
     if (user) incrementGeneratedCount(user.id);
@@ -1462,6 +1533,36 @@ app.use(express.static(PUBLIC_DIR));
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
+});
+
+app.get("/import", (req, res) => {
+  const raw = typeof req.query.data === "string" ? req.query.data.trim() : "";
+  if (!/^[A-Za-z0-9_-]{1,12000}$/.test(raw)) {
+    return res.status(400).type("html").send("<!doctype html><html><body><p>Invalid import data.</p></body></html>");
+  }
+  const deepLink = `studentplanner://import?data=${raw}`;
+  return res.type("html").send(`<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Student Planner Import</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;background:#0b1020;color:#f5f7ff;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;text-align:center}
+    .card{max-width:420px;background:#141b33;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:24px}
+    a.btn{display:inline-block;margin-top:14px;padding:12px 18px;border-radius:12px;background:#2481cc;color:#fff;text-decoration:none;font-weight:700}
+    p{color:#b6c0e0;font-size:14px;line-height:1.45}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Student Planner</h2>
+    <p>Натисни кнопку нижче, якщо застосунок не відкрився автоматично.</p>
+    <a class="btn" href="${escapeHtml(deepLink)}">Відкрити в Student Planner</a>
+  </div>
+  <script>window.location.href = ${JSON.stringify(deepLink)};</script>
+</body>
+</html>`);
 });
 
 function getVerifiedMiniAppUser(initData, expectedUserId) {
