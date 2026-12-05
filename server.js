@@ -16,7 +16,7 @@ const express = require("express");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { Bot, InlineKeyboard, InputFile } = require("grammy");
+const { Bot, InlineKeyboard, InputFile, webhookCallback } = require("grammy");
 
 try {
   require("dotenv").config();
@@ -1078,12 +1078,6 @@ if (bot) {
       { command: "help", description: "How it works" }
     ])
     .catch(() => {});
-
-  bot
-    .start({
-      onStart: info => console.log(`🤖 Bot @${info.username} is running (long polling)`)
-    })
-    .catch(error => console.error("Bot polling failed:", error.message));
 } else {
   console.warn(tr("en", "notConfigured"));
 }
@@ -1095,10 +1089,16 @@ if (bot) {
 const app = express();
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: false }));
+
+const WEBHOOK_ENABLED = Boolean(bot && WEBAPP_URL);
+if (WEBHOOK_ENABLED) {
+  app.post("/webhook", webhookCallback(bot, "express"));
+}
+
 app.use(express.static(PUBLIC_DIR));
 
 app.get("/health", (_req, res) => {
-  res.json({ ok: true, bot: Boolean(bot), webapp: Boolean(WEBAPP_URL) });
+  res.json({ ok: true });
 });
 
 app.post("/api/generate", async (req, res) => {
@@ -1158,12 +1158,28 @@ app.use((_req, res) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, "0.0.0.0", () => {
+  app.listen(PORT, "0.0.0.0", async () => {
     console.log(`🌐 Mini App + API: http://localhost:${PORT}`);
     if (!WEBAPP_URL) {
       console.warn("⚠️  WEBAPP_URL is not set — the WebApp button will be hidden.");
     } else if (!/^https:\/\//i.test(WEBAPP_URL)) {
       console.warn("⚠️  WEBAPP_URL should use HTTPS for Telegram Web Apps.");
+    }
+
+    if (WEBHOOK_ENABLED) {
+      const webhookUrl = `${WEBAPP_URL.replace(/\/$/, "")}/webhook`;
+      try {
+        await bot.api.setWebhook(webhookUrl);
+        console.log(`🔗 Webhook mode active: ${webhookUrl}`);
+      } catch (error) {
+        console.error("Failed to set Telegram webhook:", error.message);
+      }
+    } else if (bot) {
+      bot
+        .start({
+          onStart: info => console.log(`🤖 Bot @${info.username} is running (long polling)`)
+        })
+        .catch(error => console.error("Bot polling failed:", error.message));
     }
   });
 }

@@ -72,7 +72,7 @@ cloudflared tunnel --url http://localhost:3000
 
 Cloudflared prints an HTTPS URL such as `https://random-words.trycloudflare.com`. Put it in `WEBAPP_URL` and restart the server. The link dies when the tunnel closes.
 
-The bot uses long polling, so no webhook or public bot URL is required. The Express server and the bot run in the same process.
+When `WEBAPP_URL` is set, the bot automatically registers a Telegram webhook at `${WEBAPP_URL}/webhook` on startup. Without `WEBAPP_URL`, it falls back to long polling. In both modes the Express server and the bot run in the same process.
 
 ## How it works
 
