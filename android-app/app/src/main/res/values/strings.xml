@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Student Planner</string>
+    <string name="widget_name">Student Planner</string>
+    <string name="tab_schedule">Розклад</string>
+    <string name="tab_tasks">Завдання</string>
+    <string name="tab_grades">Оцінки / Пропуски</string>
+    <string name="tab_design">Дизайн і Імпорт</string>
+    <string name="import_json">Імпортувати JSON</string>
+    <string name="import_clipboard">З буфера</string>
+    <string name="import_file">З файлу</string>
+    <string name="share_preset">Поділитися пресетом</string>
+    <string name="gpa_target">Ціль GPA</string>
+    <string name="attendance">Відвідуваність</string>
+    <string name="theme">Тема</string>
+    <string name="no_data">Немає даних. Імпортуйте конфігурацію з Telegram бота.</string>
+    <string name="current_lesson">Зараз</string>
+    <string name="next_lesson">Далі</string>
+    <string name="break_label">Перерва</string>
+    <string name="tasks">Завдання</string>
+    <string name="exams">Іспити</string>
+</resources>
