@@ -85,6 +85,7 @@ Template (template.js)
 `template.js` is the original Scriptable widget plus:
 
 - an `EMBEDDED_PRESET` slot at the top,
+- a unique `presetId` in every generated preset, so each generated script keeps its own state file and never reuses an older cached schedule,
 - full `uk` / `ru` / `en` / `es` translations,
 - alternating Week 1 / Week 2 support (`timetableB`, `alternatingWeeks`),
 - per-subject rooms,

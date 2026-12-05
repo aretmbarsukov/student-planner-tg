@@ -34,7 +34,7 @@ const WEBAPP_URL = (
 
 const TEMPLATE_PATH = path.join(__dirname, "template.js");
 const PUBLIC_DIR = path.join(__dirname, "public");
-const CONFIG_MARKER = "/*__USER_CONFIG__*/ null";
+const CONFIG_MARKER = /\/\*__USER_CONFIG__\*\/\s*null/;
 const LANGS = ["uk", "ru", "en"];
 
 const SUBJECT_COLORS = [
@@ -825,14 +825,15 @@ function normalizeConfig(raw, lang) {
 
 async function buildScript(config, lang) {
   const normalized = normalizeConfig(config, lang);
+  normalized.presetId = String(Date.now());
   const template = await fs.promises.readFile(TEMPLATE_PATH, "utf8");
-  if (!template.includes(CONFIG_MARKER)) {
+  if (!CONFIG_MARKER.test(template)) {
     throw new Error("template.js is missing the /*__USER_CONFIG__*/ null marker");
   }
   const json = JSON.stringify(normalized)
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
-  const code = template.replace(CONFIG_MARKER, json);
+  const code = template.replace(CONFIG_MARKER, () => json);
   return { code, normalized };
 }
 

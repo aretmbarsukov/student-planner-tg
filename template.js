@@ -29,9 +29,11 @@ const APP_VERSION = "3.0.0";
 const SCHEMA_VERSION = 3;
 const WEEK_STARTS_ON = 1; // Monday
 
-const STATE_FILENAME = "2cfma-schedule-state.json";
-const BACKUP_FILENAME = "student-planner-backup.json";
-const LEGACY_BACKUP_FILENAME = "2cfma-schedule-state-v1-backup.json";
+const STATE_FILENAME = (EMBEDDED_PRESET && EMBEDDED_PRESET.presetId)
+  ? `student-planner-${EMBEDDED_PRESET.presetId}.json`
+  : "student-planner-state.json";
+const BACKUP_FILENAME = STATE_FILENAME.replace(/\.json$/i, "-backup.json");
+const LEGACY_BACKUP_FILENAME = "student-planner-legacy-v1-backup.json";
 const BG_IMAGE_FILENAME = "student-planner-bg.jpg";
 
 const ACCENTS = {
@@ -56,46 +58,8 @@ const SUBJECT_COLOR_PRESETS = [
   { key: "lime",    hex: "#A3E635" }
 ];
 
-// Legacy 2CFMA preset used ONLY when migrating an existing v1 user file
-const LEGACY_2CFMA_PRESET = {
-  institution: "IES Miralcamp",
-  course: "2º Grado Medio",
-  group: "2CFMA",
-  defaultRoom: "A-215",
-  activeDays: [1, 2, 3, 4, 5],
-  slots: [
-    { slot: 1, start: "15:10", end: "16:05" },
-    { slot: 2, start: "16:05", end: "17:00" },
-    { slot: 3, start: "17:00", end: "17:55" },
-    { slot: 4, start: "18:15", end: "19:10" },
-    { slot: 5, start: "19:10", end: "20:05" },
-    { slot: 6, start: "20:05", end: "21:00" }
-  ],
-  breaks: [
-    { id: "brk_legacy_1", afterSlot: 3, start: "17:55", end: "18:15", label: "" }
-  ],
-  subjects: [
-    { id: "dom", name: "Inst. domóticas", teacher: "Jorge Lario Barón", color: "#38BDF8", note: "" },
-    { id: "sos", name: "Sostenibilidad", teacher: "Rosa Rebollo Fernández", color: "#34D399", note: "" },
-    { id: "rad", name: "Radiocomunicación", teacher: "Vicente Mingarro Ramonilles", color: "#A78BFA", note: "" },
-    { id: "emp", name: "Empleabilidad II", teacher: "Rafael Bernal Lluch", color: "#FBBF24", note: "" },
-    { id: "meg", name: "Megafonía y sonor.", teacher: "Jorge Lario Barón", color: "#FB7185", note: "" },
-    { id: "pro", name: "Proyecto Intermod.", teacher: "Rosa Rebollo Fernández", color: "#F97316", note: "" },
-    { id: "opt", name: "Módulo optativo", teacher: "Gabriel", color: "#2DD4BF", note: "" },
-    { id: "cct", name: "CCTV", teacher: "Gabriel", color: "#C084FC", note: "" },
-    { id: "dig", name: "Digitalización GM", teacher: "Rosa Rebollo Fernández", color: "#60A5FA", note: "" }
-  ],
-  timetable: {
-    "1": ["dom", "dom", "dom", "sos", "rad", "rad"],
-    "2": ["emp", "meg", "dom", "dom", "pro", "pro"],
-    "3": ["opt", "opt", "opt", "rad", "rad", "rad"],
-    "4": ["meg", "meg", "emp", "cct", "cct", "cct"],
-    "5": ["emp", "meg", "meg", "dig", "cct", "cct"]
-  }
-};
-
 // ============================================================================
-// 2. LOCALIZATION ENGINE (uk-UA & es-ES)
+// 2. LOCALIZATION ENGINE (uk-UA, ru-RU, en-US, es-ES)
 // ============================================================================
 
 const I18N = {
@@ -1094,13 +1058,13 @@ const I18N = {
     wizStudyTitle: "Información académica",
     wizStudySub: "Introduce los datos básicos de tu curso o grupo",
     wizInstitution: "Centro educativo (opcional)",
-    wizInstitutionPh: "Ej.: IES Miralcamp o Universidad",
+    wizInstitutionPh: "Ej.: Universidad o Instituto",
     wizCourse: "Curso o nivel (opcional)",
     wizCoursePh: "Ej.: 2.º Grado Medio o Bachillerato",
     wizGroup: "Nombre del grupo",
-    wizGroupPh: "Ej.: 2CFMA o Grupo A",
+    wizGroupPh: "Ej.: Grupo A o 10-A",
     wizDefaultRoom: "Aula por defecto",
-    wizDefaultRoomPh: "Ej.: A-215 o 104",
+    wizDefaultRoomPh: "Ej.: 104 o Aula 3",
     wizSlotsCount: "Número de clases al día",
     wizDaysTitle: "Días lectivos",
     wizDaysSub: "Selecciona los días de la semana en los que tienes clase",
@@ -1612,19 +1576,10 @@ function migrateFromLegacyV1(raw, todayISO, now) {
     }
   } catch (e) {}
 
-  const store = createEmptyStore(todayISO, "uk");
-  store.isConfigured = true;
-  store.profile = {
-    institution: LEGACY_2CFMA_PRESET.institution,
-    course: LEGACY_2CFMA_PRESET.course,
-    group: LEGACY_2CFMA_PRESET.group,
-    defaultRoom: LEGACY_2CFMA_PRESET.defaultRoom
-  };
-  store.schedule.activeDays = [...LEGACY_2CFMA_PRESET.activeDays];
-  store.schedule.slots = LEGACY_2CFMA_PRESET.slots.map(s => ({ ...s }));
-  store.schedule.breaks = LEGACY_2CFMA_PRESET.breaks.map(b => ({ ...b }));
-  store.schedule.subjects = LEGACY_2CFMA_PRESET.subjects.map(s => ({ ...s }));
-  store.schedule.timetable = JSON.parse(JSON.stringify(LEGACY_2CFMA_PRESET.timetable));
+  // v1 files only stored tasks, exams, overrides and settings — the schedule
+  // itself lived in the old script. Start from a clean, generic store and
+  // preserve only the user's own data below.
+  const store = validateAndSanitizeStore(raw, todayISO);
 
   if (raw.overrides && typeof raw.overrides === "object") {
     for (const [isoKey, dayObj] of Object.entries(raw.overrides)) {
