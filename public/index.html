@@ -101,7 +101,7 @@
 
     .progress {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 5px;
       margin: 14px 0 8px;
     }
@@ -561,6 +561,59 @@
 
     .hidden { display: none !important; }
 
+    .theme-grid, .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .theme-card, .choice-card {
+      border: 1px solid var(--separator);
+      background: var(--section-bg);
+      border-radius: 13px;
+      padding: 10px;
+      text-align: left;
+      box-shadow: var(--shadow);
+    }
+    .theme-card.selected, .choice-card.selected { border-color: var(--button); box-shadow: 0 0 0 2px color-mix(in srgb, var(--button) 22%, transparent); }
+    .theme-swatch { display: flex; height: 24px; gap: 3px; margin-bottom: 7px; overflow: hidden; border-radius: 7px; }
+    .theme-swatch i { flex: 1; }
+    .theme-name { font-size: 12px; font-weight: 750; line-height: 1.2; }
+    .theme-option-name { font-size: 12px; font-weight: 750; }
+    .preview-widget {
+      --widget-bg: #111214; --widget-card: #1a1c1f; --widget-text: #f5f5f7; --widget-muted: #a0a2a8;
+      --widget-border: rgba(255,255,255,.12); --widget-accent: #0a84ff; --widget-radius: 14px;
+      position: relative; overflow: hidden; color: var(--widget-text); background: linear-gradient(145deg,var(--widget-bg),var(--preview-bg2,#1a1c1f));
+      border-radius: 22px; padding: 14px; min-height: 230px; box-shadow: 0 14px 36px rgba(0,0,0,.2); margin: 0 0 14px;
+    }
+    .preview-widget.glow::before, .preview-widget.glow::after { content:""; position:absolute; width:145px; height:145px; border-radius:50%; filter:blur(40px); opacity:.22; pointer-events:none; background:var(--widget-accent); }
+    .preview-widget.glow::before { top:-80px; right:-30px; }
+    .preview-widget.glow::after { bottom:-105px; left:15%; background:#8b5cf6; }
+    .preview-widget.clean { background:linear-gradient(145deg,var(--widget-bg),var(--preview-bg2,#1a1c1f)); }
+    .preview-head, .preview-columns, .preview-kpis { display:flex; gap:7px; position:relative; z-index:1; }
+    .preview-head { justify-content:space-between; align-items:center; font-size:11px; font-weight:750; margin-bottom:9px; }
+    .preview-hero { position:relative; z-index:1; padding:10px; margin-bottom:8px; background:var(--widget-card); border:1px solid var(--widget-border); border-radius:var(--widget-radius); display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .preview-hero.minimal { background:transparent; border-color:transparent; padding:6px 1px; }
+    .preview-hero.compact { padding:7px 9px; }
+    .preview-hero.hidden { display:none !important; }
+    .preview-subject { font-size:14px; font-weight:800; line-height:1.15; }
+    .preview-meta { color:var(--widget-accent); font-size:9px; font-weight:700; margin-bottom:3px; }
+    .preview-muted { color:var(--widget-muted); font-size:9px; margin-top:3px; }
+    .preview-ring { width:38px; height:38px; flex:0 0 auto; display:grid; place-items:center; border-radius:50%; font-size:10px; font-weight:800; border:3px solid var(--widget-accent); }
+    .preview-kpis { margin-bottom:8px; }
+    .preview-kpi, .preview-block { min-width:0; flex:1; padding:7px; border:1px solid var(--widget-border); background:var(--widget-card); border-radius:var(--widget-radius); }
+    .preview-kpi strong { display:block; font-size:12px; }
+    .preview-kpi span, .preview-block small { color:var(--widget-muted); font-size:8px; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .preview-columns { align-items:flex-start; }
+    .preview-column { min-width:0; flex:1; display:grid; align-content:start; gap:5px; }
+    .preview-block { font-size:9px; font-weight:750; }
+    .customizer-grid { display:grid; gap:12px; }
+    .accent-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+    .accent-choice { display:flex; align-items:center; gap:6px; min-width:0; border:0; background:transparent; padding:3px; text-align:left; font-size:10px; }
+    .accent-swatch { width:18px; height:18px; flex:0 0 auto; border-radius:50%; border:3px solid var(--section-bg); box-shadow:0 0 0 1px var(--separator); }
+    .accent-choice.selected .accent-swatch { box-shadow:0 0 0 2px var(--button); }
+    .block-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:7px; padding:9px 0; border-top:1px solid var(--separator); }
+    .block-row:first-child { border-top:0; }
+    .block-control { display:flex; align-items:center; gap:4px; }
+    .block-control select { max-width:76px; padding:6px 4px; border:1px solid var(--separator); border-radius:9px; background:var(--field-bg); font-size:11px; }
+    .mini-btn { min-width:28px; height:30px; padding:0 6px; border:1px solid var(--separator); border-radius:8px; background:var(--field-bg); font-weight:800; }
+    .mini-btn:disabled { opacity:.35; }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
@@ -584,10 +637,10 @@
         </div>
       </div>
       <div class="progress" id="progress">
-        <span class="done"></span><span></span><span></span><span></span>
+        <span class="done"></span><span></span><span></span><span></span><span></span>
       </div>
       <div class="steps-meta">
-        <span id="stepCounter">Step 1 of 4</span>
+        <span id="stepCounter">Step 1 of 5</span>
         <span class="step-name" id="stepName">Basics</span>
       </div>
     </header>
@@ -704,6 +757,12 @@
         <div id="timetable"></div>
         <p class="note" data-i18n="tapSlotHint">Tap a slot to change it.</p>
       </section>
+
+      <section class="step" data-step="5">
+        <h1 data-i18n="step5Title">Style &amp; Layout</h1>
+        <p class="lead" data-i18n="step5Sub">Choose the look and arrange the blocks in your widget.</p>
+        <div id="styleCustomizer" class="customizer-grid"></div>
+      </section>
     </main>
 
     <p class="note" data-i18n="generateNote">The bot will send StudentPlanner.js and installation instructions to this chat.</p>
@@ -736,11 +795,28 @@
         "#38BDF8", "#34D399", "#A78BFA", "#FBBF24", "#FB7185",
         "#F97316", "#2DD4BF", "#C084FC", "#60A5FA", "#A3E635"
       ];
+      const THEMES = [
+        { id: "minimal_light", name: "Minimal Light", bg: "#FFFFFF", card: "#F5F5F7", text: "#111214", muted: "#777980", border: "#E1E1E6" },
+        { id: "minimal_dark", name: "Minimal Dark", bg: "#111214", card: "#1A1C1F", text: "#F5F5F7", muted: "#A0A2A8", border: "#33363C" },
+        { id: "oled", name: "Pure OLED", bg: "#000000", card: "#0D0E12", text: "#FFFFFF", muted: "#8C8C92", border: "#2A2D36" },
+        { id: "aurora", name: "Aurora Glass", bg: "#070B1A", card: "#111A34", text: "#F7F8FF", muted: "#AEB8D4", border: "#46527F" },
+        { id: "sunset", name: "Sunset Glass", bg: "#170A12", card: "#2A1422", text: "#FFF5F8", muted: "#D0A7B9", border: "#7A3B5A" },
+        { id: "mint", name: "Mint Breeze", bg: "#EAFBF4", card: "#FFFFFF", text: "#0F2A2A", muted: "#6B8A87", border: "#B7D8D0" },
+        { id: "paper", name: "Warm Paper", bg: "#FBF7F0", card: "#FFFFFF", text: "#2B2118", muted: "#8B7A66", border: "#D8C7AE" },
+        { id: "nord", name: "Nordic Frost", bg: "#1E2430", card: "#272F3F", text: "#ECEFF4", muted: "#9AA7BD", border: "#4C5D7A" },
+        { id: "cyber", name: "Cyber Neon", bg: "#090614", card: "#130B26", text: "#F2E9FF", muted: "#B7A7E8", border: "#5B2EFF" },
+        { id: "latte", name: "Espresso Latte", bg: "#F6EFEA", card: "#EFE4DC", text: "#3A2A22", muted: "#8C7568", border: "#D9C4B5" }
+      ];
+      const ACCENT_COLORS = {
+        blue: "#0A84FF", indigo: "#5E5CE6", emerald: "#30D158",
+        amber: "#FF9F0A", rose: "#FF375F", teal: "#64D2FF"
+      };
+      const BLOCK_IDS = ["timeline", "tasks", "exams", "next_day", "free_windows"];
 
       const T = {
         en: {
           appSubtitle: "Your schedule in 2 minutes",
-          stepNames: ["Basics", "Bell schedule", "Subjects", "Timetable"],
+          stepNames: ["Basics", "Bell schedule", "Subjects", "Timetable", "Style & Layout"],
           stepOf: (a, b) => `Step ${a} of ${b}`,
           back: "Back",
           next: "Next",
@@ -790,6 +866,47 @@
           subjectsNote: "You can leave teacher and room empty if you don't need them.",
           step4Title: "Build your weekly grid",
           step4Sub: "Tap any slot to assign a subject or leave it free.",
+          step5Title: "Style & Layout",
+          step5Sub: "Choose the look and arrange the blocks in your widget.",
+          themeTitle: "Choose a theme",
+          appearanceTitle: "Appearance tweaks",
+          accentTitle: "Accent color",
+          bgStyleTitle: "Background effect",
+          bgClean: "Clean / Minimal",
+          bgGlow: "Aurora Glow",
+          radiusTitle: "Corner radius",
+          radiusSharp: "Sharp",
+          radiusRounded: "Rounded",
+          radiusPill: "Pill",
+          layoutTitle: "Widget blocks & layout",
+          heroTitle: "Top hero card",
+          heroRing: "Full + Ring",
+          heroCompact: "Compact Bar",
+          heroMinimal: "Minimal Text",
+          heroHidden: "Hidden",
+          statsStrip: "3-Tile Stats Strip",
+          showBreaks: "Show Breaks",
+          showRooms: "Show Rooms",
+          showTeachers: "Show Teachers",
+          showFooter: "Bottom Status Bar",
+          blocksTitle: "Where should each block go?",
+          on: "On",
+          off: "Off",
+          left: "Left",
+          right: "Right",
+          moveUp: "Move up",
+          moveDown: "Move down",
+          blockTimeline: "Classes",
+          blockTasks: "Active tasks",
+          blockExams: "Upcoming exams",
+          blockNextDay: "Next school day",
+          blockFreeWindows: "Free gaps",
+          accentBlue: "Blue",
+          accentIndigo: "Indigo",
+          accentEmerald: "Emerald",
+          accentAmber: "Amber",
+          accentRose: "Rose",
+          accentTeal: "Teal",
           week1: "Week 1",
           week2: "Week 2",
           copyPrev: "Copy from previous day",
@@ -819,7 +936,7 @@
         },
         uk: {
           appSubtitle: "Розклад за 2 хвилини",
-          stepNames: ["Основа", "Дзвінки", "Предмети", "Розклад"],
+          stepNames: ["Основа", "Дзвінки", "Предмети", "Розклад", "Дизайн і віконця"],
           stepOf: (a, b) => `Крок ${a} з ${b}`,
           back: "Назад",
           next: "Далі",
@@ -869,6 +986,47 @@
           subjectsNote: "Викладача й кабінет можна не заповнювати.",
           step4Title: "Створи тижневу сітку",
           step4Sub: "Торкнись будь-якого слота, щоб призначити предмет або залишити вікно.",
+          step5Title: "Дизайн і віконця",
+          step5Sub: "Обери вигляд і розташування блоків у віджеті.",
+          themeTitle: "Обери тему",
+          appearanceTitle: "Налаштування вигляду",
+          accentTitle: "Колір акценту",
+          bgStyleTitle: "Ефект фону",
+          bgClean: "Чистий / мінімальний",
+          bgGlow: "Сяйво Aurora",
+          radiusTitle: "Заокруглення кутів",
+          radiusSharp: "Гострі",
+          radiusRounded: "Заокруглені",
+          radiusPill: "Пігулка",
+          layoutTitle: "Блоки та макет віджета",
+          heroTitle: "Верхня головна картка",
+          heroRing: "Повна + кільце",
+          heroCompact: "Компактна смуга",
+          heroMinimal: "Мінімальний текст",
+          heroHidden: "Приховати",
+          statsStrip: "Смуга з 3 показників",
+          showBreaks: "Показувати перерви",
+          showRooms: "Показувати кабінети",
+          showTeachers: "Показувати викладачів",
+          showFooter: "Нижній рядок статусу",
+          blocksTitle: "Де показувати кожен блок?",
+          on: "Увімк.",
+          off: "Вимк.",
+          left: "Ліва",
+          right: "Права",
+          moveUp: "Перемістити вгору",
+          moveDown: "Перемістити вниз",
+          blockTimeline: "Заняття",
+          blockTasks: "Активні завдання",
+          blockExams: "Найближчі іспити",
+          blockNextDay: "Наступний навчальний день",
+          blockFreeWindows: "Вільні вікна",
+          accentBlue: "Синій",
+          accentIndigo: "Індиго",
+          accentEmerald: "Смарагдовий",
+          accentAmber: "Бурштиновий",
+          accentRose: "Рожевий",
+          accentTeal: "Бірюзовий",
           week1: "Тиждень 1",
           week2: "Тиждень 2",
           copyPrev: "Скопіювати з попереднього дня",
@@ -898,7 +1056,7 @@
         },
         ru: {
           appSubtitle: "Расписание за 2 минуты",
-          stepNames: ["Основа", "Звонки", "Предметы", "Расписание"],
+          stepNames: ["Основа", "Звонки", "Предметы", "Расписание", "Дизайн и блоки"],
           stepOf: (a, b) => `Шаг ${a} из ${b}`,
           back: "Назад",
           next: "Далее",
@@ -948,6 +1106,47 @@
           subjectsNote: "Преподавателя и кабинет можно не заполнять.",
           step4Title: "Создай недельную сетку",
           step4Sub: "Нажми на любой слот, чтобы назначить предмет или оставить окно.",
+          step5Title: "Дизайн и блоки",
+          step5Sub: "Выбери оформление и расположение блоков виджета.",
+          themeTitle: "Выбери тему",
+          appearanceTitle: "Настройка внешнего вида",
+          accentTitle: "Цвет акцента",
+          bgStyleTitle: "Эффект фона",
+          bgClean: "Чистый / минимальный",
+          bgGlow: "Свечение Aurora",
+          radiusTitle: "Скругление углов",
+          radiusSharp: "Острые",
+          radiusRounded: "Скруглённые",
+          radiusPill: "Пилюля",
+          layoutTitle: "Блоки и макет виджета",
+          heroTitle: "Верхняя главная карточка",
+          heroRing: "Полная + кольцо",
+          heroCompact: "Компактная полоса",
+          heroMinimal: "Минимальный текст",
+          heroHidden: "Скрыть",
+          statsStrip: "Полоса из 3 показателей",
+          showBreaks: "Показывать перемены",
+          showRooms: "Показывать кабинеты",
+          showTeachers: "Показывать преподавателей",
+          showFooter: "Нижняя строка статуса",
+          blocksTitle: "Где показывать каждый блок?",
+          on: "Вкл.",
+          off: "Выкл.",
+          left: "Левая",
+          right: "Правая",
+          moveUp: "Переместить вверх",
+          moveDown: "Переместить вниз",
+          blockTimeline: "Занятия",
+          blockTasks: "Активные задания",
+          blockExams: "Ближайшие экзамены",
+          blockNextDay: "Следующий учебный день",
+          blockFreeWindows: "Свободные окна",
+          accentBlue: "Синий",
+          accentIndigo: "Индиго",
+          accentEmerald: "Изумрудный",
+          accentAmber: "Янтарный",
+          accentRose: "Розовый",
+          accentTeal: "Бирюзовый",
           week1: "Неделя 1",
           week2: "Неделя 2",
           copyPrev: "Скопировать с предыдущего дня",
@@ -994,6 +1193,22 @@
       const state = {
         lang: detectInitialLang(),
         step: 1,
+        theme: "aurora",
+        accent: "blue",
+        bgStyle: "glow",
+        cardRadius: "rounded",
+        layout: {
+          heroMode: "ring",
+          showStatsRow: true,
+          statTiles: ["tasks", "exams", "load"],
+          leftBlocks: ["timeline"],
+          rightBlocks: ["tasks", "exams"],
+          showBreaks: true,
+          showRooms: true,
+          showTeachers: false,
+          showFooter: true
+        },
+        blockColumns: { timeline: "left", tasks: "right", exams: "right", next_day: "right", free_windows: "left" },
         group: "",
         defaultRoom: "",
         activeDays: [1, 2, 3, 4, 5],
@@ -1036,6 +1251,7 @@
         addSubjectBtn: document.getElementById("addSubjectBtn"),
         weekTabs: document.getElementById("weekTabs"),
         timetable: document.getElementById("timetable"),
+        styleCustomizer: document.getElementById("styleCustomizer"),
         backBtn: document.getElementById("backBtn"),
         nextBtn: document.getElementById("nextBtn"),
         sheetBackdrop: document.getElementById("sheetBackdrop"),
@@ -1137,7 +1353,7 @@
         Array.from(el.progress.children).forEach((bar, index) => {
           bar.classList.toggle("done", index < state.step);
         });
-        el.stepCounter.textContent = tr("stepOf", state.step, 4);
+        el.stepCounter.textContent = tr("stepOf", state.step, 5);
         el.stepName.textContent = tr("stepNames")[state.step - 1];
       }
 
@@ -1147,13 +1363,13 @@
         el.nextBtn.disabled = state.submitting;
         el.nextBtn.textContent = state.submitting
           ? tr("generating")
-          : state.step === 4
+          : state.step === 5
             ? tr("generate")
             : tr("next");
       }
 
       function goTo(step) {
-        state.step = Math.min(4, Math.max(1, step));
+        state.step = Math.min(5, Math.max(1, step));
         document.querySelectorAll(".step").forEach(section => {
           section.classList.toggle("active", Number(section.dataset.step) === state.step);
         });
@@ -1178,7 +1394,134 @@
         } else if (state.step === 4) {
           renderWeekTabs();
           renderTimetable();
+        } else if (state.step === 5) {
+          renderStyleCustomizer();
         }
+      }
+
+      function blockName(id) {
+        const keys = {
+          timeline: "blockTimeline",
+          tasks: "blockTasks",
+          exams: "blockExams",
+          next_day: "blockNextDay",
+          free_windows: "blockFreeWindows"
+        };
+        return tr(keys[id]);
+      }
+
+      function renderStyleCustomizer() {
+        const theme = THEMES.find(item => item.id === state.theme) || THEMES[3];
+        const layout = state.layout;
+        const radius = { sharp: "8px", rounded: "14px", pill: "20px" }[state.cardRadius];
+        const blockPreview = ids => ids.map(id => {
+          const detail = id === "timeline"
+            ? `08:30–09:15${layout.showBreaks ? " · Break" : ""}${layout.showRooms ? " · 204" : ""}${layout.showTeachers ? " · Teacher" : ""}`
+            : id === "free_windows" ? "10:10–10:30" : "Today · 2 items";
+          return `<div class="preview-block">${escapeHtml(blockName(id))}<small>${escapeHtml(detail)}</small></div>`;
+        }).join("");
+        const leftPreview = blockPreview(layout.leftBlocks);
+        const rightPreview = blockPreview(layout.rightBlocks);
+        const leftWidth = layout.leftBlocks.length && layout.rightBlocks.length ? "" : "flex:1";
+        const rightWidth = layout.leftBlocks.length && layout.rightBlocks.length ? "" : "flex:1";
+        const heroClass = layout.heroMode === "hidden"
+          ? "hidden"
+          : layout.heroMode === "minimal_text"
+            ? "minimal"
+            : layout.heroMode === "compact"
+              ? "compact"
+              : "";
+        const heroDetail = [
+          layout.showRooms ? "Room 204" : "",
+          layout.showTeachers ? "Teacher" : ""
+        ].filter(Boolean).join(" · ");
+        const statPreview = layout.showStatsRow
+          ? `<div class="preview-kpis">
+              <div class="preview-kpi"><span>${escapeHtml(tr("blockTasks"))}</span><strong>4 / 10</strong></div>
+              <div class="preview-kpi"><span>${escapeHtml(tr("blockExams"))}</span><strong>2</strong></div>
+              <div class="preview-kpi"><span>Load</span><strong>72%</strong></div>
+            </div>`
+          : "";
+
+        const toggles = [
+          ["showStatsRow", "statsStrip"],
+          ["showBreaks", "showBreaks"],
+          ["showRooms", "showRooms"],
+          ["showTeachers", "showTeachers"],
+          ["showFooter", "showFooter"]
+        ];
+        const blockRows = BLOCK_IDS.map(id => {
+          const column = state.blockColumns[id] || (id === "timeline" || id === "free_windows" ? "left" : "right");
+          const list = column === "left" ? layout.leftBlocks : layout.rightBlocks;
+          const index = list.indexOf(id);
+          const enabled = index !== -1;
+          return `<div class="block-row" data-block-row="${id}">
+            <label class="toggle-row" style="gap:7px;margin:0">
+              <span><span style="font-size:12px;font-weight:650">${escapeHtml(blockName(id))}</span><small class="hint" style="display:block">${enabled ? escapeHtml(tr("on")) : escapeHtml(tr("off"))}</small></span>
+              <span class="switch"><input type="checkbox" data-block-toggle="${id}" ${enabled ? "checked" : ""}><i></i></span>
+            </label>
+            <div class="block-control">
+              <select data-block-column="${id}" aria-label="${escapeHtml(blockName(id))}">
+                <option value="left" ${column === "left" ? "selected" : ""}>${escapeHtml(tr("left"))}</option>
+                <option value="right" ${column === "right" ? "selected" : ""}>${escapeHtml(tr("right"))}</option>
+              </select>
+            </div>
+            <div class="block-control">
+              <button class="mini-btn" type="button" data-block-move="up" data-block-id="${id}" aria-label="${escapeHtml(tr("moveUp"))}" ${!enabled || index === 0 ? "disabled" : ""}>↑</button>
+              <button class="mini-btn" type="button" data-block-move="down" data-block-id="${id}" aria-label="${escapeHtml(tr("moveDown"))}" ${!enabled || index === list.length - 1 ? "disabled" : ""}>↓</button>
+            </div>
+          </div>`;
+        }).join("");
+
+        el.styleCustomizer.innerHTML = `
+          <div class="preview-widget ${state.bgStyle === "glow" && !theme.id.startsWith("minimal") && theme.id !== "oled" ? "glow" : "clean"}"
+            style="--widget-bg:${theme.bg};--widget-card:${theme.card};--widget-text:${theme.text};--widget-muted:${theme.muted};--widget-border:${theme.border};--widget-accent:${ACCENT_COLORS[state.accent]};--widget-radius:${radius};--preview-bg2:${theme.card}">
+            <div class="preview-head"><span>${escapeHtml(state.group || "10-A")}</span><span>${escapeHtml(tr("weekdaysShort")[1])} · 08:30</span></div>
+            <div class="preview-hero ${heroClass}">
+              <div><div class="preview-meta">#1 · 08:30–09:15</div><div class="preview-subject">Mathematics</div>${heroDetail ? `<div class="preview-muted">${escapeHtml(heroDetail)}</div>` : ""}</div>
+              ${layout.heroMode === "ring" ? `<div class="preview-ring">4/10</div>` : ""}
+            </div>
+            ${statPreview}
+            <div class="preview-columns">
+              <div class="preview-column" style="${leftWidth}">${leftPreview}</div>
+              <div class="preview-column" style="${rightWidth}">${rightPreview}</div>
+            </div>
+            ${layout.showFooter ? `<div class="preview-muted" style="position:relative;z-index:1;margin-top:8px">● 2 free gaps · ${escapeHtml(tr("showFooter"))}</div>` : ""}
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h2>${escapeHtml(tr("themeTitle"))}</h2></div></div>
+            <div class="theme-grid">${THEMES.map(item => `<button type="button" class="theme-card${item.id === state.theme ? " selected" : ""}" data-theme="${item.id}">
+              <span class="theme-swatch"><i style="background:${item.bg}"></i><i style="background:${item.card}"></i><i style="background:${ACCENT_COLORS[state.accent]}"></i></span>
+              <span class="theme-name">${item.name}</span>
+            </button>`).join("")}</div>
+          </div>
+          <div class="card customizer-grid">
+            <h2>${escapeHtml(tr("appearanceTitle"))}</h2>
+            <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("accentTitle"))}</p>
+              <div class="accent-grid">${Object.entries(ACCENT_COLORS).map(([id, color]) => `<button type="button" class="accent-choice${id === state.accent ? " selected" : ""}" data-accent="${id}" aria-label="${escapeHtml(tr(`accent${id[0].toUpperCase()}${id.slice(1)}`))}"><i class="accent-swatch" style="background:${color}"></i><span>${escapeHtml(tr(`accent${id[0].toUpperCase()}${id.slice(1)}`))}</span></button>`).join("")}</div>
+            </div>
+            <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("bgStyleTitle"))}</p>
+              <div class="choice-grid">
+                <button type="button" class="choice-card${state.bgStyle === "clean" ? " selected" : ""}" data-bg-style="clean">${escapeHtml(tr("bgClean"))}</button>
+                <button type="button" class="choice-card${state.bgStyle === "glow" ? " selected" : ""}" data-bg-style="glow">${escapeHtml(tr("bgGlow"))}</button>
+              </div>
+            </div>
+            <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("radiusTitle"))}</p>
+              <div class="choice-grid">
+                ${[["sharp", "radiusSharp"], ["rounded", "radiusRounded"], ["pill", "radiusPill"]].map(([id, key]) => `<button type="button" class="choice-card${state.cardRadius === id ? " selected" : ""}" data-radius="${id}">${escapeHtml(tr(key))}</button>`).join("")}
+              </div>
+            </div>
+          </div>
+          <div class="card customizer-grid">
+            <h2>${escapeHtml(tr("layoutTitle"))}</h2>
+            <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("heroTitle"))}</p>
+              <div class="choice-grid">
+                ${[["ring", "heroRing"], ["compact", "heroCompact"], ["minimal_text", "heroMinimal"], ["hidden", "heroHidden"]].map(([id, key]) => `<button type="button" class="choice-card${layout.heroMode === id ? " selected" : ""}" data-hero-mode="${id}">${escapeHtml(tr(key))}</button>`).join("")}
+              </div>
+            </div>
+            <div>${toggles.map(([id, key]) => `<label class="toggle-row"><span>${escapeHtml(tr(key))}</span><span class="switch"><input type="checkbox" data-layout-toggle="${id}" ${layout[id] ? "checked" : ""}><i></i></span></label>`).join("")}</div>
+            <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("blocksTitle"))}</p>${blockRows}</div>
+          </div>`;
       }
 
       function renderDayChips() {
@@ -1628,8 +1971,16 @@
           exams: [],
           settings: {
             language: state.lang,
-            theme: "aurora",
-            accent: "blue"
+            theme: state.theme,
+            accent: state.accent,
+            bgStyle: state.bgStyle,
+            cardRadius: state.cardRadius,
+            layout: {
+              ...state.layout,
+              leftBlocks: [...state.layout.leftBlocks],
+              rightBlocks: [...state.layout.rightBlocks],
+              statTiles: [...state.layout.statTiles]
+            }
           }
         };
       }
@@ -1700,6 +2051,61 @@
         renderCurrentStep();
         updateProgress();
         updateNav();
+      });
+
+      el.styleCustomizer.addEventListener("click", event => {
+        const themeButton = event.target.closest("[data-theme]");
+        const accentButton = event.target.closest("[data-accent]");
+        const bgButton = event.target.closest("[data-bg-style]");
+        const radiusButton = event.target.closest("[data-radius]");
+        const heroButton = event.target.closest("[data-hero-mode]");
+        const moveButton = event.target.closest("[data-block-move]");
+        if (themeButton) state.theme = themeButton.dataset.theme;
+        else if (accentButton) state.accent = accentButton.dataset.accent;
+        else if (bgButton) state.bgStyle = bgButton.dataset.bgStyle;
+        else if (radiusButton) state.cardRadius = radiusButton.dataset.radius;
+        else if (heroButton) state.layout.heroMode = heroButton.dataset.heroMode;
+        else if (moveButton) {
+          const id = moveButton.dataset.blockId;
+          const column = state.blockColumns[id] || "left";
+          const list = column === "left" ? state.layout.leftBlocks : state.layout.rightBlocks;
+          const index = list.indexOf(id);
+          const nextIndex = index + (moveButton.dataset.blockMove === "up" ? -1 : 1);
+          if (index >= 0 && nextIndex >= 0 && nextIndex < list.length) {
+            [list[index], list[nextIndex]] = [list[nextIndex], list[index]];
+          }
+        } else {
+          return;
+        }
+        renderStyleCustomizer();
+      });
+
+      el.styleCustomizer.addEventListener("change", event => {
+        const toggle = event.target.closest("[data-layout-toggle]");
+        const blockToggle = event.target.closest("[data-block-toggle]");
+        const columnSelect = event.target.closest("[data-block-column]");
+        if (toggle) {
+          state.layout[toggle.dataset.layoutToggle] = toggle.checked;
+        } else if (blockToggle) {
+          const id = blockToggle.dataset.blockToggle;
+          const column = state.blockColumns[id] || "left";
+          state.layout.leftBlocks = state.layout.leftBlocks.filter(item => item !== id);
+          state.layout.rightBlocks = state.layout.rightBlocks.filter(item => item !== id);
+          if (blockToggle.checked) {
+            (column === "left" ? state.layout.leftBlocks : state.layout.rightBlocks).push(id);
+          }
+        } else if (columnSelect) {
+          const id = columnSelect.dataset.blockColumn;
+          const column = columnSelect.value === "right" ? "right" : "left";
+          const enabled = state.layout.leftBlocks.includes(id) || state.layout.rightBlocks.includes(id);
+          state.layout.leftBlocks = state.layout.leftBlocks.filter(item => item !== id);
+          state.layout.rightBlocks = state.layout.rightBlocks.filter(item => item !== id);
+          state.blockColumns[id] = column;
+          if (enabled) (column === "left" ? state.layout.leftBlocks : state.layout.rightBlocks).push(id);
+        } else {
+          return;
+        }
+        renderStyleCustomizer();
       });
 
       el.groupInput.addEventListener("input", () => {
@@ -1889,7 +2295,7 @@
 
       el.nextBtn.addEventListener("click", () => {
         if (state.submitting) return;
-        if (state.step < 4) {
+        if (state.step < 5) {
           if (validateStep(state.step)) goTo(state.step + 1);
           return;
         }

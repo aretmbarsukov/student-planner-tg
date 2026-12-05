@@ -45,6 +45,9 @@ const ACCENTS = {
   teal:    { hex: "#64D2FF", lightHex: "#32ADE6" }
 };
 
+const WIDGET_BLOCK_IDS = ["timeline", "tasks", "exams", "next_day", "free_windows"];
+const STAT_TILE_IDS = ["tasks", "exams", "load", "streak", "lessons_left"];
+
 const SUBJECT_COLOR_PRESETS = [
   { key: "sky",     hex: "#38BDF8" },
   { key: "emerald", hex: "#34D399" },
@@ -76,18 +79,58 @@ const I18N = {
     },
     themes: {
       system: "Автоматична (iOS)",
+      minimal_light: "Мінімальна світла",
+      minimal_dark: "Мінімальна темна",
+      oled: "Чистий OLED",
       aurora: "Aurora Glass",
       sunset: "Sunset Glass",
-      mint: "Mint Glass",
-      paper: "Paper Glass",
+      mint: "Mint Breeze",
+      paper: "Теплий папір",
+      nord: "Північний холод",
+      cyber: "Кібер-неон",
+      latte: "Еспресо лате",
       light: "Apple Light",
       dark: "Apple Dark",
-      oled: "Midnight OLED",
       graphite: "Graphite"
     },
     accents: {
       blue: "Синій Apple", indigo: "Індиго", emerald: "Зелений",
       amber: "Помаранчевий", rose: "Малиновий", teal: "Блакитний"
+    },
+    layoutTitle: "Макет віджетів",
+    layoutHero: "Головна картка",
+    layoutHeroRing: "Повна + кільце",
+    layoutHeroCompact: "Компактний рядок",
+    layoutHeroMinimal: "Мінімальний текст",
+    layoutHeroHidden: "Приховати",
+    layoutStatsRow: "Смуга 3 показників",
+    layoutBlocksTitle: "Віконця віджета",
+    layoutBreaks: "Показувати перерви",
+    layoutRooms: "Показувати кабінети",
+    layoutTeachers: "Показувати викладачів",
+    layoutFooter: "Нижній рядок статусу",
+    layoutCardRadius: "Заокруглення карток",
+    layoutRadiusSharp: "Гострі",
+    layoutRadiusRounded: "Заокруглені",
+    layoutRadiusPill: "Пігулка",
+    layoutBgStyle: "Фон",
+    layoutBgClean: "Чистий",
+    layoutBgGlow: "Aurora сяйво",
+    layoutOn: "Увімк.",
+    layoutOff: "Вимк.",
+    layoutLeft: "Ліва",
+    layoutRight: "Права",
+    layoutMoveUp: "Вгору",
+    layoutMoveDown: "Вниз",
+    layoutReorderLeft: "Порядок лівої колонки",
+    layoutReorderRight: "Порядок правої колонки",
+    statsLessonsLeft: "Залишилось",
+    blocks: {
+      timeline: "Розклад",
+      tasks: "Завдання",
+      exams: "Екзамени",
+      next_day: "Наступний день",
+      free_windows: "Вільні вікна"
     },
     today: "Сьогодні",
     tomorrow: "Завтра",
@@ -380,18 +423,58 @@ const I18N = {
     },
     themes: {
       system: "Автоматическая (iOS)",
+      minimal_light: "Минимальная светлая",
+      minimal_dark: "Минимальная тёмная",
+      oled: "Чистый OLED",
       aurora: "Aurora Glass",
       sunset: "Sunset Glass",
-      mint: "Mint Glass",
-      paper: "Paper Glass",
+      mint: "Mint Breeze",
+      paper: "Тёплая бумага",
+      nord: "Северный холод",
+      cyber: "Кибер-неон",
+      latte: "Эспрессо латте",
       light: "Apple Light",
       dark: "Apple Dark",
-      oled: "Midnight OLED",
       graphite: "Graphite"
     },
     accents: {
       blue: "Синий Apple", indigo: "Индиго", emerald: "Зелёный",
       amber: "Оранжевый", rose: "Малиновый", teal: "Голубой"
+    },
+    layoutTitle: "Макет виджетов",
+    layoutHero: "Главная карточка",
+    layoutHeroRing: "Полная + кольцо",
+    layoutHeroCompact: "Компактная строка",
+    layoutHeroMinimal: "Минимальный текст",
+    layoutHeroHidden: "Скрыть",
+    layoutStatsRow: "Полоса 3 показателей",
+    layoutBlocksTitle: "Окна виджета",
+    layoutBreaks: "Показывать перемены",
+    layoutRooms: "Показывать кабинеты",
+    layoutTeachers: "Показывать преподавателей",
+    layoutFooter: "Нижняя строка статуса",
+    layoutCardRadius: "Скругление карточек",
+    layoutRadiusSharp: "Острые",
+    layoutRadiusRounded: "Скруглённые",
+    layoutRadiusPill: "Пилюля",
+    layoutBgStyle: "Фон",
+    layoutBgClean: "Чистый",
+    layoutBgGlow: "Aurora свечение",
+    layoutOn: "Вкл.",
+    layoutOff: "Выкл.",
+    layoutLeft: "Левая",
+    layoutRight: "Правая",
+    layoutMoveUp: "Вверх",
+    layoutMoveDown: "Вниз",
+    layoutReorderLeft: "Порядок левой колонки",
+    layoutReorderRight: "Порядок правой колонки",
+    statsLessonsLeft: "Осталось",
+    blocks: {
+      timeline: "Расписание",
+      tasks: "Задания",
+      exams: "Экзамены",
+      next_day: "Следующий день",
+      free_windows: "Свободные окна"
     },
     today: "Сегодня",
     tomorrow: "Завтра",
@@ -682,18 +765,58 @@ const I18N = {
     },
     themes: {
       system: "Automatic (iOS)",
+      minimal_light: "Minimal Light",
+      minimal_dark: "Minimal Dark",
+      oled: "Pure OLED",
       aurora: "Aurora Glass",
       sunset: "Sunset Glass",
-      mint: "Mint Glass",
-      paper: "Paper Glass",
+      mint: "Mint Breeze",
+      paper: "Warm Paper",
+      nord: "Nordic Frost",
+      cyber: "Cyber Neon",
+      latte: "Espresso Latte",
       light: "Apple Light",
       dark: "Apple Dark",
-      oled: "Midnight OLED",
       graphite: "Graphite"
     },
     accents: {
       blue: "Apple Blue", indigo: "Indigo", emerald: "Green",
       amber: "Orange", rose: "Crimson", teal: "Cyan"
+    },
+    layoutTitle: "Widget layout",
+    layoutHero: "Hero card",
+    layoutHeroRing: "Full + Ring",
+    layoutHeroCompact: "Compact bar",
+    layoutHeroMinimal: "Minimal text",
+    layoutHeroHidden: "Hidden",
+    layoutStatsRow: "3-tile stats strip",
+    layoutBlocksTitle: "Widget blocks",
+    layoutBreaks: "Show breaks",
+    layoutRooms: "Show rooms",
+    layoutTeachers: "Show teachers",
+    layoutFooter: "Bottom status bar",
+    layoutCardRadius: "Card corners",
+    layoutRadiusSharp: "Sharp",
+    layoutRadiusRounded: "Rounded",
+    layoutRadiusPill: "Pill",
+    layoutBgStyle: "Background",
+    layoutBgClean: "Clean",
+    layoutBgGlow: "Aurora glow",
+    layoutOn: "On",
+    layoutOff: "Off",
+    layoutLeft: "Left",
+    layoutRight: "Right",
+    layoutMoveUp: "Up",
+    layoutMoveDown: "Down",
+    layoutReorderLeft: "Reorder left column",
+    layoutReorderRight: "Reorder right column",
+    statsLessonsLeft: "Left",
+    blocks: {
+      timeline: "Schedule",
+      tasks: "Tasks",
+      exams: "Exams",
+      next_day: "Next day",
+      free_windows: "Free windows"
     },
     today: "Today",
     tomorrow: "Tomorrow",
@@ -984,18 +1107,58 @@ const I18N = {
     },
     themes: {
       system: "Automático (iOS)",
+      minimal_light: "Minimal clara",
+      minimal_dark: "Minimal oscura",
+      oled: "OLED puro",
       aurora: "Aurora Glass",
       sunset: "Sunset Glass",
-      mint: "Mint Glass",
-      paper: "Paper Glass",
+      mint: "Brisa menta",
+      paper: "Papel cálido",
+      nord: "Frío nórdico",
+      cyber: "Neón cyber",
+      latte: "Latte espresso",
       light: "Apple Light",
       dark: "Apple Dark",
-      oled: "Midnight OLED",
       graphite: "Graphite"
     },
     accents: {
       blue: "Azul Apple", indigo: "Índigo", emerald: "Verde",
       amber: "Naranja", rose: "Carmesí", teal: "Cian"
+    },
+    layoutTitle: "Diseño del widget",
+    layoutHero: "Tarjeta principal",
+    layoutHeroRing: "Completa + anillo",
+    layoutHeroCompact: "Barra compacta",
+    layoutHeroMinimal: "Texto minimal",
+    layoutHeroHidden: "Oculta",
+    layoutStatsRow: "Franja de 3 métricas",
+    layoutBlocksTitle: "Bloques del widget",
+    layoutBreaks: "Mostrar descansos",
+    layoutRooms: "Mostrar aulas",
+    layoutTeachers: "Mostrar profesores",
+    layoutFooter: "Barra de estado inferior",
+    layoutCardRadius: "Esquinas de tarjetas",
+    layoutRadiusSharp: "Rectas",
+    layoutRadiusRounded: "Redondeadas",
+    layoutRadiusPill: "Píldora",
+    layoutBgStyle: "Fondo",
+    layoutBgClean: "Limpio",
+    layoutBgGlow: "Brillo aurora",
+    layoutOn: "Sí",
+    layoutOff: "No",
+    layoutLeft: "Izquierda",
+    layoutRight: "Derecha",
+    layoutMoveUp: "Subir",
+    layoutMoveDown: "Bajar",
+    layoutReorderLeft: "Orden columna izquierda",
+    layoutReorderRight: "Orden columna derecha",
+    statsLessonsLeft: "Quedan",
+    blocks: {
+      timeline: "Horario",
+      tasks: "Tareas",
+      exams: "Exámenes",
+      next_day: "Próximo día",
+      free_windows: "Huecos libres"
     },
     today: "Hoy",
     tomorrow: "Mañana",
@@ -1294,19 +1457,81 @@ function resolveEffectiveThemeKey(themeSetting) {
       isDark = Device.isUsingDarkAppearance();
     }
   } catch (e) {}
-  if (!themeSetting || themeSetting === "system") return isDark ? "aurora" : "mint";
-  if (themeSetting === "dark") return "aurora";
-  if (themeSetting === "light") return "mint";
+  if (!themeSetting || themeSetting === "system") return isDark ? "minimal_dark" : "minimal_light";
+  if (themeSetting === "dark") return "minimal_dark";
+  if (themeSetting === "light") return "minimal_light";
   return themeSetting;
 }
 
 function getTheme(settings) {
   const effective = resolveEffectiveThemeKey(settings.theme);
   const accentDef = ACCENTS[settings.accent] || ACCENTS.blue;
-  const isLight = effective === "mint" || effective === "paper";
-  const accentHex = isLight ? accentDef.lightHex : accentDef.hex;
+  const cardRadii = { sharp: 8, rounded: 14, pill: 20 };
 
   const palettes = {
+    minimal_light: {
+      isLight: true,
+      isMinimal: true,
+      bg1: "#FFFFFF",
+      bg2: "#F5F5F7",
+      card: new Color("#FFFFFF", 0.96),
+      cardAlt: new Color("#F5F5F7", 0.95),
+      cardStrong: new Color("#FFFFFF", 0.98),
+      pill: new Color("#ECECF0", 0.92),
+      border: new Color("#E1E1E6", 0.90),
+      glassLine: new Color("#FFFFFF", 0.80),
+      textPrimary: new Color("#111214"),
+      textSecondary: new Color("#3A3A3C", 0.92),
+      textMuted: new Color("#8E8E93"),
+      trackBg: new Color("#E5E5EA"),
+      successHex: "#0F9D6E",
+      warningHex: "#D97706",
+      dangerHex: "#E11D48",
+      nightHex: "#5E5CE6",
+      glowHex: "#0A84FF"
+    },
+    minimal_dark: {
+      isLight: false,
+      isMinimal: true,
+      bg1: "#111214",
+      bg2: "#1A1C1F",
+      card: new Color("#1A1C1F", 0.96),
+      cardAlt: new Color("#202226", 0.94),
+      cardStrong: new Color("#24262B", 0.98),
+      pill: new Color("#2A2C31", 0.92),
+      border: new Color("#33363C", 0.80),
+      glassLine: new Color("#FFFFFF", 0.06),
+      textPrimary: new Color("#F5F5F7"),
+      textSecondary: new Color("#C7C7CC", 0.92),
+      textMuted: new Color("#8E8E93"),
+      trackBg: new Color("#2C2F35"),
+      successHex: "#30D158",
+      warningHex: "#FF9F0A",
+      dangerHex: "#FF453A",
+      nightHex: "#64D2FF",
+      glowHex: "#5E5CE6"
+    },
+    oled: {
+      isLight: false,
+      isMinimal: true,
+      bg1: "#000000",
+      bg2: "#05060A",
+      card: new Color("#0D0E12", 0.98),
+      cardAlt: new Color("#08090D", 0.96),
+      cardStrong: new Color("#15171D", 0.98),
+      pill: new Color("#1A1C22", 0.92),
+      border: new Color("#2A2D36", 0.70),
+      glassLine: new Color("#FFFFFF", 0.06),
+      textPrimary: new Color("#FFFFFF"),
+      textSecondary: new Color("#D1D1D6", 0.92),
+      textMuted: new Color("#7C7C82"),
+      trackBg: new Color("#202228"),
+      successHex: "#30D158",
+      warningHex: "#FFD60A",
+      dangerHex: "#FF453A",
+      nightHex: "#64D2FF",
+      glowHex: "#5E5CE6"
+    },
     aurora: {
       isLight: false,
       bg1: "#070B1A",
@@ -1387,25 +1612,65 @@ function getTheme(settings) {
       nightHex: "#6D5BD0",
       glowHex: "#F59E0B"
     },
-    oled: {
+    nord: {
       isLight: false,
-      bg1: "#000000",
-      bg2: "#05060A",
-      card: new Color("#101116", 0.94),
-      cardAlt: new Color("#08090D", 0.92),
-      cardStrong: new Color("#171922", 0.96),
-      pill: new Color("#1A1C24", 0.90),
-      border: new Color("#2E3140", 0.70),
+      bg1: "#1E2430",
+      bg2: "#272F3F",
+      card: new Color("#2A3342", 0.90),
+      cardAlt: new Color("#232B38", 0.88),
+      cardStrong: new Color("#33405A", 0.94),
+      pill: new Color("#35415A", 0.84),
+      border: new Color("#4C5D7A", 0.60),
       glassLine: new Color("#FFFFFF", 0.08),
-      textPrimary: new Color("#FFFFFF"),
-      textSecondary: new Color("#E5E5EA", 0.92),
-      textMuted: new Color("#8E8E93"),
-      trackBg: new Color("#242630"),
-      successHex: "#30D158",
-      warningHex: "#FF9F0A",
-      dangerHex: "#FF453A",
-      nightHex: "#64D2FF",
-      glowHex: "#5E5CE6"
+      textPrimary: new Color("#ECEFF4"),
+      textSecondary: new Color("#D8DEE9", 0.92),
+      textMuted: new Color("#9AA7BD"),
+      trackBg: new Color("#3B4A63"),
+      successHex: "#A3BE8C",
+      warningHex: "#EBCB8B",
+      dangerHex: "#BF616A",
+      nightHex: "#88C0D0",
+      glowHex: "#8FBCBB"
+    },
+    cyber: {
+      isLight: false,
+      bg1: "#090614",
+      bg2: "#140A2E",
+      card: new Color("#130B26", 0.90),
+      cardAlt: new Color("#0C0718", 0.88),
+      cardStrong: new Color("#1C1038", 0.94),
+      pill: new Color("#22134A", 0.84),
+      border: new Color("#5B2EFF", 0.55),
+      glassLine: new Color("#00F0FF", 0.10),
+      textPrimary: new Color("#F2E9FF"),
+      textSecondary: new Color("#C9B8FF", 0.92),
+      textMuted: new Color("#8B7BB8"),
+      trackBg: new Color("#2A1A55"),
+      successHex: "#39FF14",
+      warningHex: "#FFE600",
+      dangerHex: "#FF2E97",
+      nightHex: "#00F0FF",
+      glowHex: "#FF00E5"
+    },
+    latte: {
+      isLight: true,
+      bg1: "#F6EFEA",
+      bg2: "#EFE4DC",
+      card: new Color("#FFFDFB", 0.92),
+      cardAlt: new Color("#F7EEE7", 0.92),
+      cardStrong: new Color("#FFFFFF", 0.96),
+      pill: new Color("#EADDD3", 0.90),
+      border: new Color("#D9C4B5", 0.80),
+      glassLine: new Color("#FFFFFF", 0.70),
+      textPrimary: new Color("#3A2A22"),
+      textSecondary: new Color("#5C463B", 0.92),
+      textMuted: new Color("#8C7568"),
+      trackBg: new Color("#E3D2C6"),
+      successHex: "#4F8A5B",
+      warningHex: "#B26A2E",
+      dangerHex: "#B33939",
+      nightHex: "#7A5AA6",
+      glowHex: "#D9A066"
     },
     graphite: {
       isLight: false,
@@ -1430,9 +1695,14 @@ function getTheme(settings) {
   };
 
   const base = palettes[effective] || palettes.aurora;
+  const isLight = Boolean(base.isLight);
+  const accentHex = isLight ? accentDef.lightHex : accentDef.hex;
   return {
     ...base,
     effectiveKey: effective,
+    isLight,
+    isMinimal: Boolean(base.isMinimal),
+    cardRadius: cardRadii[settings.cardRadius] || 14,
     accentHex,
     accent: new Color(accentHex),
     glow: new Color(base.glowHex),
@@ -1510,6 +1780,60 @@ function normalizeHHMM(str) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+function defaultWidgetLayout() {
+  return {
+    heroMode: "ring",
+    showStatsRow: true,
+    statTiles: ["tasks", "exams", "load"],
+    leftBlocks: ["timeline"],
+    rightBlocks: ["tasks", "exams"],
+    showBreaks: true,
+    showRooms: true,
+    showTeachers: false,
+    showFooter: true
+  };
+}
+
+function sanitizeWidgetLayout(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const heroModes = ["ring", "compact", "minimal_text", "hidden"];
+
+  const cleanBlocks = (value, fallback) => {
+    const list = Array.isArray(value) ? value : fallback;
+    const out = [];
+    for (const id of list) {
+      if (WIDGET_BLOCK_IDS.includes(id) && !out.includes(id)) out.push(id);
+    }
+    return out;
+  };
+
+  let leftBlocks = cleanBlocks(src.leftBlocks, ["timeline"]);
+  let rightBlocks = cleanBlocks(src.rightBlocks, ["tasks", "exams"]);
+  rightBlocks = rightBlocks.filter(id => !leftBlocks.includes(id));
+
+  const rawTiles = Array.isArray(src.statTiles) ? src.statTiles : [];
+  const statTiles = [];
+  for (const id of rawTiles) {
+    if (STAT_TILE_IDS.includes(id) && !statTiles.includes(id)) statTiles.push(id);
+  }
+  for (const id of ["tasks", "exams", "load"]) {
+    if (statTiles.length >= 3) break;
+    if (!statTiles.includes(id)) statTiles.push(id);
+  }
+
+  return {
+    heroMode: heroModes.includes(src.heroMode) ? src.heroMode : "ring",
+    showStatsRow: src.showStatsRow !== false,
+    statTiles: statTiles.slice(0, 3),
+    leftBlocks,
+    rightBlocks,
+    showBreaks: src.showBreaks !== false,
+    showRooms: src.showRooms !== false,
+    showTeachers: src.showTeachers === true,
+    showFooter: src.showFooter !== false
+  };
+}
+
 function createEmptyStore(todayISO, lang = "uk") {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -1548,6 +1872,9 @@ function createEmptyStore(todayISO, lang = "uk") {
       language: lang,
       theme: "aurora",
       accent: "blue",
+      bgStyle: "glow",
+      cardRadius: "rounded",
+      layout: defaultWidgetLayout(),
       use12Hour: false,
       showBattery: true,
       nightModeTrigger: "after_classes",
@@ -1736,9 +2063,15 @@ function validateAndSanitizeStore(raw, todayISO) {
   if (raw.settings && typeof raw.settings === "object") {
     const s = raw.settings;
     base.settings.language = ["uk", "ru", "en", "es"].includes(s.language) ? s.language : "uk";
-    const allowedThemes = ["system", "light", "dark", "aurora", "sunset", "mint", "paper", "oled", "graphite"];
+    const allowedThemes = [
+      "system", "light", "dark", "minimal_light", "minimal_dark", "oled",
+      "aurora", "sunset", "mint", "paper", "nord", "cyber", "latte", "graphite"
+    ];
     base.settings.theme = allowedThemes.includes(s.theme) ? s.theme : "aurora";
     base.settings.accent = ACCENTS[s.accent] ? s.accent : "blue";
+    base.settings.bgStyle = s.bgStyle === "clean" ? "clean" : "glow";
+    base.settings.cardRadius = ["sharp", "rounded", "pill"].includes(s.cardRadius) ? s.cardRadius : "rounded";
+    base.settings.layout = sanitizeWidgetLayout(s.layout);
     base.settings.use12Hour = Boolean(s.use12Hour);
     base.settings.showBattery = s.showBattery !== false;
     base.settings.nightModeTrigger = s.nightModeTrigger === "fixed_hour" ? "fixed_hour" : "after_classes";
@@ -2632,7 +2965,7 @@ function drawHeatStrip(width, height, days, C, opts = {}) {
   return ctx.getImage();
 }
 
-function drawAuroraBackground(width, height, C) {
+function drawAuroraBackground(width, height, C, settings = {}) {
   const ctx = new DrawContext();
   ctx.size = new Size(width, height);
   ctx.opaque = true;
@@ -2640,6 +2973,21 @@ function drawAuroraBackground(width, height, C) {
 
   ctx.setFillColor(new Color(C.bg1));
   ctx.fillRect(new Rect(0, 0, width, height));
+
+  const cleanBackground = Boolean(C.isMinimal) || settings.bgStyle === "clean";
+  if (cleanBackground) {
+    // Subtle, clean linear tint. No glowing orbs and no dot grid.
+    const strips = 24;
+    const stripH = height / strips;
+    for (let i = 0; i < strips; i++) {
+      const t = i / (strips - 1);
+      const alpha = Math.sin(t * Math.PI) * (C.isLight ? 0.10 : 0.08);
+      if (alpha <= 0.001) continue;
+      ctx.setFillColor(new Color(C.bg2, alpha));
+      ctx.fillRect(new Rect(0, i * stripH, width, stripH + 1));
+    }
+    return ctx.getImage();
+  }
 
   const blobs = [
     { x: 0.14, y: 0.08, r: 0.58, hex: C.glowHex, alpha: C.isLight ? 0.20 : 0.26 },
@@ -2740,14 +3088,14 @@ function getWidgetSize(family) {
   return new Size(Math.round(screenWidth * 0.86), Math.round(screenWidth * 0.86 * 1.04));
 }
 
-function applyWidgetSurface(w, C, bgImage, family = "large") {
+function applyWidgetSurface(w, C, bgImage, family = "large", settings = {}) {
   if (bgImage) {
     w.backgroundImage = bgImage;
     return;
   }
   try {
     const size = getWidgetSize(family);
-    w.backgroundImage = drawAuroraBackground(size.width, size.height, C);
+    w.backgroundImage = drawAuroraBackground(size.width, size.height, C, settings);
   } catch (e) {
     const grad = new LinearGradient();
     grad.colors = [new Color(C.bg1), new Color(C.bg2)];
@@ -2767,7 +3115,7 @@ function addGlassCard(parent, C, opts = {}) {
     opts.paddingBottom ?? 9,
     opts.paddingLeft ?? 9
   );
-  card.cornerRadius = opts.radius ?? 14;
+  card.cornerRadius = C.cardRadius || opts.radius || 14;
   card.backgroundColor = opts.backgroundColor || C.card;
   card.borderWidth = opts.borderWidth ?? 0.8;
   card.borderColor = opts.borderColor || C.border;
@@ -2799,7 +3147,7 @@ function addStatTile(parent, C, opts = {}) {
   const tile = parent.addStack();
   tile.layoutVertically();
   tile.setPadding(6, 7, 6, 7);
-  tile.cornerRadius = opts.radius ?? 11;
+  tile.cornerRadius = C.cardRadius || opts.radius || 11;
   tile.backgroundColor = opts.backgroundColor || C.cardAlt;
   tile.borderWidth = opts.borderWidth ?? 0.6;
   tile.borderColor = opts.borderColor || C.border;
@@ -3296,6 +3644,25 @@ function addTimelineCard(parent, C, lang, lessons, breaks, state, isNight, isVie
     subject.textColor = C.textPrimary;
     subject.lineLimit = 1;
     subject.minimumScaleFactor = 0.62;
+
+    if (opts.showRooms !== false && lesson.room) {
+      row.addSpacer(4);
+      const room = row.addText(t(lang, "roomShort", lesson.room));
+      room.font = Font.mediumSystemFont(opts.metaSize || 7);
+      room.textColor = C.textMuted;
+      room.lineLimit = 1;
+      room.minimumScaleFactor = 0.6;
+    }
+
+    if (opts.showTeachers === true && lesson.teacher) {
+      row.addSpacer(3);
+      const teacher = row.addText(lesson.teacher);
+      teacher.font = Font.mediumSystemFont(opts.metaSize || 7);
+      teacher.textColor = C.textSecondary;
+      teacher.lineLimit = 1;
+      teacher.minimumScaleFactor = 0.6;
+    }
+
     row.addSpacer();
 
     if (isNow) {
@@ -3385,6 +3752,196 @@ function addNextDayCard(parent, C, lang, store, fromDate, use12h, opts = {}) {
   return card;
 }
 
+function addFreeWindowsCard(parent, C, lang, freeWindows, use12h, opts = {}) {
+  const card = addGlassCard(parent, C, {
+    radius: opts.radius || 12,
+    paddingTop: opts.padding || 7,
+    paddingBottom: opts.padding || 7,
+    paddingLeft: opts.padding || 8,
+    paddingRight: opts.padding || 8
+  });
+
+  const head = card.addStack();
+  head.centerAlignContent();
+  addSymbol(head, ["clock.badge.checkmark", "clock"], opts.headSize || 9, C.night, "bold");
+  head.addSpacer(4);
+  const title = head.addText(`${t(lang, "statsFreeWindow")} (${freeWindows.length})`);
+  title.font = Font.boldSystemFont(opts.headSize || 9);
+  title.textColor = C.textPrimary;
+  title.lineLimit = 1;
+  head.addSpacer();
+  if (freeWindows.length > 0) {
+    const badge = head.addText(`${freeWindows[0].minutes} ${getMinuteUnit(lang)}`);
+    badge.font = Font.boldSystemFont(opts.headSize || 9);
+    badge.textColor = C.night;
+  }
+
+  card.addSpacer(opts.gap || 4);
+
+  if (!freeWindows.length) {
+    const empty = card.addText(t(lang, "statsNoData"));
+    empty.font = Font.mediumSystemFont(opts.emptySize || 8);
+    empty.textColor = C.textMuted;
+    empty.lineLimit = 1;
+    return card;
+  }
+
+  const visible = freeWindows.slice(0, opts.max || 2);
+  visible.forEach((window, index) => {
+    const row = card.addStack();
+    row.centerAlignContent();
+    row.setPadding(opts.rowPadV || 3, 5, opts.rowPadV || 3, 5);
+    row.cornerRadius = 7;
+    row.backgroundColor = C.cardAlt;
+    if (index === 0) {
+      row.borderWidth = 0.5;
+      row.borderColor = new Color(C.nightHex, 0.38);
+    }
+    const range = row.addText(`${formatTimeDisplay(window.start, use12h)}–${formatTimeDisplay(window.end, use12h)}`);
+    range.font = Font.semiboldSystemFont(opts.titleSize || 8.5);
+    range.textColor = C.textPrimary;
+    range.lineLimit = 1;
+    row.addSpacer();
+    const mins = row.addText(`${window.minutes} ${getMinuteUnit(lang)}`);
+    mins.font = Font.mediumSystemFont(opts.subSize || 7.5);
+    mins.textColor = C.night;
+    if (index < visible.length - 1) card.addSpacer(3);
+  });
+
+  return card;
+}
+
+// ---------------------------------------------------------------------------
+// Modular widget layout engine
+// ---------------------------------------------------------------------------
+
+function renderWidgetBlock(parent, blockId, ctx, opts = {}) {
+  const { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats } = ctx;
+  const padding = opts.padding || 7;
+  const headSize = opts.headSize || 9;
+  const max = opts.max || 2;
+  const showBreaks = opts.showBreaks !== false;
+  const showRooms = opts.showRooms !== false;
+  const showTeachers = opts.showTeachers === true;
+
+  if (blockId === "timeline") {
+    return addTimelineCard(parent, C, lang, display.lessons, display.breaks, state, isNight, isViewingToday, use12h, {
+      radius: opts.radius,
+      padding,
+      headSize,
+      rowSize: opts.rowSize || 8.5,
+      timeSize: opts.timeSize || 8,
+      metaSize: opts.metaSize || 7,
+      rowPadV: opts.rowPadV || 2.5,
+      rowGap: opts.rowGap || 2,
+      gap: opts.gap || 4,
+      max: opts.max || 6,
+      showBreaks,
+      showRooms,
+      showTeachers,
+      showMore: opts.showMore !== false
+    });
+  }
+
+  if (blockId === "tasks") {
+    return addTasksCard(parent, C, lang, tasks, use12h, {
+      radius: opts.radius,
+      padding,
+      headSize,
+      titleSize: opts.titleSize || 9,
+      subSize: opts.subSize || 7,
+      checkSize: opts.checkSize || 17,
+      checkIcon: opts.checkIcon || 8,
+      max,
+      gap: opts.gap || 3,
+      rowGap: opts.rowGap || 2,
+      rowPadV: opts.rowPadV || 2.5
+    });
+  }
+
+  if (blockId === "exams") {
+    return addExamsCard(parent, C, lang, examSummary.upcoming, examSummary.avg, examSummary.lastGraded, {
+      radius: opts.radius,
+      padding,
+      headSize,
+      titleSize: opts.titleSize || 8.5,
+      dateSize: opts.dateSize || 8,
+      max,
+      gap: opts.gap || 3
+    });
+  }
+
+  if (blockId === "next_day") {
+    return addNextDayCard(parent, C, lang, store, display.date, use12h, {
+      radius: opts.radius,
+      padding,
+      headSize,
+      titleSize: opts.titleSize || 9.5,
+      subSize: opts.subSize || 7
+    });
+  }
+
+  if (blockId === "free_windows") {
+    return addFreeWindowsCard(parent, C, lang, stats.freeWindows, use12h, {
+      radius: opts.radius,
+      padding,
+      headSize,
+      titleSize: opts.titleSize || 8.5,
+      subSize: opts.subSize || 7.5,
+      max,
+      gap: opts.gap || 3
+    });
+  }
+
+  return null;
+}
+
+function renderWidgetColumn(parent, blockIds, ctx, width, family, opts = {}) {
+  const col = parent.addStack();
+  col.layoutVertically();
+  col.size = new Size(width, 0);
+  let first = true;
+  for (const blockId of blockIds) {
+    if (!first) col.addSpacer(opts.gap || 5);
+    first = false;
+    const blockOpts = family === "medium"
+      ? {
+          padding: 6,
+          headSize: 8,
+          rowSize: 8,
+          timeSize: 7,
+          metaSize: 6.5,
+          titleSize: 8,
+          subSize: 6.5,
+          dateSize: 7.5,
+          checkSize: 15,
+          checkIcon: 7,
+          rowPadV: 1,
+          rowGap: 1,
+          gap: 2,
+          max: 2
+        }
+      : {
+          padding: 7,
+          headSize: 9,
+          rowSize: 8.5,
+          timeSize: 8,
+          metaSize: 7,
+          titleSize: 9,
+          subSize: 7,
+          dateSize: 8,
+          checkSize: 17,
+          checkIcon: 8,
+          rowPadV: 2.5,
+          rowGap: 2,
+          gap: 4,
+          max: 2
+        };
+    renderWidgetBlock(col, blockId, ctx, { ...blockOpts, ...opts.blockOpts });
+  }
+  return col;
+}
+
 // ---------------------------------------------------------------------------
 // Weekend recap renderers
 // ---------------------------------------------------------------------------
@@ -3393,7 +3950,7 @@ function renderWeekendRecapSmall(store, now, C, bgImage) {
   const w = new ListWidget();
   w.setPadding(10, 10, 10, 10);
   w.url = URLScheme.forRunningScript();
-  applyWidgetSurface(w, C, bgImage, "small");
+  applyWidgetSurface(w, C, bgImage, "small", store.settings);
 
   const lang = store.settings.language;
   const stats = computeWeekStats(store, now);
@@ -3504,7 +4061,7 @@ function renderWeekendRecapMedium(store, now, C, bgImage) {
   const w = new ListWidget();
   w.setPadding(9, 10, 9, 10);
   w.url = URLScheme.forRunningScript();
-  applyWidgetSurface(w, C, bgImage, "medium");
+  applyWidgetSurface(w, C, bgImage, "medium", store.settings);
 
   const lang = store.settings.language;
   const stats = computeWeekStats(store, now);
@@ -3618,7 +4175,7 @@ function renderWeekendRecapLarge(store, now, C, bgImage) {
   const w = new ListWidget();
   w.setPadding(12, 12, 12, 12);
   w.url = URLScheme.forRunningScript();
-  applyWidgetSurface(w, C, bgImage, "large");
+  applyWidgetSurface(w, C, bgImage, "large", store.settings);
 
   const lang = store.settings.language;
   const stats = computeWeekStats(store, now);
@@ -4081,11 +4638,331 @@ function renderLockScreenWidget(store, now, state, isNight, family, C) {
 // Home screen widgets
 // ---------------------------------------------------------------------------
 
+function addHeroBlock(parent, family, C, ctx) {
+  const { lang, use12h, stats, display, state, isNight, now, contentW, tasks, store } = ctx;
+  const layout = store.settings.layout || defaultWidgetLayout();
+  const mode = layout.heroMode || "ring";
+  if (mode === "hidden") return null;
+
+  const activeLesson = isNight ? display.lessons[0] : state.lesson;
+  const showRooms = layout.showRooms !== false;
+  const showTeachers = layout.showTeachers === true;
+
+  const sizes = {
+    small: { subject: 11.5, meta: 7.5, sub: 8, title: 11.5, ring: 38, ringThickness: 3.2, ringLabel: 11, ringSub: 6, progressW: 62, padV: 6, padH: 8, gap: 2, heroGap: 5 },
+    medium: { subject: 12, meta: 8, sub: 8, title: 11, ring: 36, ringThickness: 3.2, ringLabel: 11, ringSub: 5.5, progressW: 96, padV: 4, padH: 9, gap: 2, heroGap: 6 },
+    large: { subject: 15, meta: 9, sub: 8.5, title: 10, ring: 56, ringThickness: 4, ringLabel: 17, ringSub: 8, progressW: Math.max(90, contentW * 0.52), padV: 9, padH: 11, gap: 3, heroGap: 8 }
+  };
+  const cfg = sizes[family] || sizes.large;
+
+  const metaText = activeLesson
+    ? (isNight
+      ? t(lang, "startsAt", formatTimeDisplay(activeLesson.start, use12h))
+      : (state.mode === "break"
+        ? t(lang, "breakNext", activeLesson.slot)
+        : `#${activeLesson.slot} · ${formatTimeDisplay(activeLesson.start, use12h)}${family === "small" ? "" : `–${formatTimeDisplay(activeLesson.end, use12h)}`}`))
+    : "";
+
+  const subParts = [];
+  if (activeLesson) {
+    if (state.mode === "in_lesson") subParts.push(t(lang, "statsUntil", formatTimeDisplay(activeLesson.end, use12h)));
+    else if (state.mode === "break") subParts.push(t(lang, "statsBreak"));
+    if (showRooms && activeLesson.room) subParts.push(t(lang, "roomShort", activeLesson.room));
+    if (showTeachers && activeLesson.teacher) subParts.push(activeLesson.teacher);
+    if (!subParts.length) subParts.push(formatShortDate(display.date, lang));
+  } else {
+    const next = display.lessons[0] || null;
+    subParts.push(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
+  }
+  const subText = subParts.join(" · ");
+  const subjectText = activeLesson
+    ? activeLesson.subject
+    : (state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+
+  if (mode === "minimal_text") {
+    const box = parent.addStack();
+    box.layoutVertically();
+    box.setPadding(1, 1, 1, 1);
+    if (activeLesson) {
+      const meta = box.addText(metaText);
+      meta.font = Font.boldSystemFont(cfg.meta + 1);
+      meta.textColor = getLessonColor(activeLesson, C);
+      meta.lineLimit = 1;
+      box.addSpacer(1);
+    }
+    const title = box.addText(subjectText);
+    title.font = Font.boldSystemFont(family === "large" ? 22 : family === "medium" ? 17 : 15);
+    title.textColor = C.textPrimary;
+    title.lineLimit = 1;
+    title.minimumScaleFactor = 0.7;
+    box.addSpacer(1);
+    const sub = box.addText(subText);
+    sub.font = Font.mediumSystemFont(cfg.sub);
+    sub.textColor = C.textMuted;
+    sub.lineLimit = 1;
+    return box;
+  }
+
+  if (mode === "compact") {
+    const card = addGlassCard(parent, C, {
+      paddingTop: 5,
+      paddingBottom: 5,
+      paddingLeft: cfg.padH,
+      paddingRight: cfg.padH
+    });
+    card.layoutHorizontally();
+    card.centerAlignContent();
+    if (activeLesson) {
+      const sCol = getLessonColor(activeLesson, C);
+      const dot = card.addStack();
+      dot.size = new Size(5, 5);
+      dot.cornerRadius = 2.5;
+      dot.backgroundColor = sCol;
+      card.addSpacer(5);
+      const subject = card.addText(activeLesson.subject);
+      subject.font = Font.boldSystemFont(cfg.subject);
+      subject.textColor = C.textPrimary;
+      subject.lineLimit = 1;
+      subject.minimumScaleFactor = 0.7;
+      card.addSpacer();
+      const meta = card.addText(
+        `${metaText}${showRooms && activeLesson.room ? ` · ${t(lang, "roomShort", activeLesson.room)}` : ""}${showTeachers && activeLesson.teacher ? ` · ${activeLesson.teacher}` : ""}`
+      );
+      meta.font = Font.semiboldSystemFont(cfg.meta);
+      meta.textColor = sCol;
+      meta.lineLimit = 1;
+      meta.minimumScaleFactor = 0.65;
+    } else {
+      const title = card.addText(subjectText);
+      title.font = Font.boldSystemFont(cfg.subject);
+      title.textColor = C.night;
+      title.lineLimit = 1;
+      card.addSpacer();
+      const sub = card.addText(subText);
+      sub.font = Font.mediumSystemFont(cfg.meta);
+      sub.textColor = C.textMuted;
+      sub.lineLimit = 1;
+    }
+    return card;
+  }
+
+  const hero = addGlassCard(parent, C, {
+    paddingTop: cfg.padV,
+    paddingBottom: cfg.padV,
+    paddingLeft: cfg.padH,
+    paddingRight: cfg.padH
+  });
+  hero.layoutHorizontally();
+  hero.centerAlignContent();
+
+  const heroInfo = hero.addStack();
+  heroInfo.layoutVertically();
+
+  if (activeLesson) {
+    const sCol = getLessonColor(activeLesson, C);
+    const meta = heroInfo.addStack();
+    meta.centerAlignContent();
+    const dot = meta.addStack();
+    dot.size = new Size(4.5, 4.5);
+    dot.cornerRadius = 2.25;
+    dot.backgroundColor = sCol;
+    meta.addSpacer(4);
+    const metaLabel = meta.addText(metaText);
+    metaLabel.font = Font.boldSystemFont(cfg.meta);
+    metaLabel.textColor = sCol;
+    metaLabel.lineLimit = 1;
+    metaLabel.minimumScaleFactor = 0.7;
+    if (family === "large" && showRooms && activeLesson.room) {
+      meta.addSpacer();
+      const room = meta.addText(t(lang, "roomShort", activeLesson.room));
+      room.font = Font.semiboldSystemFont(8.5);
+      room.textColor = C.textSecondary;
+    }
+
+    heroInfo.addSpacer(cfg.gap);
+    const subject = heroInfo.addText(activeLesson.subject);
+    subject.font = Font.boldSystemFont(cfg.subject);
+    subject.textColor = C.textPrimary;
+    subject.lineLimit = 1;
+    subject.minimumScaleFactor = 0.7;
+
+    heroInfo.addSpacer(1);
+    const sub = heroInfo.addText(subText);
+    sub.font = Font.regularSystemFont(cfg.sub);
+    sub.textColor = C.textMuted;
+    sub.lineLimit = 1;
+
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break")) {
+      heroInfo.addSpacer(family === "large" ? 5 : 2);
+      const barH = family === "large" ? 3.5 : 2.6;
+      const bar = heroInfo.addImage(drawProgressBar(cfg.progressW, barH, state.progress, sCol, C.trackBg));
+      bar.imageSize = new Size(cfg.progressW, barH);
+    }
+
+    hero.addSpacer(cfg.heroGap);
+    let ringLabel = `${stats.doneThisWeek.length}`;
+    let ringSub = `/${stats.taskGoal}`;
+    let ringRatio = stats.goalRate;
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
+      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
+      ringSub = getMinuteUnit(lang);
+      ringRatio = state.progress;
+    } else if (!isNight && state.mode === "before_first" && state.targetTime) {
+      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
+      ringSub = getMinuteUnit(lang);
+      ringRatio = 0;
+    }
+    const ring = hero.addImage(drawRing(cfg.ring, ringRatio, sCol, C.trackBg, {
+      label: ringLabel,
+      sublabel: ringSub,
+      labelColor: C.textPrimary,
+      subLabelColor: C.textMuted,
+      thickness: cfg.ringThickness,
+      labelSize: cfg.ringLabel,
+      subLabelSize: cfg.ringSub
+    }));
+    ring.imageSize = new Size(cfg.ring, cfg.ring);
+    return hero;
+  }
+
+  const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+  title.font = Font.boldSystemFont(cfg.title);
+  title.textColor = C.night;
+  title.lineLimit = 1;
+  heroInfo.addSpacer(cfg.gap);
+
+  const next = display.lessons[0] || null;
+  const main = heroInfo.addText(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
+  main.font = Font.boldSystemFont(cfg.subject);
+  main.textColor = C.textPrimary;
+  main.lineLimit = family === "small" ? 2 : 1;
+  main.minimumScaleFactor = 0.7;
+  heroInfo.addSpacer(1);
+
+  const hint = heroInfo.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsLoadShort")} ${stats.loadPercent}%`);
+  hint.font = Font.mediumSystemFont(Math.max(7, cfg.sub - 0.5));
+  hint.textColor = C.textMuted;
+  hint.lineLimit = 1;
+
+  hero.addSpacer(cfg.heroGap);
+  const ring = hero.addImage(drawRing(cfg.ring, stats.goalRate, C.accent, C.trackBg, {
+    label: `${stats.doneThisWeek.length}`,
+    sublabel: `/${stats.taskGoal}`,
+    labelColor: C.textPrimary,
+    subLabelColor: C.textMuted,
+    thickness: cfg.ringThickness,
+    labelSize: cfg.ringLabel,
+    subLabelSize: cfg.ringSub
+  }));
+  ring.imageSize = new Size(cfg.ring, cfg.ring);
+  return hero;
+}
+
+function addStatTileFor(parent, C, lang, tileId, ctx, opts = {}) {
+  const { stats, display, now, isViewingToday, isNight } = ctx;
+  const base = { width: opts.width, valueSize: opts.valueSize || 14, labelSize: opts.labelSize || 7.5, subSize: opts.subSize || 7 };
+
+  if (tileId === "exams") {
+    return addStatTile(parent, C, {
+      ...base,
+      icon: ["graduationcap.fill"],
+      label: t(lang, "statsExams"),
+      value: `${stats.weekExams.length}`,
+      sub: stats.weekAvg ? `${t(lang, "statsAvg")} ${stats.weekAvg}` : t(lang, "statsNoGrades"),
+      color: C.accent
+    });
+  }
+
+  if (tileId === "load") {
+    return addStatTile(parent, C, {
+      ...base,
+      icon: ["bolt.fill"],
+      label: t(lang, "statsLoad"),
+      value: `${stats.loadPercent}%`,
+      sub: stats.loadLabel,
+      color: getLoadColor(stats.loadPercent, C)
+    });
+  }
+
+  if (tileId === "streak") {
+    return addStatTile(parent, C, {
+      ...base,
+      icon: ["flame.fill"],
+      label: t(lang, "statsStreak"),
+      value: `${stats.streak}`,
+      sub: stats.momentum >= 0 ? `+${stats.momentum}` : `${stats.momentum}`,
+      color: C.warning
+    });
+  }
+
+  if (tileId === "lessons_left") {
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const left = (isViewingToday && !isNight)
+      ? display.lessons.filter(lesson => toMinutes(lesson.end) > nowMin).length
+      : display.lessons.length;
+    return addStatTile(parent, C, {
+      ...base,
+      icon: ["clock.fill"],
+      label: t(lang, "statsLessons"),
+      value: `${left}`,
+      sub: t(lang, "statsLessonsLeft"),
+      color: C.night
+    });
+  }
+
+  return addStatTile(parent, C, {
+    ...base,
+    icon: ["checkmark.circle.fill"],
+    label: t(lang, "statsTasks"),
+    value: t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal),
+    sub: t(lang, "statsDone"),
+    color: C.success
+  });
+}
+
+function addStatsRow(parent, C, lang, tileIds, ctx, contentW, opts = {}) {
+  const ids = (tileIds || ["tasks", "exams", "load"]).slice(0, 3);
+  if (!ids.length) return null;
+  const row = parent.addStack();
+  row.layoutHorizontally();
+  row.centerAlignContent();
+  const gap = opts.gap ?? 6;
+  const tileW = Math.floor((contentW - gap * (ids.length - 1)) / ids.length);
+  ids.forEach((id, index) => {
+    if (index) row.addSpacer(gap);
+    addStatTileFor(row, C, lang, id, ctx, {
+      width: tileW,
+      valueSize: opts.valueSize || 14,
+      labelSize: opts.labelSize || 7.5,
+      subSize: opts.subSize || 7
+    });
+  });
+  return row;
+}
+
+function addWidgetFooter(parent, C, lang, tasks, stats, use12h) {
+  const freeWindow = stats.freeWindows[0];
+  const footerText = freeWindow
+    ? `${t(lang, "statsFreeWindow")}: ${formatTimeDisplay(freeWindow.start, use12h)}–${formatTimeDisplay(freeWindow.end, use12h)}`
+    : (stats.nextExam
+      ? `${t(lang, "statsNextExam")}: ${formatDayMonth(stats.nextExam.dateISO, lang)} · ${stats.nextExam.subject}`
+      : (tasks[0]
+        ? `${formatDayMonth(tasks[0].dateISO, lang)} · ${tasks[0].title}`
+        : t(lang, "statsRecapHint")));
+  addFooterBar(parent, C, lang, {
+    icon: freeWindow ? ["clock.badge.checkmark", "clock"] : ["graduationcap.fill", "calendar"],
+    text: footerText,
+    color: freeWindow ? C.night : C.accent,
+    size: 8,
+    right: stats.streak > 0 ? `🔥 ${stats.streak}` : `${stats.loadPercent}%`
+  });
+}
+
 function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage) {
   const w = new ListWidget();
   w.setPadding(10, 10, 10, 10);
   w.url = URLScheme.forRunningScript();
-  applyWidgetSurface(w, C, bgImage, "small");
+  applyWidgetSurface(w, C, bgImage, "small", store.settings);
 
   const lang = store.settings.language;
   const use12h = store.settings.use12Hour;
@@ -4096,6 +4973,8 @@ function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNigh
   const display = getDisplayContext(store, now, targetDate, state, isNight);
   const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
   const contentW = getWidgetContentWidth("small");
+  const layout = store.settings.layout || defaultWidgetLayout();
+  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats };
 
   const header = w.addStack();
   header.centerAlignContent();
@@ -4119,166 +4998,60 @@ function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNigh
 
   w.addSpacer(4);
 
-  const hero = addGlassCard(w, C, {
-    radius: 13,
-    paddingTop: 6,
-    paddingBottom: 6,
-    paddingLeft: 8,
-    paddingRight: 8
+  addHeroBlock(w, "small", C, {
+    store, lang, use12h, tasks, stats, display, state, isNight, now, contentW
   });
-  hero.layoutHorizontally();
-  hero.centerAlignContent();
-
-  const heroInfo = hero.addStack();
-  heroInfo.layoutVertically();
-  const activeLesson = isNight ? display.lessons[0] : state.lesson;
-
-  if (activeLesson) {
-    const sCol = getLessonColor(activeLesson, C);
-    const top = heroInfo.addStack();
-    top.centerAlignContent();
-    const dot = top.addStack();
-    dot.size = new Size(4, 4);
-    dot.cornerRadius = 2;
-    dot.backgroundColor = sCol;
-    top.addSpacer(3);
-    const meta = top.addText(
-      isNight
-        ? t(lang, "startsAt", formatTimeDisplay(activeLesson.start, use12h))
-        : (state.mode === "break" ? t(lang, "breakNext", activeLesson.slot) : `#${activeLesson.slot} · ${formatTimeDisplay(activeLesson.start, use12h)}`)
-    );
-    meta.font = Font.boldSystemFont(7.5);
-    meta.textColor = sCol;
-    meta.lineLimit = 1;
-    meta.minimumScaleFactor = 0.7;
-
-    heroInfo.addSpacer(2);
-    const subject = heroInfo.addText(activeLesson.subject);
-    subject.font = Font.boldSystemFont(11.5);
-    subject.textColor = C.textPrimary;
-    subject.lineLimit = 1;
-    subject.minimumScaleFactor = 0.68;
-    heroInfo.addSpacer(2);
-    const subText = state.mode === "in_lesson"
-      ? t(lang, "statsUntil", formatTimeDisplay(activeLesson.end, use12h))
-      : (state.mode === "break"
-        ? t(lang, "statsBreak")
-        : (activeLesson.room ? t(lang, "roomShort", activeLesson.room) : formatShortDate(display.date, lang)));
-    const sub = heroInfo.addText(subText);
-    sub.font = Font.regularSystemFont(8);
-    sub.textColor = C.textMuted;
-    sub.lineLimit = 1;
-
-    if (!isNight && (state.mode === "in_lesson" || state.mode === "break")) {
-      heroInfo.addSpacer(3);
-      const bar = heroInfo.addImage(drawProgressBar(62, 2.8, state.progress, sCol, C.trackBg));
-      bar.imageSize = new Size(62, 2.8);
-    }
-
-    hero.addSpacer(5);
-    let ringLabel = `${stats.doneThisWeek.length}`;
-    let ringSub = `/${stats.taskGoal}`;
-    let ringRatio = stats.goalRate;
-    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
-      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
-      ringSub = getMinuteUnit(lang);
-      ringRatio = state.progress;
-    } else if (!isNight && state.mode === "before_first" && state.targetTime) {
-      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
-      ringSub = getMinuteUnit(lang);
-      ringRatio = 0;
-    }
-    const ring = hero.addImage(drawRing(38, ringRatio, sCol, C.trackBg, {
-      label: ringLabel,
-      sublabel: ringSub,
-      labelColor: C.textPrimary,
-      subLabelColor: C.textMuted,
-      thickness: 3.2,
-      labelSize: 11,
-      subLabelSize: 6
-    }));
-    ring.imageSize = new Size(38, 38);
-  } else {
-    const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
-    title.font = Font.boldSystemFont(11.5);
-    title.textColor = C.night;
-    title.lineLimit = 1;
-    heroInfo.addSpacer(2);
-    const next = display.lessons[0] || null;
-    const sub = heroInfo.addText(next ? `${display.dayShort}: ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
-    sub.font = Font.boldSystemFont(9.5);
-    sub.textColor = C.textPrimary;
-    sub.lineLimit = 2;
-    sub.minimumScaleFactor = 0.68;
-    heroInfo.addSpacer(2);
-    const hint = heroInfo.addText(stats.streak > 0 ? `${t(lang, "statsStreak")}: ${stats.streak}` : t(lang, "statsKeepGoing"));
-    hint.font = Font.mediumSystemFont(7.5);
-    hint.textColor = C.textMuted;
-    hint.lineLimit = 1;
-
-    hero.addSpacer(5);
-    const ring = hero.addImage(drawRing(38, stats.goalRate, C.accent, C.trackBg, {
-      label: `${stats.doneThisWeek.length}`,
-      sublabel: `/${stats.taskGoal}`,
-      labelColor: C.textPrimary,
-      subLabelColor: C.textMuted,
-      thickness: 3.2,
-      labelSize: 11,
-      subLabelSize: 6
-    }));
-    ring.imageSize = new Size(38, 38);
-  }
 
   w.addSpacer(4);
 
-  const mini = w.addStack();
-  mini.layoutHorizontally();
-  mini.centerAlignContent();
-  const miniW = Math.floor((contentW - 6) / 3);
-  addStatTile(mini, C, {
-    width: miniW,
-    label: t(lang, "statsTasks"),
-    value: `${stats.doneThisWeek.length}`,
-    sub: t(lang, "statsDone"),
-    color: C.success,
-    valueSize: 11,
-    labelSize: 6.5,
-    subSize: 5.5
-  });
-  mini.addSpacer(3);
-  addStatTile(mini, C, {
-    width: miniW,
-    label: t(lang, "statsExams"),
-    value: `${stats.weekExams.length}`,
-    sub: stats.weekAvg ? `${stats.weekAvg}` : "—",
-    color: C.accent,
-    valueSize: 11,
-    labelSize: 6.5,
-    subSize: 5.5
-  });
-  mini.addSpacer(3);
-  addStatTile(mini, C, {
-    width: miniW,
-    label: t(lang, "statsLoad"),
-    value: `${stats.loadPercent}%`,
-    sub: stats.loadLabel,
-    color: getLoadColor(stats.loadPercent, C),
-    valueSize: 11,
-    labelSize: 6.5,
-    subSize: 5.5
-  });
+  if (layout.showStatsRow) {
+    w.addSpacer(4);
+    addStatsRow(w, C, lang, layout.statTiles, blockCtx, contentW, {
+      gap: 3, valueSize: 11, labelSize: 6.5, subSize: 5.5
+    });
+  }
 
-  w.addSpacer();
+  const leftBlocks = layout.leftBlocks || [];
+  const rightBlocks = layout.rightBlocks || [];
+  if (leftBlocks.length || rightBlocks.length) {
+    w.addSpacer(4);
+    const content = w.addStack();
+    content.layoutHorizontally();
+    const gap = leftBlocks.length && rightBlocks.length ? 4 : 0;
+    const colW = Math.floor((contentW - gap) / (leftBlocks.length && rightBlocks.length ? 2 : 1));
+    if (leftBlocks.length) {
+      renderWidgetColumn(content, leftBlocks, blockCtx, colW, "small", {
+        gap: 3,
+        blockOpts: {
+          max: 1, padding: 4, headSize: 7, rowSize: 7, timeSize: 6.5, titleSize: 7.5, subSize: 6,
+          showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers
+        }
+      });
+    }
+    if (gap) content.addSpacer(gap);
+    if (rightBlocks.length) {
+      renderWidgetColumn(content, rightBlocks, blockCtx, colW, "small", {
+        gap: 3,
+        blockOpts: {
+          max: 1, padding: 4, headSize: 7, rowSize: 7, timeSize: 6.5, titleSize: 7.5, subSize: 6,
+          showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers
+        }
+      });
+    }
+  }
 
-  const deadline = getNextDeadlineInfo(tasks, examSummary.upcoming, lang);
-  const deadlineColor = deadline.color === "warning" ? C.warning : (deadline.color === "accent" ? C.accent : C.textMuted);
-  addFooterBar(w, C, lang, {
-    icon: deadline.icon,
-    text: deadline.text,
-    color: deadlineColor,
-    size: 8,
-    right: stats.streak > 0 ? `🔥 ${stats.streak}` : ""
-  });
+  if (layout.showFooter) {
+    w.addSpacer();
+    const deadline = getNextDeadlineInfo(tasks, examSummary.upcoming, lang);
+    const deadlineColor = deadline.color === "warning" ? C.warning : (deadline.color === "accent" ? C.accent : C.textMuted);
+    addFooterBar(w, C, lang, {
+      icon: deadline.icon,
+      text: deadline.text,
+      color: deadlineColor,
+      size: 8,
+      right: stats.streak > 0 ? `🔥 ${stats.streak}` : ""
+    });
+  }
 
   return w;
 }
@@ -4287,7 +5060,7 @@ function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNig
   const w = new ListWidget();
   w.setPadding(9, 10, 9, 10);
   w.url = URLScheme.forRunningScript();
-  applyWidgetSurface(w, C, bgImage, "medium");
+  applyWidgetSurface(w, C, bgImage, "medium", store.settings);
 
   const lang = store.settings.language;
   const use12h = store.settings.use12Hour;
@@ -4299,6 +5072,8 @@ function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNig
   const display = getDisplayContext(store, now, targetDate, state, isNight);
   const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
   const contentW = getWidgetContentWidth("medium");
+  const layout = store.settings.layout || defaultWidgetLayout();
+  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats };
 
   addHeaderBlock(w, C, lang, {
     title: groupName,
@@ -4317,183 +5092,41 @@ function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNig
     gap: 1
   });
 
-  w.addSpacer(2);
-
-  const hero = addGlassCard(w, C, {
-    radius: 12,
-    paddingTop: 4,
-    paddingBottom: 4,
-    paddingLeft: 9,
-    paddingRight: 9
-  });
-  hero.layoutHorizontally();
-  hero.centerAlignContent();
-
-  const heroInfo = hero.addStack();
-  heroInfo.layoutVertically();
-  const activeLesson = isNight ? display.lessons[0] : state.lesson;
-
-  if (activeLesson) {
-    const sCol = getLessonColor(activeLesson, C);
-    const meta = heroInfo.addStack();
-    meta.centerAlignContent();
-    const dot = meta.addStack();
-    dot.size = new Size(4, 4);
-    dot.cornerRadius = 2;
-    dot.backgroundColor = sCol;
-    meta.addSpacer(3);
-    const metaText = meta.addText(
-      isNight
-        ? t(lang, "startsAt", formatTimeDisplay(activeLesson.start, use12h))
-        : (state.mode === "break" ? t(lang, "breakNext", activeLesson.slot) : `#${activeLesson.slot} · ${formatTimeDisplay(activeLesson.start, use12h)}–${formatTimeDisplay(activeLesson.end, use12h)}`)
-    );
-    metaText.font = Font.boldSystemFont(8);
-    metaText.textColor = sCol;
-    metaText.lineLimit = 1;
-    metaText.minimumScaleFactor = 0.7;
-
-    heroInfo.addSpacer(2);
-    const subject = heroInfo.addText(activeLesson.subject);
-    subject.font = Font.boldSystemFont(12);
-    subject.textColor = C.textPrimary;
-    subject.lineLimit = 1;
-    subject.minimumScaleFactor = 0.7;
-
-    heroInfo.addSpacer(1);
-    const subText = state.mode === "in_lesson"
-      ? t(lang, "statsUntil", formatTimeDisplay(activeLesson.end, use12h))
-      : (state.mode === "break"
-        ? t(lang, "statsBreak")
-        : [activeLesson.room ? t(lang, "roomShort", activeLesson.room) : "", activeLesson.teacher].filter(Boolean).join(" · ") || formatShortDate(display.date, lang));
-    const sub = heroInfo.addText(subText);
-    sub.font = Font.regularSystemFont(8);
-    sub.textColor = C.textMuted;
-    sub.lineLimit = 1;
-
-    if (!isNight && (state.mode === "in_lesson" || state.mode === "break")) {
-      heroInfo.addSpacer(2);
-      const bar = heroInfo.addImage(drawProgressBar(96, 2.6, state.progress, sCol, C.trackBg));
-      bar.imageSize = new Size(96, 2.6);
-    }
-
-    hero.addSpacer(6);
-    let ringLabel = `${stats.doneThisWeek.length}`;
-    let ringSub = `/${stats.taskGoal}`;
-    let ringRatio = stats.goalRate;
-    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
-      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
-      ringSub = getMinuteUnit(lang);
-      ringRatio = state.progress;
-    }
-    const ring = hero.addImage(drawRing(36, ringRatio, sCol, C.trackBg, {
-      label: ringLabel,
-      sublabel: ringSub,
-      labelColor: C.textPrimary,
-      subLabelColor: C.textMuted,
-      thickness: 3.2,
-      labelSize: 11,
-      subLabelSize: 5.5
-    }));
-    ring.imageSize = new Size(36, 36);
-  } else {
-    const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
-    title.font = Font.boldSystemFont(11);
-    title.textColor = C.night;
-    title.lineLimit = 1;
-    heroInfo.addSpacer(2);
-    const next = display.lessons[0] || null;
-    const sub = heroInfo.addText(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
-    sub.font = Font.boldSystemFont(10);
-    sub.textColor = C.textPrimary;
-    sub.lineLimit = 1;
-    sub.minimumScaleFactor = 0.68;
-    heroInfo.addSpacer(2);
-    const hint = heroInfo.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsLoadShort")} ${stats.loadPercent}%`);
-    hint.font = Font.mediumSystemFont(7.5);
-    hint.textColor = C.textMuted;
-    hint.lineLimit = 1;
-
-    hero.addSpacer(6);
-    const ring = hero.addImage(drawRing(36, stats.goalRate, C.accent, C.trackBg, {
-      label: `${stats.doneThisWeek.length}`,
-      sublabel: `/${stats.taskGoal}`,
-      labelColor: C.textPrimary,
-      subLabelColor: C.textMuted,
-      thickness: 3.2,
-      labelSize: 11,
-      subLabelSize: 5.5
-    }));
-    ring.imageSize = new Size(36, 36);
-  }
-
-  w.addSpacer(2);
-
-  const bottom = w.addStack();
-  bottom.layoutHorizontally();
-  const leftW = Math.floor((contentW - 6) * 0.53);
-  const rightW = contentW - 6 - leftW;
-  const left = bottom.addStack();
-  left.layoutVertically();
-  left.size = new Size(leftW, 0);
-  const right = bottom.addStack();
-  right.layoutVertically();
-  right.size = new Size(rightW, 0);
-
-  addTimelineCard(left, C, lang, display.lessons, display.breaks, state, isNight, isViewingToday, use12h, {
-    radius: 11,
-    padding: 5,
-    headSize: 7.5,
-    rowSize: 8,
-    timeSize: 7,
-    rowPadV: 1,
-    rowGap: 1,
-    gap: 2,
-    max: 2,
-    showBreaks: false,
-    showMore: false
+  addHeroBlock(w, "medium", C, {
+    store, lang, use12h, tasks, stats, display, state, isNight, now, contentW
   });
 
-  bottom.addSpacer(6);
-
-  const rightStack = right;
-  if (tasks.length > 0) {
-    addTasksCard(rightStack, C, lang, tasks, use12h, {
-      radius: 11,
-      padding: 6,
-      headSize: 8,
-      titleSize: 8.5,
-      subSize: 6.5,
-      checkSize: 15,
-      checkIcon: 7,
-      max: 1,
-      gap: 3,
-      rowGap: 2
+  w.addSpacer(3);
+  const leftBlocks = (layout.leftBlocks || []).slice(0, 1);
+  const rightBlocks = (layout.rightBlocks || []).slice(0, 1);
+  const content = w.addStack();
+  content.layoutHorizontally();
+  if (leftBlocks.length && rightBlocks.length) {
+    const gap = 6;
+    const columnWidth = Math.floor((contentW - gap) / 2);
+    renderWidgetColumn(content, leftBlocks, blockCtx, columnWidth, "medium", {
+      gap: 0,
+      blockOpts: { max: 2, showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
+    });
+    content.addSpacer(gap);
+    renderWidgetColumn(content, rightBlocks, blockCtx, columnWidth, "medium", {
+      gap: 0,
+      blockOpts: { showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
     });
   } else {
-    addExamsCard(rightStack, C, lang, examSummary.upcoming, examSummary.avg, examSummary.lastGraded, {
-      radius: 11,
-      padding: 6,
-      headSize: 8,
-      titleSize: 8,
-      dateSize: 7.5,
-      max: 2,
-      gap: 3
-    });
+    const blocks = leftBlocks.length ? leftBlocks : rightBlocks;
+    if (blocks.length) {
+      renderWidgetColumn(content, blocks, blockCtx, contentW, "medium", {
+        gap: 0,
+        blockOpts: { max: 2, showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
+      });
+    }
   }
 
-  w.addSpacer();
-
-  const freeWindow = stats.freeWindows[0];
-  const footerText = freeWindow
-    ? `${t(lang, "statsFreeWindow")}: ${formatTimeDisplay(freeWindow.start, use12h)}–${formatTimeDisplay(freeWindow.end, use12h)}`
-    : (tasks[0] ? `${formatDayMonth(tasks[0].dateISO, lang)} · ${tasks[0].title}` : t(lang, "statsRecapHint"));
-  addFooterBar(w, C, lang, {
-    icon: freeWindow ? ["clock.badge.checkmark", "clock"] : ["pin.fill", "calendar"],
-    text: footerText,
-    color: freeWindow ? C.night : C.warning,
-    size: 7.5,
-    right: `${stats.loadPercent}%`
-  });
+  if (layout.showFooter) {
+    w.addSpacer();
+    addWidgetFooter(w, C, lang, tasks, stats, use12h);
+  }
 
   return w;
 }
@@ -4502,7 +5135,7 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
   const w = new ListWidget();
   w.setPadding(12, 12, 12, 12);
   w.url = URLScheme.forRunningScript();
-  applyWidgetSurface(w, C, bgImage, "large");
+  applyWidgetSurface(w, C, bgImage, "large", store.settings);
 
   const lang = store.settings.language;
   const use12h = store.settings.use12Hour;
@@ -4514,6 +5147,8 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
   const display = getDisplayContext(store, now, targetDate, state, isNight);
   const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
   const contentW = getWidgetContentWidth("large");
+  const layout = store.settings.layout || defaultWidgetLayout();
+  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats };
 
   addHeaderBlock(w, C, lang, {
     title: groupName,
@@ -4532,252 +5167,45 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
     gap: 3
   });
 
-  w.addSpacer(5);
-
-  const hero = addGlassCard(w, C, {
-    radius: 16,
-    paddingTop: 9,
-    paddingBottom: 9,
-    paddingLeft: 11,
-    paddingRight: 11
+  addHeroBlock(w, "large", C, {
+    store, lang, use12h, tasks, stats, display, state, isNight, now, contentW
   });
-  hero.layoutHorizontally();
-  hero.centerAlignContent();
 
-  const heroInfo = hero.addStack();
-  heroInfo.layoutVertically();
-  const activeLesson = isNight ? display.lessons[0] : state.lesson;
-
-  if (activeLesson) {
-    const sCol = getLessonColor(activeLesson, C);
-    const meta = heroInfo.addStack();
-    meta.centerAlignContent();
-    const dot = meta.addStack();
-    dot.size = new Size(4.5, 4.5);
-    dot.cornerRadius = 2.25;
-    dot.backgroundColor = sCol;
-    meta.addSpacer(4);
-    const metaText = meta.addText(
-      isNight
-        ? t(lang, "startsAt", formatTimeDisplay(activeLesson.start, use12h))
-        : (state.mode === "break"
-          ? t(lang, "breakNext", activeLesson.slot)
-          : `#${activeLesson.slot} · ${formatTimeDisplay(activeLesson.start, use12h)}–${formatTimeDisplay(activeLesson.end, use12h)}`)
-    );
-    metaText.font = Font.boldSystemFont(9);
-    metaText.textColor = sCol;
-    metaText.lineLimit = 1;
-    metaText.minimumScaleFactor = 0.7;
-    meta.addSpacer();
-    if (activeLesson.room) {
-      const room = meta.addText(t(lang, "roomShort", activeLesson.room));
-      room.font = Font.semiboldSystemFont(8.5);
-      room.textColor = C.textSecondary;
-    }
-
-    heroInfo.addSpacer(3);
-    const subject = heroInfo.addText(activeLesson.subject);
-    subject.font = Font.boldSystemFont(15);
-    subject.textColor = C.textPrimary;
-    subject.lineLimit = 1;
-    subject.minimumScaleFactor = 0.7;
-
-    heroInfo.addSpacer(2);
-    const subText = activeLesson.teacher || formatShortDate(display.date, lang);
-    const sub = heroInfo.addText(subText);
-    sub.font = Font.regularSystemFont(8.5);
-    sub.textColor = C.textMuted;
-    sub.lineLimit = 1;
-
-    if (!isNight && (state.mode === "in_lesson" || state.mode === "break")) {
-      heroInfo.addSpacer(5);
-      const bar = heroInfo.addImage(drawProgressBar(contentW * 0.52, 3.5, state.progress, sCol, C.trackBg));
-      bar.imageSize = new Size(contentW * 0.52, 3.5);
-    }
-
-    hero.addSpacer(8);
-    let ringLabel = `${stats.doneThisWeek.length}`;
-    let ringSub = `/${stats.taskGoal}`;
-    let ringRatio = stats.goalRate;
-    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
-      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
-      ringSub = getMinuteUnit(lang);
-      ringRatio = state.progress;
-    } else if (!isNight && state.mode === "before_first" && state.targetTime) {
-      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
-      ringSub = getMinuteUnit(lang);
-      ringRatio = 0;
-    }
-    const ring = hero.addImage(drawRing(56, ringRatio, sCol, C.trackBg, {
-      label: ringLabel,
-      sublabel: ringSub,
-      labelColor: C.textPrimary,
-      subLabelColor: C.textMuted,
-      thickness: 4,
-      labelSize: 17,
-      subLabelSize: 8
-    }));
-    ring.imageSize = new Size(56, 56);
-  } else {
-    const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
-    title.font = Font.boldSystemFont(10);
-    title.textColor = C.night;
-    title.lineLimit = 1;
-    heroInfo.addSpacer(2);
-    const next = display.lessons[0] || null;
-    const main = heroInfo.addText(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
-    main.font = Font.boldSystemFont(14);
-    main.textColor = C.textPrimary;
-    main.lineLimit = 1;
-    main.minimumScaleFactor = 0.7;
-    heroInfo.addSpacer(2);
-    const hint = heroInfo.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsLoadShort")} ${stats.loadPercent}%`);
-    hint.font = Font.mediumSystemFont(8.5);
-    hint.textColor = C.textMuted;
-    hint.lineLimit = 1;
-
-    hero.addSpacer(8);
-    const ring = hero.addImage(drawRing(56, stats.goalRate, C.accent, C.trackBg, {
-      label: `${stats.doneThisWeek.length}`,
-      sublabel: `/${stats.taskGoal}`,
-      labelColor: C.textPrimary,
-      subLabelColor: C.textMuted,
-      thickness: 4,
-      labelSize: 17,
-      subLabelSize: 8
-    }));
-    ring.imageSize = new Size(56, 56);
+  if (layout.showStatsRow) {
+    w.addSpacer(5);
+    addStatsRow(w, C, lang, layout.statTiles, blockCtx, contentW);
   }
-
-  w.addSpacer(5);
-
-  const statRow = w.addStack();
-  statRow.layoutHorizontally();
-  statRow.centerAlignContent();
-  const tileW = Math.floor((contentW - 12) / 3);
-  addStatTile(statRow, C, {
-    width: tileW,
-    icon: ["checkmark.circle.fill"],
-    label: t(lang, "statsTasks"),
-    value: t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal),
-    sub: t(lang, "statsDone"),
-    color: C.success,
-    valueSize: 14,
-    labelSize: 7.5,
-    subSize: 7
-  });
-  statRow.addSpacer(6);
-  addStatTile(statRow, C, {
-    width: tileW,
-    icon: ["graduationcap.fill"],
-    label: t(lang, "statsExams"),
-    value: `${stats.weekExams.length}`,
-    sub: stats.weekAvg ? `${t(lang, "statsAvg")} ${stats.weekAvg}` : t(lang, "statsNoGrades"),
-    color: C.accent,
-    valueSize: 14,
-    labelSize: 7.5,
-    subSize: 7
-  });
-  statRow.addSpacer(6);
-  addStatTile(statRow, C, {
-    width: tileW,
-    icon: ["bolt.fill"],
-    label: t(lang, "statsLoad"),
-    value: `${stats.loadPercent}%`,
-    sub: stats.loadLabel,
-    color: getLoadColor(stats.loadPercent, C),
-    valueSize: 14,
-    labelSize: 7.5,
-    subSize: 7
-  });
 
   w.addSpacer(5);
 
   const content = w.addStack();
   content.layoutHorizontally();
-  const leftW = Math.floor((contentW - 8) * 0.55);
-  const rightW = contentW - 8 - leftW;
-  const leftCol = content.addStack();
-  leftCol.layoutVertically();
-  leftCol.size = new Size(leftW, 0);
-  const rightCol = content.addStack();
-  rightCol.layoutVertically();
-  rightCol.size = new Size(rightW, 0);
-
-  addTimelineCard(leftCol, C, lang, display.lessons, display.breaks, state, isNight, isViewingToday, use12h, {
-    radius: 13,
-    padding: 8,
-    headSize: 9,
-    rowSize: 8.5,
-    timeSize: 8,
-    rowPadV: 2.5,
-    rowGap: 2,
-    gap: 4,
-    max: 4,
-    showBreaks: true
-  });
-
-  content.addSpacer(8);
-
-  if (tasks.length > 0) {
-    addTasksCard(rightCol, C, lang, tasks, use12h, {
-      radius: 13,
-      padding: 6,
-      headSize: 9,
-      titleSize: 9,
-      subSize: 7,
-      checkSize: 17,
-      checkIcon: 8,
-      max: 2,
-      gap: 3,
-      rowGap: 2,
-      rowPadV: 2.5
+  const leftBlocks = layout.leftBlocks || [];
+  const rightBlocks = layout.rightBlocks || [];
+  if (leftBlocks.length && rightBlocks.length) {
+    const gap = 8;
+    const leftW = Math.floor((contentW - gap) / 2);
+    const rightW = contentW - gap - leftW;
+    renderWidgetColumn(content, leftBlocks, blockCtx, leftW, "large", {
+      gap: 5,
+      blockOpts: { max: 4, showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
     });
-    rightCol.addSpacer(5);
-    addExamsCard(rightCol, C, lang, examSummary.upcoming, examSummary.avg, examSummary.lastGraded, {
-      radius: 13,
-      padding: 6,
-      headSize: 9,
-      titleSize: 8.5,
-      dateSize: 8,
-      max: 1,
-      gap: 3
+    content.addSpacer(gap);
+    renderWidgetColumn(content, rightBlocks, blockCtx, rightW, "large", {
+      gap: 5,
+      blockOpts: { showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
     });
-  } else {
-    addExamsCard(rightCol, C, lang, examSummary.upcoming, examSummary.avg, examSummary.lastGraded, {
-      radius: 13,
-      padding: 7,
-      headSize: 9,
-      titleSize: 8.5,
-      dateSize: 8,
-      max: 2,
-      gap: 4
-    });
-    rightCol.addSpacer(6);
-    addNextDayCard(rightCol, C, lang, store, display.date, use12h, {
-      radius: 13,
-      padding: 7,
-      headSize: 9,
-      titleSize: 9.5,
-      subSize: 7
+  } else if (leftBlocks.length || rightBlocks.length) {
+    renderWidgetColumn(content, leftBlocks.length ? leftBlocks : rightBlocks, blockCtx, contentW, "large", {
+      gap: 5,
+      blockOpts: { max: 4, showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
     });
   }
 
-  w.addSpacer();
-
-  const freeWindow = stats.freeWindows[0];
-  const footerText = freeWindow
-    ? `${t(lang, "statsFreeWindow")}: ${formatTimeDisplay(freeWindow.start, use12h)}–${formatTimeDisplay(freeWindow.end, use12h)}`
-    : (stats.nextExam
-      ? `${t(lang, "statsNextExam")}: ${formatDayMonth(stats.nextExam.dateISO, lang)} · ${stats.nextExam.subject}`
-      : t(lang, "statsRecapHint"));
-  addFooterBar(w, C, lang, {
-    icon: freeWindow ? ["clock.badge.checkmark", "clock"] : ["graduationcap.fill", "calendar"],
-    text: footerText,
-    color: freeWindow ? C.night : C.accent,
-    size: 8.5,
-    right: stats.streak > 0 ? `🔥 ${stats.streak}` : `${stats.loadPercent}%`
-  });
+  if (layout.showFooter) {
+    w.addSpacer();
+    addWidgetFooter(w, C, lang, tasks, stats, use12h);
+  }
 
   return w;
 }
@@ -6089,7 +6517,10 @@ async function openPersonalizationSection(store) {
         title: "Apple Theme",
         sub: t(lang, "themes")[s.theme],
         tap: async () => {
-          const keys = ["system", "aurora", "sunset", "mint", "paper", "light", "dark", "oled", "graphite"];
+          const keys = [
+            "system", "minimal_light", "minimal_dark", "oled", "aurora",
+            "sunset", "mint", "paper", "nord", "cyber", "latte"
+          ];
           const al = new Alert();
           al.title = "Theme";
           keys.forEach(k => al.addAction(t(lang, "themes")[k]));
@@ -6103,6 +6534,131 @@ async function openPersonalizationSection(store) {
           }
         }
       },
+      {
+        title: t(lang, "layoutBgStyle"),
+        sub: t(lang, s.bgStyle === "clean" ? "layoutBgClean" : "layoutBgGlow"),
+        tap: () => {
+          s.bgStyle = s.bgStyle === "clean" ? "glow" : "clean";
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "layoutCardRadius"),
+        sub: t(lang, `layoutRadius${{ sharp: "Sharp", rounded: "Rounded", pill: "Pill" }[s.cardRadius] || "Rounded"}`),
+        tap: async () => {
+          const keys = ["sharp", "rounded", "pill"];
+          const al = new Alert();
+          al.title = t(lang, "layoutCardRadius");
+          keys.forEach(key => al.addAction(t(lang, `layoutRadius${key[0].toUpperCase()}${key.slice(1)}`)));
+          al.addCancelAction(t(lang, "cancel"));
+          const idx = await al.presentSheet();
+          if (idx >= 0) {
+            s.cardRadius = keys[idx];
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "layoutHero"),
+        sub: t(lang, `layoutHero${{ ring: "Ring", compact: "Compact", minimal_text: "Minimal", hidden: "Hidden" }[s.layout.heroMode] || "Ring"}`),
+        tap: async () => {
+          const keys = ["ring", "compact", "minimal_text", "hidden"];
+          const labels = ["layoutHeroRing", "layoutHeroCompact", "layoutHeroMinimal", "layoutHeroHidden"];
+          const al = new Alert();
+          al.title = t(lang, "layoutHero");
+          labels.forEach(key => al.addAction(t(lang, key)));
+          al.addCancelAction(t(lang, "cancel"));
+          const idx = await al.presentSheet();
+          if (idx >= 0) {
+            s.layout.heroMode = keys[idx];
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "layoutStatsRow"),
+        sub: s.layout.showStatsRow ? t(lang, "yes") : t(lang, "no"),
+        tap: () => {
+          s.layout.showStatsRow = !s.layout.showStatsRow;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "layoutBlocksTitle"),
+        sub: `${s.layout.leftBlocks.length} · ${s.layout.rightBlocks.length}`,
+        tap: async () => {
+          const ids = WIDGET_BLOCK_IDS;
+          const pick = new Alert();
+          pick.title = t(lang, "layoutBlocksTitle");
+          ids.forEach(id => {
+            const column = s.layout.leftBlocks.includes(id) ? t(lang, "layoutLeft")
+              : s.layout.rightBlocks.includes(id) ? t(lang, "layoutRight") : t(lang, "layoutOff");
+            pick.addAction(`${t(lang, "blocks")[id]} · ${column}`);
+          });
+          pick.addCancelAction(t(lang, "cancel"));
+          const blockIndex = await pick.presentSheet();
+          if (blockIndex < 0) return;
+
+          const id = ids[blockIndex];
+          const currentColumn = s.layout.leftBlocks.includes(id) ? "left"
+            : s.layout.rightBlocks.includes(id) ? "right" : "off";
+          const actions = ["toggle", "left", "right", "up", "down"];
+          const labels = [
+            currentColumn === "off" ? t(lang, "layoutOn") : t(lang, "layoutOff"),
+            t(lang, "layoutLeft"),
+            t(lang, "layoutRight"),
+            t(lang, "layoutMoveUp"),
+            t(lang, "layoutMoveDown")
+          ];
+          const actionSheet = new Alert();
+          actionSheet.title = t(lang, "blocks")[id];
+          labels.forEach(label => actionSheet.addAction(label));
+          actionSheet.addCancelAction(t(lang, "cancel"));
+          const actionIndex = await actionSheet.presentSheet();
+          if (actionIndex < 0) return;
+
+          const leftIndex = s.layout.leftBlocks.indexOf(id);
+          const rightIndex = s.layout.rightBlocks.indexOf(id);
+          if (actions[actionIndex] === "toggle") {
+            if (leftIndex >= 0) s.layout.leftBlocks.splice(leftIndex, 1);
+            else if (rightIndex >= 0) s.layout.rightBlocks.splice(rightIndex, 1);
+            else s.layout.leftBlocks.push(id);
+          } else if (actions[actionIndex] === "left" || actions[actionIndex] === "right") {
+            if (leftIndex >= 0) s.layout.leftBlocks.splice(leftIndex, 1);
+            if (rightIndex >= 0) s.layout.rightBlocks.splice(rightIndex, 1);
+            s.layout[actions[actionIndex] === "left" ? "leftBlocks" : "rightBlocks"].push(id);
+          } else {
+            const list = leftIndex >= 0 ? s.layout.leftBlocks : s.layout.rightBlocks;
+            const index = list.indexOf(id);
+            const nextIndex = index + (actions[actionIndex] === "up" ? -1 : 1);
+            if (index >= 0 && nextIndex >= 0 && nextIndex < list.length) {
+              [list[index], list[nextIndex]] = [list[nextIndex], list[index]];
+            }
+          }
+          s.layout = sanitizeWidgetLayout(s.layout);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      ...["showBreaks", "showRooms", "showTeachers", "showFooter"].map((key, index) => ({
+        title: t(lang, ["layoutBreaks", "layoutRooms", "layoutTeachers", "layoutFooter"][index]),
+        sub: s.layout[key] ? t(lang, "yes") : t(lang, "no"),
+        tap: () => {
+          s.layout[key] = !s.layout[key];
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      })),
       {
         title: t(lang, "wizSubjColor"),
         sub: t(lang, "accents")[s.accent],

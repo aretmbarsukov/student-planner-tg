@@ -773,8 +773,41 @@ function normalizeConfig(raw, lang) {
   const outputLang = LANGS.includes(requestedLang) ? requestedLang : detectLang(requestedLang);
 
   const settingsSource = source.settings && typeof source.settings === "object" ? source.settings : {};
-  const allowedThemes = ["system", "light", "dark", "aurora", "sunset", "mint", "paper", "oled", "graphite"];
+  const allowedThemes = [
+    "system", "minimal_light", "minimal_dark", "oled", "aurora", "sunset",
+    "mint", "paper", "nord", "cyber", "latte", "light", "dark", "graphite"
+  ];
   const allowedAccents = ["blue", "indigo", "emerald", "amber", "rose", "teal"];
+  const blockIds = ["timeline", "tasks", "exams", "next_day", "free_windows"];
+  const statTileIds = ["tasks", "exams", "load", "streak", "lessons_left"];
+  const layoutSource = settingsSource.layout && typeof settingsSource.layout === "object"
+    ? settingsSource.layout
+    : {};
+  const collectIds = (value, allowed, fallback) => {
+    const values = Array.isArray(value) ? value : fallback;
+    return [...new Set(values.filter(id => allowed.includes(id)))];
+  };
+  const leftBlocks = collectIds(layoutSource.leftBlocks, blockIds, ["timeline"]);
+  const rightBlocks = collectIds(layoutSource.rightBlocks, blockIds, ["tasks", "exams"])
+    .filter(id => !leftBlocks.includes(id));
+  const statTiles = collectIds(layoutSource.statTiles, statTileIds, ["tasks", "exams", "load"]);
+  for (const id of ["tasks", "exams", "load"]) {
+    if (statTiles.length >= 3) break;
+    if (!statTiles.includes(id)) statTiles.push(id);
+  }
+  const layout = {
+    heroMode: ["ring", "compact", "minimal_text", "hidden"].includes(layoutSource.heroMode)
+      ? layoutSource.heroMode
+      : "ring",
+    showStatsRow: layoutSource.showStatsRow !== false,
+    statTiles: statTiles.slice(0, 3),
+    leftBlocks,
+    rightBlocks,
+    showBreaks: layoutSource.showBreaks !== false,
+    showRooms: layoutSource.showRooms !== false,
+    showTeachers: layoutSource.showTeachers === true,
+    showFooter: layoutSource.showFooter !== false
+  };
 
   return {
     schemaVersion: 3,
@@ -805,6 +838,11 @@ function normalizeConfig(raw, lang) {
       language: outputLang,
       theme: allowedThemes.includes(settingsSource.theme) ? settingsSource.theme : "aurora",
       accent: allowedAccents.includes(settingsSource.accent) ? settingsSource.accent : "blue",
+      bgStyle: settingsSource.bgStyle === "clean" ? "clean" : "glow",
+      cardRadius: ["sharp", "rounded", "pill"].includes(settingsSource.cardRadius)
+        ? settingsSource.cardRadius
+        : "rounded",
+      layout,
       use12Hour: Boolean(settingsSource.use12Hour),
       showBattery: settingsSource.showBattery !== false,
       nightModeTrigger: settingsSource.nightModeTrigger === "fixed_hour" ? "fixed_hour" : "after_classes",
