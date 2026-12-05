@@ -3037,7 +3037,9 @@ function bindAction(stack, label, actionId) {
     stack.setAction(label, { id: actionId });
   }
   try {
-    stack.url = `${URLScheme.forRunningScript()}?action=${encodeURIComponent(actionId)}`;
+    const scriptUrl = URLScheme.forRunningScript();
+    const separator = scriptUrl.includes("?") ? "&" : "?";
+    stack.url = `${scriptUrl}${separator}action=${encodeURIComponent(actionId)}`;
   } catch (e) {}
 }
 
