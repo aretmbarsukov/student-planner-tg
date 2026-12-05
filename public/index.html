@@ -128,6 +128,14 @@
     }
 
     .steps-meta .step-name { color: var(--text); text-transform: none; font-size: 13px; }
+    .step-pills { display:flex; gap:6px; overflow-x:auto; padding:2px 0 10px; scrollbar-width:none; }
+    .step-pills::-webkit-scrollbar { display:none; }
+    .step-pill { border:1px solid var(--separator); background:var(--section-bg); border-radius:999px; padding:7px 10px; white-space:nowrap; color:var(--hint); font-size:11px; font-weight:700; }
+    .step-pill.active { color:var(--button); border-color:var(--button); background:color-mix(in srgb,var(--button) 9%,var(--section-bg)); }
+    .platform-picker { display:flex; gap:8px; margin:0 0 12px; }
+    .platform-picker button { flex:1; }
+    .admin-debug { display:none; margin:10px 0; border:1px dashed var(--button); border-radius:14px; padding:10px; background:var(--section-bg); }
+    .admin-debug.visible { display:block; }
 
     .step { display: none; animation: rise 0.22s ease both; }
     .step.active { display: block; }
@@ -639,6 +647,24 @@
       <div class="progress" id="progress">
         <span class="done"></span><span></span><span></span><span></span><span></span>
       </div>
+      <div class="step-pills" id="stepPills" aria-label="Wizard steps"></div>
+      <div class="platform-picker" id="platformPicker">
+        <button class="btn secondary" type="button" data-platform="ios">🍎 iPhone (Scriptable)</button>
+        <button class="btn secondary" type="button" data-platform="android">🤖 Android (APK)</button>
+      </div>
+      <div class="admin-debug" id="adminDebug">
+        <strong>👑 Admin testing</strong>
+        <div class="choice-grid" style="margin-top:8px">
+          <button class="choice-card" type="button" data-admin-test="in_lesson">На занятті</button>
+          <button class="choice-card" type="button" data-admin-test="big_break">Велика перерва</button>
+          <button class="choice-card" type="button" data-admin-test="weekend_recap">Вихідний огляд</button>
+          <button class="choice-card" type="button" data-admin-test="exam_tomorrow">Іспит завтра</button>
+        </div>
+        <div class="choice-grid" style="margin-top:8px">
+          <button class="choice-card" type="button" data-admin-delivery="ios">Тест iOS</button>
+          <button class="choice-card" type="button" data-admin-delivery="android">Тест Android</button>
+        </div>
+      </div>
       <div class="steps-meta">
         <span id="stepCounter">Step 1 of 5</span>
         <span class="step-name" id="stepName">Basics</span>
@@ -799,13 +825,19 @@
         { id: "minimal_light", name: "Minimal Light", bg: "#FFFFFF", card: "#F5F5F7", text: "#111214", muted: "#777980", border: "#E1E1E6" },
         { id: "minimal_dark", name: "Minimal Dark", bg: "#111214", card: "#1A1C1F", text: "#F5F5F7", muted: "#A0A2A8", border: "#33363C" },
         { id: "oled", name: "Pure OLED", bg: "#000000", card: "#0D0E12", text: "#FFFFFF", muted: "#8C8C92", border: "#2A2D36" },
-        { id: "aurora", name: "Aurora Glass", bg: "#070B1A", card: "#111A34", text: "#F7F8FF", muted: "#AEB8D4", border: "#46527F" },
-        { id: "sunset", name: "Sunset Glass", bg: "#170A12", card: "#2A1422", text: "#FFF5F8", muted: "#D0A7B9", border: "#7A3B5A" },
+        { id: "swiss_grid", name: "Swiss Grid", bg: "#F7F7F5", card: "#FFFFFF", text: "#171717", muted: "#777777", border: "#252525" },
+        { id: "paper", name: "Warm Notebook Cream", bg: "#FBF7F0", card: "#FCF8F2", text: "#2B2118", muted: "#8B7A66", border: "#D8C7AE" },
+        { id: "latte", name: "Espresso & Sand", bg: "#F6EFEA", card: "#EFE4DC", text: "#3A2A22", muted: "#8C7568", border: "#D9C4B5" },
+        { id: "sakura", name: "Soft Sakura", bg: "#FFF0F5", card: "#FBEAF0", text: "#3E1F2C", muted: "#A17888", border: "#E9B8C9" },
         { id: "mint", name: "Mint Breeze", bg: "#EAFBF4", card: "#FFFFFF", text: "#0F2A2A", muted: "#6B8A87", border: "#B7D8D0" },
-        { id: "paper", name: "Warm Paper", bg: "#FBF7F0", card: "#FFFFFF", text: "#2B2118", muted: "#8B7A66", border: "#D8C7AE" },
-        { id: "nord", name: "Nordic Frost", bg: "#1E2430", card: "#272F3F", text: "#ECEFF4", muted: "#9AA7BD", border: "#4C5D7A" },
-        { id: "cyber", name: "Cyber Neon", bg: "#090614", card: "#130B26", text: "#F2E9FF", muted: "#B7A7E8", border: "#5B2EFF" },
-        { id: "latte", name: "Espresso Latte", bg: "#F6EFEA", card: "#EFE4DC", text: "#3A2A22", muted: "#8C7568", border: "#D9C4B5" }
+        { id: "cyber", name: "Cyber Neon Violet", bg: "#090614", card: "#130B26", text: "#F2E9FF", muted: "#B7A7E8", border: "#5B2EFF" },
+        { id: "matrix", name: "Matrix Terminal", bg: "#020805", card: "#0A1710", text: "#E4FFE8", muted: "#61956E", border: "#1C6335" },
+        { id: "rgb_gamer", name: "RGB Gamer", bg: "#0A0B12", card: "#171824", text: "#F5F3FF", muted: "#89869E", border: "#6B36A8" },
+        { id: "nord", name: "Nordic Slate Blue", bg: "#1E2430", card: "#272F3F", text: "#ECEFF4", muted: "#9AA7BD", border: "#4C5D7A" },
+        { id: "aurora", name: "Aurora Glass", bg: "#070B1A", card: "#111A34", text: "#F7F8FF", muted: "#AEB8D4", border: "#46527F" },
+        { id: "sunset", name: "Warm Burgundy Sunset", bg: "#170A12", card: "#2A1422", text: "#FFF5F8", muted: "#D0A7B9", border: "#7A3B5A" },
+        { id: "ocean", name: "Deep Ocean Blue", bg: "#071827", card: "#10334A", text: "#F0FCFF", muted: "#7EA8B8", border: "#286783" },
+        { id: "solaris", name: "Warm Amber & Gold", bg: "#FFF8E8", card: "#F8EED8", text: "#392A10", muted: "#998052", border: "#D8BE85" }
       ];
       const ACCENT_COLORS = {
         blue: "#0A84FF", indigo: "#5E5CE6", emerald: "#30D158",
@@ -869,6 +901,43 @@
           step5Title: "Style & Layout",
           step5Sub: "Choose the look and arrange the blocks in your widget.",
           themeTitle: "Choose a theme",
+          theme_swiss_grid: "Swiss Grid",
+          theme_paper: "Warm Notebook Cream",
+          theme_latte: "Espresso & Sand",
+          theme_sakura: "Soft Sakura",
+          theme_mint: "Mint Breeze",
+          theme_cyber: "Cyber Neon Violet",
+          theme_matrix: "Matrix Terminal",
+          theme_rgb_gamer: "RGB Gamer",
+          theme_nord: "Nordic Slate Blue",
+          theme_aurora: "Aurora Glass",
+          theme_sunset: "Warm Burgundy Sunset",
+          theme_ocean: "Deep Ocean Blue",
+          theme_solaris: "Warm Amber & Gold",
+          theme_minimal_light: "Apple Clean White",
+          theme_minimal_dark: "Matte Graphite",
+          theme_oled: "Pure Pitch Black",
+          platformTitle: "Choose your platform",
+          sharePreset: "📤 Share preset",
+          presetCodeLabel: "Preset code",
+          importPreset: "Import preset code",
+          presetCopied: "Preset code copied.",
+          presetImported: "Preset imported.",
+          presetInvalid: "That preset code is invalid.",
+          gpaTarget: "Target average grade (0–10)",
+          gradesInput: "Existing test / exam grades (comma-separated, 0–10)",
+          gradesHint: "GPA",
+          attendanceLimit: "Safe missed-class limit per subject",
+          statTilesTitle: "Choose up to 3 KPI tiles",
+          tileGpa: "Average grade",
+          tileAttendance: "Attendance",
+          tileTasks: "Tasks",
+          tileExams: "Exams",
+          tileLoad: "Load",
+          tileStreak: "Streak",
+          tileLessonsLeft: "Lessons left",
+          adminTestsReady: "Admin testing enabled",
+          testSent: "Test configuration sent to Telegram.",
           appearanceTitle: "Appearance tweaks",
           accentTitle: "Accent color",
           bgStyleTitle: "Background effect",
@@ -918,8 +987,9 @@
           noSubjectsTimetable: "Add subjects first to fill in the timetable.",
           backToSubjects: "Back to subjects",
           tapSlotHint: "Tap a slot to change it.",
-          generateNote: "The bot will send StudentPlanner.js and installation instructions to this chat.",
-          success: group => `✅ Done! StudentPlanner.js for “${group}” was sent to your Telegram chat.\n\nOpen the file → Share → Scriptable, then add the widget to your Home Screen.`,
+          generateNote: "The bot will send your personalized planner and installation instructions to this chat.",
+          success: group => `✅ Done! Your planner for “${group}” was sent to your Telegram chat.`,
+          apkUnavailable: "Your personalized config was delivered, but the APK is temporarily unavailable.",
           notDelivered: "The file was generated, but Telegram couldn't deliver it. Make sure you started the bot with /start and try again.",
           errorGeneric: "Something went wrong. Please try again.",
           errorNetwork: "Couldn't reach the server. Check your connection and try again.",
@@ -989,6 +1059,43 @@
           step5Title: "Дизайн і віконця",
           step5Sub: "Обери вигляд і розташування блоків у віджеті.",
           themeTitle: "Обери тему",
+          theme_swiss_grid: "Швейцарська сітка",
+          theme_paper: "Теплий папір",
+          theme_latte: "Еспресо й пісок",
+          theme_sakura: "М'яка сакура",
+          theme_mint: "М'ятний бриз",
+          theme_cyber: "Кібер-неон фіолет",
+          theme_matrix: "Термінал Matrix",
+          theme_rgb_gamer: "RGB геймер",
+          theme_nord: "Північний синій сланець",
+          theme_aurora: "Сяйво Аврори",
+          theme_sunset: "Теплий бордовий захід",
+          theme_ocean: "Глибокий океан",
+          theme_solaris: "Теплий бурштин і золото",
+          theme_minimal_light: "Чистий білий Apple",
+          theme_minimal_dark: "Матовий графіт",
+          theme_oled: "Чорний OLED",
+          platformTitle: "Обери платформу",
+          sharePreset: "📤 Поділитися пресетом",
+          presetCodeLabel: "Код пресету",
+          importPreset: "Імпортувати код",
+          presetCopied: "Код пресету скопійовано.",
+          presetImported: "Пресет імпортовано.",
+          presetInvalid: "Не вдалося прочитати код пресету.",
+          gpaTarget: "Цільовий середній бал (0–10)",
+          gradesInput: "Попередні оцінки за тести / іспити через кому (0–10)",
+          gradesHint: "Середній бал",
+          attendanceLimit: "Безпечний ліміт пропусків на предмет",
+          statTilesTitle: "Обери до 3 KPI-плиток",
+          tileGpa: "Середній бал",
+          tileAttendance: "Відвідування",
+          tileTasks: "Завдання",
+          tileExams: "Іспити",
+          tileLoad: "Навантаження",
+          tileStreak: "Серія",
+          tileLessonsLeft: "Занять лишилось",
+          adminTestsReady: "Адмін-тестування ввімкнено",
+          testSent: "Тестову конфігурацію надіслано в Telegram.",
           appearanceTitle: "Налаштування вигляду",
           accentTitle: "Колір акценту",
           bgStyleTitle: "Ефект фону",
@@ -1038,8 +1145,9 @@
           noSubjectsTimetable: "Спочатку додай предмети, щоб заповнити розклад.",
           backToSubjects: "До предметів",
           tapSlotHint: "Торкнись слота, щоб змінити його.",
-          generateNote: "Бот надішле StudentPlanner.js та інструкцію зі встановлення в цей чат.",
-          success: group => `✅ Готово! StudentPlanner.js для «${group}» надіслано в твій чат Telegram.\n\nВідкрий файл → «Поділитися» → Scriptable, потім додай віджет на головний екран.`,
+          generateNote: "Бот надішле персональний планер та інструкцію зі встановлення в цей чат.",
+          success: group => `✅ Готово! Твій планер для «${group}» надіслано в Telegram.`,
+          apkUnavailable: "Персональний конфіг надіслано, але APK тимчасово недоступний.",
           notDelivered: "Файл створено, але Telegram не зміг його доставити. Переконайся, що ти писав боту /start, і спробуй ще раз.",
           errorGeneric: "Щось пішло не так. Спробуй ще раз.",
           errorNetwork: "Не вдалося зв'язатися із сервером. Перевір з'єднання і спробуй ще раз.",
@@ -1109,6 +1217,43 @@
           step5Title: "Дизайн и блоки",
           step5Sub: "Выбери оформление и расположение блоков виджета.",
           themeTitle: "Выбери тему",
+          theme_swiss_grid: "Швейцарская сетка",
+          theme_paper: "Тёплая бумага",
+          theme_latte: "Эспрессо и песок",
+          theme_sakura: "Мягкая сакура",
+          theme_mint: "Мятный бриз",
+          theme_cyber: "Кибер-неон фиолет",
+          theme_matrix: "Терминал Matrix",
+          theme_rgb_gamer: "RGB геймер",
+          theme_nord: "Северный синий сланец",
+          theme_aurora: "Сияние Авроры",
+          theme_sunset: "Тёплый бордовый закат",
+          theme_ocean: "Глубокий океан",
+          theme_solaris: "Тёплый янтарь и золото",
+          theme_minimal_light: "Чистый белый Apple",
+          theme_minimal_dark: "Матовый графит",
+          theme_oled: "Чёрный OLED",
+          platformTitle: "Выбери платформу",
+          sharePreset: "📤 Поделиться пресетом",
+          presetCodeLabel: "Код пресета",
+          importPreset: "Импортировать код",
+          presetCopied: "Код пресета скопирован.",
+          presetImported: "Пресет импортирован.",
+          presetInvalid: "Не удалось прочитать код пресета.",
+          gpaTarget: "Целевой средний балл (0–10)",
+          gradesInput: "Предыдущие оценки за тесты / экзамены через запятую (0–10)",
+          gradesHint: "Средний балл",
+          attendanceLimit: "Безопасный лимит пропусков на предмет",
+          statTilesTitle: "Выбери до 3 KPI-плиток",
+          tileGpa: "Средний балл",
+          tileAttendance: "Посещаемость",
+          tileTasks: "Задания",
+          tileExams: "Экзамены",
+          tileLoad: "Нагрузка",
+          tileStreak: "Серия",
+          tileLessonsLeft: "Занятий осталось",
+          adminTestsReady: "Админ-тестирование включено",
+          testSent: "Тестовая конфигурация отправлена в Telegram.",
           appearanceTitle: "Настройка внешнего вида",
           accentTitle: "Цвет акцента",
           bgStyleTitle: "Эффект фона",
@@ -1158,8 +1303,9 @@
           noSubjectsTimetable: "Сначала добавь предметы, чтобы заполнить расписание.",
           backToSubjects: "К предметам",
           tapSlotHint: "Нажми на слот, чтобы изменить его.",
-          generateNote: "Бот пришлёт StudentPlanner.js и инструкцию по установке в этот чат.",
-          success: group => `✅ Готово! StudentPlanner.js для «${group}» отправлен в твой чат Telegram.\n\nОткрой файл → «Поделиться» → Scriptable, затем добавь виджет на главный экран.`,
+          generateNote: "Бот пришлёт персональный планировщик и инструкцию по установке в этот чат.",
+          success: group => `✅ Готово! Твой планировщик для «${group}» отправлен в Telegram.`,
+          apkUnavailable: "Персональная конфигурация отправлена, но APK временно недоступен.",
           notDelivered: "Файл создан, но Telegram не смог его доставить. Убедись, что ты написал боту /start, и попробуй снова.",
           errorGeneric: "Что-то пошло не так. Попробуй ещё раз.",
           errorNetwork: "Не удалось связаться с сервером. Проверь соединение и попробуй ещё раз.",
@@ -1193,10 +1339,14 @@
       const state = {
         lang: detectInitialLang(),
         step: 1,
+        platform: params.get("platform") === "android" ? "android" : "ios",
         theme: "aurora",
         accent: "blue",
         bgStyle: "glow",
         cardRadius: "rounded",
+        gpaTarget: 0,
+        attendanceLimit: 3,
+        gradeEntries: "",
         layout: {
           heroMode: "ring",
           showStatsRow: true,
@@ -1232,6 +1382,9 @@
       const el = {
         langSwitch: document.getElementById("langSwitch"),
         progress: document.getElementById("progress"),
+        stepPills: document.getElementById("stepPills"),
+        platformPicker: document.getElementById("platformPicker"),
+        adminDebug: document.getElementById("adminDebug"),
         stepCounter: document.getElementById("stepCounter"),
         stepName: document.getElementById("stepName"),
         groupInput: document.getElementById("groupInput"),
@@ -1355,6 +1508,11 @@
         });
         el.stepCounter.textContent = tr("stepOf", state.step, 5);
         el.stepName.textContent = tr("stepNames")[state.step - 1];
+        el.stepPills.innerHTML = tr("stepNames").map((name, index) => `<button type="button" class="step-pill${index + 1 === state.step ? " active" : ""}" data-jump-step="${index + 1}">${index + 1}. ${escapeHtml(name)}</button>`).join("");
+        el.platformPicker.querySelectorAll("[data-platform]").forEach(button => {
+          button.classList.toggle("primary", button.dataset.platform === state.platform);
+          button.classList.toggle("secondary", button.dataset.platform !== state.platform);
+        });
       }
 
       function updateNav() {
@@ -1410,6 +1568,15 @@
         return tr(keys[id]);
       }
 
+      function statTileName(id) {
+        const keys = {
+          tasks: "tileTasks", exams: "tileExams", load: "tileLoad",
+          streak: "tileStreak", lessons_left: "tileLessonsLeft",
+          gpa: "tileGpa", attendance: "tileAttendance"
+        };
+        return tr(keys[id] || "tileTasks");
+      }
+
       function renderStyleCustomizer() {
         const theme = THEMES.find(item => item.id === state.theme) || THEMES[3];
         const layout = state.layout;
@@ -1435,12 +1602,14 @@
           layout.showRooms ? "Room 204" : "",
           layout.showTeachers ? "Teacher" : ""
         ].filter(Boolean).join(" · ");
+        const enteredGrades = state.gradeEntries.split(",").map(value => Number(value.trim()))
+          .filter(value => Number.isFinite(value) && value >= 0 && value <= 10);
+        const currentAverage = enteredGrades.length
+          ? (enteredGrades.reduce((sum, grade) => sum + grade, 0) / enteredGrades.length).toFixed(1)
+          : "—";
+        const sampleValues = { tasks: "4/10", exams: "2", load: "72%", streak: "5", lessons_left: "3", gpa: currentAverage, attendance: "—" };
         const statPreview = layout.showStatsRow
-          ? `<div class="preview-kpis">
-              <div class="preview-kpi"><span>${escapeHtml(tr("blockTasks"))}</span><strong>4 / 10</strong></div>
-              <div class="preview-kpi"><span>${escapeHtml(tr("blockExams"))}</span><strong>2</strong></div>
-              <div class="preview-kpi"><span>Load</span><strong>72%</strong></div>
-            </div>`
+          ? `<div class="preview-kpis">${layout.statTiles.slice(0, 3).map(id => `<div class="preview-kpi"><span>${escapeHtml(statTileName(id))}</span><strong>${sampleValues[id] || "—"}</strong></div>`).join("")}</div>`
           : "";
 
         const toggles = [
@@ -1492,7 +1661,7 @@
             <div class="card-head"><div><h2>${escapeHtml(tr("themeTitle"))}</h2></div></div>
             <div class="theme-grid">${THEMES.map(item => `<button type="button" class="theme-card${item.id === state.theme ? " selected" : ""}" data-theme="${item.id}">
               <span class="theme-swatch"><i style="background:${item.bg}"></i><i style="background:${item.card}"></i><i style="background:${ACCENT_COLORS[state.accent]}"></i></span>
-              <span class="theme-name">${item.name}</span>
+              <span class="theme-name">${escapeHtml(tr(`theme_${item.id}`))}</span>
             </button>`).join("")}</div>
           </div>
           <div class="card customizer-grid">
@@ -1511,6 +1680,16 @@
                 ${[["sharp", "radiusSharp"], ["rounded", "radiusRounded"], ["pill", "radiusPill"]].map(([id, key]) => `<button type="button" class="choice-card${state.cardRadius === id ? " selected" : ""}" data-radius="${id}">${escapeHtml(tr(key))}</button>`).join("")}
               </div>
             </div>
+            <label class="field-label">${escapeHtml(tr("gpaTarget"))}
+              <input class="input" type="number" min="0" max="10" step="0.1" value="${state.gpaTarget}" data-gpa-target>
+            </label>
+            <label class="field-label">${escapeHtml(tr("attendanceLimit"))}
+              <input class="input" type="number" min="0" max="100" step="1" value="${state.attendanceLimit}" data-attendance-limit>
+            </label>
+            <label class="field-label">${escapeHtml(tr("gradesInput"))}
+              <input class="input" type="text" value="${escapeHtml(state.gradeEntries)}" data-grade-list placeholder="8, 9.5, 7">
+              <small class="hint">${escapeHtml(tr("gradesHint"))}: ${currentAverage}${state.gpaTarget > 0 && enteredGrades.length ? ` · ${escapeHtml(tr("gpaTarget"))}: ${Math.max(0, Math.min(10, (state.gpaTarget * (enteredGrades.length + 1)) - enteredGrades.reduce((sum, grade) => sum + grade, 0))).toFixed(1)}` : ""}</small>
+            </label>
           </div>
           <div class="card customizer-grid">
             <h2>${escapeHtml(tr("layoutTitle"))}</h2>
@@ -1520,7 +1699,18 @@
               </div>
             </div>
             <div>${toggles.map(([id, key]) => `<label class="toggle-row"><span>${escapeHtml(tr(key))}</span><span class="switch"><input type="checkbox" data-layout-toggle="${id}" ${layout[id] ? "checked" : ""}><i></i></span></label>`).join("")}</div>
+            <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("statTilesTitle"))}</p>
+              ${[0, 1, 2].map(index => `<select class="input" data-stat-tile="${index}" aria-label="${escapeHtml(tr("statTilesTitle"))}">${["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"].map(id => `<option value="${id}" ${layout.statTiles[index] === id ? "selected" : ""}>${escapeHtml(statTileName(id))}</option>`).join("")}</select>`).join("")}
+            </div>
             <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("blocksTitle"))}</p>${blockRows}</div>
+          </div>
+          <div class="card">
+            <h2>${escapeHtml(tr("sharePreset"))}</h2>
+            <button type="button" class="btn secondary block" data-share-preset>${escapeHtml(tr("sharePreset"))}</button>
+            <label class="field-label" style="margin-top:10px">${escapeHtml(tr("presetCodeLabel"))}
+              <input class="input" type="text" data-preset-code autocomplete="off" placeholder="SP1:…">
+            </label>
+            <button type="button" class="btn secondary block" data-import-preset>${escapeHtml(tr("importPreset"))}</button>
           </div>`;
       }
 
@@ -1664,6 +1854,10 @@
             <div class="subject-sub">
               <input class="input" type="text" autocomplete="off" data-subject-field="teacher" value="${escapeHtml(subject.teacher)}" placeholder="${escapeHtml(tr("teacherPh"))}">
               <input class="input" type="text" autocomplete="off" data-subject-field="room" value="${escapeHtml(subject.room)}" placeholder="${escapeHtml(tr("roomPh"))}">
+            </div>
+            <div class="subject-sub">
+              <input class="input" type="url" autocomplete="url" data-subject-field="url" value="${escapeHtml(subject.url || "")}" placeholder="https://… (Zoom / Classroom)">
+              <input class="input" type="text" autocomplete="off" data-subject-field="note" value="${escapeHtml(subject.note || "")}" placeholder="Room note / quick note">
             </div>
           </div>`).join("");
       }
@@ -1813,7 +2007,7 @@
         const id = `subj_${state.subjectSeq}`;
         const color = PALETTE[state.colorCursor % PALETTE.length];
         state.colorCursor += 1;
-        state.subjects.push({ id, name: "", teacher: "", room: "", color });
+        state.subjects.push({ id, name: "", teacher: "", room: "", url: "", note: "", color });
         renderSubjects();
         const input = el.subjectsList.querySelector(`[data-subject-id="${id}"] [data-subject-field="name"]`);
         if (input) input.focus();
@@ -1917,6 +2111,12 @@
       function buildConfig() {
         syncBaseInputs();
         syncSubjectInputs();
+        const gpaInput = el.styleCustomizer.querySelector("[data-gpa-target]");
+        const attendanceInput = el.styleCustomizer.querySelector("[data-attendance-limit]");
+        const gradesInput = el.styleCustomizer.querySelector("[data-grade-list]");
+        if (gpaInput) state.gpaTarget = Number(gpaInput.value) || 0;
+        if (attendanceInput) state.attendanceLimit = Number(attendanceInput.value) || 0;
+        if (gradesInput) state.gradeEntries = gradesInput.value;
         ensureTimetables();
         const bell = computeBell();
 
@@ -1926,7 +2126,8 @@
           teacher: (subject.teacher || "").trim(),
           color: safeColor(subject.color),
           room: (subject.room || "").trim(),
-          note: ""
+          url: (subject.url || "").trim(),
+          note: (subject.note || "").trim()
         }));
         const validIds = new Set(subjects.map(subject => subject.id));
 
@@ -1969,12 +2170,17 @@
           },
           tasks: [],
           exams: [],
+          attendance: {},
+          grades: state.gradeEntries.split(",").map(value => Number(value.trim()))
+            .filter(value => Number.isFinite(value) && value >= 0 && value <= 10),
           settings: {
             language: state.lang,
             theme: state.theme,
             accent: state.accent,
             bgStyle: state.bgStyle,
             cardRadius: state.cardRadius,
+            gpaTarget: clampInt(state.gpaTarget * 10, 0, 100, 0) / 10,
+            attendanceLimit: clampInt(state.attendanceLimit, 0, 100, 3),
             layout: {
               ...state.layout,
               leftBlocks: [...state.layout.leftBlocks],
@@ -1983,6 +2189,25 @@
             }
           }
         };
+      }
+
+      async function trackMiniAppSession() {
+        const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+        if (!tgUser || !tg || !tg.initData) return;
+        try {
+          await fetch("/api/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: tgUser.id,
+              initData: tg.initData,
+              platform: state.platform,
+              lang: state.lang
+            })
+          });
+        } catch (error) {
+          console.error("Could not register Mini App session", error);
+        }
       }
 
       async function generateWidget() {
@@ -2006,6 +2231,7 @@
             body: JSON.stringify({
               userId,
               lang: state.lang,
+              platform: state.platform,
               initData: tg && tg.initData ? tg.initData : "",
               config: buildConfig()
             })
@@ -2017,7 +2243,9 @@
           }
 
           if (data.delivered) {
-            alertUser(tr("success", state.group || "Student Planner"), () => {
+            alertUser(state.platform === "android" && !data.apkDelivered
+              ? tr("apkUnavailable")
+              : tr("success", state.group || "Student Planner"), () => {
               if (tg && typeof tg.close === "function") tg.close();
             });
           } else {
@@ -2032,6 +2260,105 @@
         } finally {
           state.submitting = false;
           updateNav();
+        }
+      }
+
+      function encodePreset(value) {
+        const bytes = new TextEncoder().encode(JSON.stringify(value));
+        let binary = "";
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        return `SP1:${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")}`;
+      }
+
+      function decodePreset(code) {
+        const encoded = String(code || "").trim().replace(/^SP1:/, "").replace(/-/g, "+").replace(/_/g, "/");
+        const binary = atob(encoded + "=".repeat((4 - encoded.length % 4) % 4));
+        const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+        return JSON.parse(new TextDecoder().decode(bytes));
+      }
+
+      async function sharePreset() {
+        const input = el.styleCustomizer.querySelector("[data-preset-code]");
+        const code = encodePreset(buildConfig());
+        if (input) input.value = code;
+        try {
+          await navigator.clipboard.writeText(code);
+        } catch (error) {
+          if (input) { input.focus(); input.select(); }
+        }
+        alertUser(tr("presetCopied"));
+      }
+
+      function applyPreset(config) {
+        const schedule = config && config.schedule;
+        if (!schedule || !Array.isArray(schedule.slots) || !schedule.slots.length) throw new Error("Invalid preset");
+        state.group = String(config.profile && config.profile.group || "");
+        state.defaultRoom = String(config.profile && config.profile.defaultRoom || "");
+        state.activeDays = Array.isArray(schedule.activeDays) ? schedule.activeDays.map(Number) : [1, 2, 3, 4, 5];
+        state.sameCounts = true;
+        state.globalCount = Math.max(1, schedule.slots.length);
+        state.dayCounts = Object.fromEntries(DAY_ORDER.map(day => [day, state.globalCount]));
+        state.sameWeeks = !schedule.alternatingWeeks;
+        state.startTime = schedule.slots[0].start || "08:30";
+        state.duration = Math.max(20, toMinutes(schedule.slots[0].end) - toMinutes(schedule.slots[0].start));
+        const firstGap = schedule.slots[1] ? toMinutes(schedule.slots[1].start) - toMinutes(schedule.slots[0].end) : 10;
+        state.breakMin = Math.max(0, firstGap);
+        state.extraBreaks = (schedule.breaks || []).filter(item => item.afterSlot && item.afterSlot < schedule.slots.length)
+          .map(item => ({ afterSlot: item.afterSlot, minutes: Math.max(0, toMinutes(item.end) - toMinutes(item.start) - state.breakMin) }))
+          .filter(item => item.minutes > 0);
+        state.subjects = (schedule.subjects || []).map((subject, index) => ({
+          id: String(subject.id || `subj_${index + 1}`), name: String(subject.name || ""),
+          teacher: String(subject.teacher || ""), room: String(subject.room || ""),
+          note: String(subject.note || ""), url: String(subject.url || ""),
+          color: safeColor(subject.color)
+        }));
+        state.subjectSeq = state.subjects.length;
+        state.timetables[1] = schedule.timetable || {};
+        state.timetables[2] = schedule.timetableB || {};
+        const settings = config.settings || {};
+        state.theme = THEMES.some(theme => theme.id === settings.theme) ? settings.theme : "aurora";
+        state.accent = Object.prototype.hasOwnProperty.call(ACCENT_COLORS, settings.accent) ? settings.accent : "blue";
+        state.bgStyle = settings.bgStyle === "clean" ? "clean" : "glow";
+        state.cardRadius = ["sharp", "rounded", "pill"].includes(settings.cardRadius) ? settings.cardRadius : "rounded";
+        state.gpaTarget = Number(settings.gpaTarget) || 0;
+        state.attendanceLimit = Number.isInteger(settings.attendanceLimit) ? settings.attendanceLimit : 3;
+        if (settings.layout) state.layout = { ...state.layout, ...settings.layout };
+        state.blockColumns = {};
+        for (const id of BLOCK_IDS) state.blockColumns[id] = state.layout.leftBlocks.includes(id) ? "left" : "right";
+        el.groupInput.value = state.group;
+        el.roomInput.value = state.defaultRoom;
+        el.startInput.value = state.startTime;
+        el.durationInput.value = state.duration;
+        el.breakInput.value = state.breakMin;
+        ensureTimetables();
+        applyTranslations();
+        renderCurrentStep();
+        updateProgress();
+        alertUser(tr("presetImported"));
+      }
+
+      function importPreset() {
+        const input = el.styleCustomizer.querySelector("[data-preset-code]");
+        try { applyPreset(decodePreset(input && input.value)); }
+        catch (error) { alertUser(tr("presetInvalid")); }
+      }
+
+      async function loadAdminTools() {
+        const user = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+        if (!user || !tg || !tg.initData) return;
+        try {
+          const response = await fetch(`/api/admin/stats?userId=${encodeURIComponent(user.id)}`, {
+            headers: { "x-telegram-init-data": tg.initData }
+          });
+          if (!response.ok) return;
+          const data = await response.json();
+          if (data.ok && Array.isArray(data.users)) {
+            el.adminDebug.classList.add("visible");
+            el.adminDebug.querySelector("strong").textContent =
+              `👑 ${tr("adminTestsReady")} · ${data.total} users · ${data.activeToday} active today`;
+          }
+        } catch (error) {
+          console.error("Could not load admin test tools", error);
         }
       }
 
@@ -2053,6 +2380,49 @@
         updateNav();
       });
 
+      el.stepPills.addEventListener("click", event => {
+        const pill = event.target.closest("[data-jump-step]");
+        if (pill && !state.submitting) goTo(Number(pill.dataset.jumpStep));
+      });
+
+      el.platformPicker.addEventListener("click", event => {
+        const button = event.target.closest("[data-platform]");
+        if (!button) return;
+        state.platform = button.dataset.platform === "android" ? "android" : "ios";
+        updateProgress();
+        trackMiniAppSession();
+      });
+
+      el.adminDebug.addEventListener("click", async event => {
+        const testButton = event.target.closest("[data-admin-test], [data-admin-delivery]");
+        if (!testButton || !tg || !tg.initData) return;
+        const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+        if (!user) return;
+        const stateName = testButton.dataset.adminTest || "in_lesson";
+        const platform = testButton.dataset.adminDelivery || state.platform;
+        testButton.disabled = true;
+        try {
+          const response = await fetch("/api/admin/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: user.id,
+              initData: tg.initData,
+              state: stateName,
+              platform,
+              lang: state.lang
+            })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.ok) throw new Error(data.error || "Test delivery failed");
+          alertUser(tr("testSent"));
+        } catch (error) {
+          alertUser(tr("errorGeneric"));
+        } finally {
+          testButton.disabled = false;
+        }
+      });
+
       el.styleCustomizer.addEventListener("click", event => {
         const themeButton = event.target.closest("[data-theme]");
         const accentButton = event.target.closest("[data-accent]");
@@ -2060,11 +2430,20 @@
         const radiusButton = event.target.closest("[data-radius]");
         const heroButton = event.target.closest("[data-hero-mode]");
         const moveButton = event.target.closest("[data-block-move]");
+        const shareButton = event.target.closest("[data-share-preset]");
+        const importButton = event.target.closest("[data-import-preset]");
         if (themeButton) state.theme = themeButton.dataset.theme;
         else if (accentButton) state.accent = accentButton.dataset.accent;
         else if (bgButton) state.bgStyle = bgButton.dataset.bgStyle;
         else if (radiusButton) state.cardRadius = radiusButton.dataset.radius;
         else if (heroButton) state.layout.heroMode = heroButton.dataset.heroMode;
+        else if (shareButton) {
+          sharePreset();
+          return;
+        } else if (importButton) {
+          importPreset();
+          return;
+        }
         else if (moveButton) {
           const id = moveButton.dataset.blockId;
           const column = state.blockColumns[id] || "left";
@@ -2084,6 +2463,10 @@
         const toggle = event.target.closest("[data-layout-toggle]");
         const blockToggle = event.target.closest("[data-block-toggle]");
         const columnSelect = event.target.closest("[data-block-column]");
+        const statTileSelect = event.target.closest("[data-stat-tile]");
+        const gpaInput = event.target.closest("[data-gpa-target]");
+        const attendanceInput = event.target.closest("[data-attendance-limit]");
+        const gradesInput = event.target.closest("[data-grade-list]");
         if (toggle) {
           state.layout[toggle.dataset.layoutToggle] = toggle.checked;
         } else if (blockToggle) {
@@ -2102,6 +2485,22 @@
           state.layout.rightBlocks = state.layout.rightBlocks.filter(item => item !== id);
           state.blockColumns[id] = column;
           if (enabled) (column === "left" ? state.layout.leftBlocks : state.layout.rightBlocks).push(id);
+        } else if (statTileSelect) {
+          const index = Number(statTileSelect.dataset.statTile);
+          state.layout.statTiles[index] = statTileSelect.value;
+          state.layout.statTiles = [...new Set(state.layout.statTiles)];
+          while (state.layout.statTiles.length < 3) {
+            const next = ["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"]
+              .find(id => !state.layout.statTiles.includes(id));
+            if (!next) break;
+            state.layout.statTiles.push(next);
+          }
+        } else if (gpaInput) {
+          state.gpaTarget = Number(gpaInput.value) || 0;
+        } else if (attendanceInput) {
+          state.attendanceLimit = Number(attendanceInput.value) || 0;
+        } else if (gradesInput) {
+          state.gradeEntries = gradesInput.value;
         } else {
           return;
         }
@@ -2329,6 +2728,8 @@
       renderBellPreview();
       renderSubjects();
       goTo(1);
+      trackMiniAppSession();
+      loadAdminTools();
 
     })();
   </script>

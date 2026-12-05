@@ -2,6 +2,8 @@ package com.studentplanner.widget
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -46,6 +48,10 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         store = ConfigStore(this)
+        val widgetProvider = ComponentName(this, StudentPlannerWidgetProvider::class.java)
+        if (AppWidgetManager.getInstance(this).getAppWidgetIds(widgetProvider).isNotEmpty()) {
+            WidgetRefreshWorker.schedule(this)
+        }
 
         binding.viewPager.adapter = PagerAdapter(this)
         TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, position ->

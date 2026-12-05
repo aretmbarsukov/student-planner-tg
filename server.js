@@ -31,11 +31,103 @@ const WEBAPP_URL = (
   process.env.RENDER_EXTERNAL_URL ||
   (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "")
 ).trim().replace(/\/+$/, "");
+const DATA_DIR = path.join(__dirname, "data");
+const USERS_PATH = path.join(DATA_DIR, "users.json");
+const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || "").trim().replace(/^@/, "").toLowerCase();
+const ADMIN_IDS = new Set(
+  (process.env.ADMIN_IDS || "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(value => /^\d+$/.test(value))
+);
+const GITHUB_REPO = (process.env.GITHUB_REPO || "").trim();
+const APK_URL = GITHUB_REPO
+  ? `https://github.com/${GITHUB_REPO}/releases/download/latest-apk/StudentPlanner.apk`
+  : "";
+const APK_PATH = path.join(__dirname, "StudentPlanner.apk");
 
 const TEMPLATE_PATH = path.join(__dirname, "template.js");
 const PUBLIC_DIR = path.join(__dirname, "public");
 const CONFIG_MARKER = /\/\*__USER_CONFIG__\*\/\s*null/;
 const LANGS = ["uk", "ru", "en"];
+
+function isAdmin(ctxOrUser) {
+  const user = ctxOrUser && (ctxOrUser.from || ctxOrUser.user || ctxOrUser);
+  if (!user || user.id === undefined || user.id === null) return false;
+  const id = String(user.id);
+  const username = String(user.username || "").replace(/^@/, "").toLowerCase();
+  return ADMIN_IDS.has(id) || Boolean(ADMIN_USERNAME && username && username === ADMIN_USERNAME);
+}
+
+function readUsers() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(USERS_PATH)) fs.writeFileSync(USERS_PATH, "[]\n", "utf8");
+  try {
+    const users = JSON.parse(fs.readFileSync(USERS_PATH, "utf8"));
+    return Array.isArray(users) ? users : [];
+  } catch (error) {
+    console.error("Could not read data/users.json:", error.message);
+    throw new Error("User data store is invalid");
+  }
+}
+
+function writeUsers(users) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const temporaryPath = `${USERS_PATH}.tmp`;
+  fs.writeFileSync(temporaryPath, `${JSON.stringify(users, null, 2)}\n`, "utf8");
+  fs.renameSync(temporaryPath, USERS_PATH);
+}
+
+function trackUser(user, lang, platform) {
+  if (!user || user.id === undefined || user.id === null) return null;
+  const id = String(user.id);
+  const users = readUsers();
+  const now = new Date().toISOString();
+  let record = users.find(item => String(item.id) === id);
+  if (!record) {
+    record = {
+      id,
+      username: "",
+      firstName: "",
+      lastName: "",
+      lang: "en",
+      platform: "ios",
+      firstSeen: now,
+      lastSeen: now,
+      configsGenerated: 0
+    };
+    users.push(record);
+  }
+  record.username = String(user.username || record.username || "").replace(/^@/, "");
+  record.firstName = String(user.first_name || user.firstName || record.firstName || "");
+  record.lastName = String(user.last_name || user.lastName || record.lastName || "");
+  record.lang = LANGS.includes(lang) ? lang : (record.lang || "en");
+  record.platform = platform === "android" || platform === "ios" ? platform : (record.platform || "ios");
+  record.lastSeen = now;
+  writeUsers(users);
+  return record;
+}
+
+function incrementGeneratedCount(userId) {
+  const users = readUsers();
+  const record = users.find(item => String(item.id) === String(userId));
+  if (!record) return;
+  record.configsGenerated = (Number(record.configsGenerated) || 0) + 1;
+  record.lastSeen = new Date().toISOString();
+  writeUsers(users);
+}
+
+function userMetrics() {
+  const users = readUsers();
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    total: users.length,
+    activeToday: users.filter(user => String(user.lastSeen || "").slice(0, 10) === today).length,
+    ios: users.filter(user => user.platform === "ios").length,
+    android: users.filter(user => user.platform === "android").length,
+    users
+  };
+}
 
 const SUBJECT_COLORS = [
   "#38BDF8", "#34D399", "#A78BFA", "#FBBF24", "#FB7185",
@@ -336,6 +428,7 @@ function createSubjectRegistry(rawSubjects, defaultRoom) {
       if (!existing.teacher && extra.teacher) existing.teacher = String(extra.teacher);
       if (!existing.room && extra.room) existing.room = String(extra.room);
       if (!existing.note && extra.note) existing.note = String(extra.note);
+      if (!existing.url && extra.url) existing.url = String(extra.url);
       if (existing.color === undefined || !existing.color) existing.color = normalizeColor(extra.color) || nextColor();
       return existing;
     }
@@ -351,7 +444,8 @@ function createSubjectRegistry(rawSubjects, defaultRoom) {
       teacher: String(extra.teacher || ""),
       room: String(extra.room || extra.classroom || extra.auditorium || note || defaultRoom || ""),
       color: normalizeColor(extra.color) || nextColor(),
-      note
+      note,
+      url: String(extra.url || "")
     };
     subjects.push(subject);
     byName.set(key, subject);
@@ -775,11 +869,12 @@ function normalizeConfig(raw, lang) {
   const settingsSource = source.settings && typeof source.settings === "object" ? source.settings : {};
   const allowedThemes = [
     "system", "minimal_light", "minimal_dark", "oled", "aurora", "sunset",
-    "mint", "paper", "nord", "cyber", "latte", "light", "dark", "graphite"
+    "mint", "paper", "nord", "cyber", "latte", "swiss_grid", "sakura",
+    "matrix", "rgb_gamer", "ocean", "solaris", "light", "dark", "graphite"
   ];
   const allowedAccents = ["blue", "indigo", "emerald", "amber", "rose", "teal"];
   const blockIds = ["timeline", "tasks", "exams", "next_day", "free_windows"];
-  const statTileIds = ["tasks", "exams", "load", "streak", "lessons_left"];
+  const statTileIds = ["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"];
   const layoutSource = settingsSource.layout && typeof settingsSource.layout === "object"
     ? settingsSource.layout
     : {};
@@ -808,6 +903,26 @@ function normalizeConfig(raw, lang) {
     showTeachers: layoutSource.showTeachers === true,
     showFooter: layoutSource.showFooter !== false
   };
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const gradeValues = Array.isArray(source.grades)
+    ? source.grades.map(Number).filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= 10)
+    : [];
+  const exams = [
+    ...(Array.isArray(source.exams) ? source.exams.filter(exam => exam && typeof exam === "object").map((exam, index) => ({
+      id: String(exam.id || `exam_${index + 1}`),
+      subject: String(exam.subject || "Exam"),
+      dateISO: /^\d{4}-\d{2}-\d{2}$/.test(exam.dateISO) ? exam.dateISO : todayISO,
+      topic: String(exam.topic || ""),
+      grade: exam.grade !== undefined && exam.grade !== null ? String(exam.grade) : ""
+    })) : []),
+    ...gradeValues.map((grade, index) => ({
+      id: `grade_${index + 1}`,
+      subject: "Previous grade",
+      dateISO: todayISO,
+      topic: "",
+      grade: String(grade)
+    }))
+  ];
 
   return {
     schemaVersion: 3,
@@ -829,7 +944,8 @@ function normalizeConfig(raw, lang) {
       overrides: {}
     },
     tasks: [],
-    exams: [],
+    exams,
+    attendance: source.attendance && typeof source.attendance === "object" ? source.attendance : {},
     calendar: {
       anchorDate: new Date().toISOString().slice(0, 10),
       offset: 0
@@ -842,6 +958,15 @@ function normalizeConfig(raw, lang) {
       cardRadius: ["sharp", "rounded", "pill"].includes(settingsSource.cardRadius)
         ? settingsSource.cardRadius
         : "rounded",
+      gpaTarget: Number.isFinite(Number(settingsSource.gpaTarget))
+        ? Math.max(0, Math.min(10, Number(settingsSource.gpaTarget)))
+        : 0,
+      attendanceLimit: Number.isInteger(settingsSource.attendanceLimit)
+        ? Math.max(0, Math.min(100, settingsSource.attendanceLimit))
+        : 3,
+      debugState: ["in_lesson", "big_break", "weekend_recap", "exam_tomorrow"].includes(settingsSource.debugState)
+        ? settingsSource.debugState
+        : "",
       layout,
       use12Hour: Boolean(settingsSource.use12Hour),
       showBattery: settingsSource.showBattery !== false,
@@ -939,6 +1064,7 @@ function verifyInitData(initData, botToken, maxAgeSeconds = 24 * 60 * 60) {
 // ---------------------------------------------------------------------------
 
 const userLanguages = new Map();
+const userPlatforms = new Map();
 const bot = BOT_TOKEN ? new Bot(BOT_TOKEN) : null;
 
 function langForContext(ctx) {
@@ -946,12 +1072,23 @@ function langForContext(ctx) {
   return detectLang(ctx && ctx.from ? ctx.from.language_code : "en");
 }
 
-function mainKeyboard(lang) {
+function platformForUser(userId) {
+  if (userPlatforms.has(userId)) return userPlatforms.get(userId);
+  const record = readUsers().find(item => String(item.id) === String(userId));
+  const platform = record && record.platform === "android" ? "android" : "ios";
+  userPlatforms.set(userId, platform);
+  return platform;
+}
+
+function mainKeyboard(lang, ctx = null) {
   const keyboard = new InlineKeyboard();
   if (WEBAPP_URL) {
-    keyboard.webApp(tr(lang, "openBuilder"), `${WEBAPP_URL}?lang=${lang}`).row();
+    const platform = ctx && userPlatforms.get(ctx.from.id) === "android" ? "android" : "ios";
+    keyboard.webApp(tr(lang, "openBuilder"), `${WEBAPP_URL}?lang=${lang}&platform=${platform}`).row();
   }
   keyboard.text(tr(lang, "aiPromptButton"), `prompt:${lang}`).row();
+  keyboard.text("🍎 iPhone", "platform:ios").text("🤖 Android", "platform:android").row();
+  if (ctx && isAdmin(ctx)) keyboard.text("👑 Адмін / Тест", "admin:home").row();
   keyboard
     .text("🇺🇦 UK", "lang:uk")
     .text("🇷🇺 RU", "lang:ru")
@@ -973,6 +1110,79 @@ async function sendPrompt(api, chatId, lang) {
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true }
   });
+}
+
+function adminDashboardMessages() {
+  const { total, activeToday, ios, android, users } = userMetrics();
+  const lines = users.map(user => {
+    const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || "—";
+    const username = user.username ? `@${escapeHtml(user.username)}` : "—";
+    return `• ${username} · ${escapeHtml(name)} · ${user.platform} · ${user.lang} · ${Number(user.configsGenerated) || 0}`;
+  });
+  const messages = [`<b>👑 Admin · тестування</b>\n\nУсього користувачів: ${total}\nАктивні сьогодні: ${activeToday}\niOS: ${ios} · Android: ${android}\n\n${lines.length ? "Користувачі:" : "Користувачів ще немає."}`];
+  let chunk = "";
+  for (const line of lines) {
+    if (chunk.length + line.length + 1 > 3400) {
+      messages.push(chunk);
+      chunk = "";
+    }
+    chunk += `${chunk ? "\n" : ""}${line}`;
+  }
+  if (chunk) messages.push(chunk);
+  return messages;
+}
+
+async function replyAdminDashboard(ctx) {
+  const messages = adminDashboardMessages();
+  for (let index = 0; index < messages.length; index++) {
+    await ctx.reply(messages[index], {
+      parse_mode: "HTML",
+      reply_markup: index === 0 ? adminKeyboard() : undefined
+    });
+  }
+}
+
+function adminKeyboard() {
+  return new InlineKeyboard()
+    .text("🧪 Тест-режим", "admin:test")
+    .text("📤 Експорт користувачів", "admin:export");
+}
+
+function testKeyboard() {
+  return new InlineKeyboard()
+    .text("На занятті", "admin:state:in_lesson")
+    .text("Велика перерва", "admin:state:big_break").row()
+    .text("Вихідний огляд", "admin:state:weekend_recap")
+    .text("Іспит завтра", "admin:state:exam_tomorrow").row()
+    .text("🍎 Тест iOS", "admin:deliver:ios")
+    .text("🤖 Тест Android", "admin:deliver:android").row()
+    .text("← Адмін", "admin:home");
+}
+
+function makeTestConfig(state) {
+  return {
+    profile: { group: "Student Planner Test", defaultRoom: "101" },
+    schedule: {
+      activeDays: [1, 2, 3, 4, 5],
+      slots: [
+        { start: "08:30", end: "09:15" },
+        { start: "09:35", end: "10:20" }
+      ],
+      breaks: [{ afterSlot: 1, start: "09:15", end: "09:35", label: "Перерва" }],
+      subjects: [
+        { name: "Математика", room: "101" },
+        { name: "Історія", room: "204" }
+      ],
+      timetable: {
+        "1": ["Математика", "Історія"],
+        "2": ["Математика", "Історія"],
+        "3": ["Математика", "Історія"],
+        "4": ["Математика", "Історія"],
+        "5": ["Математика", "Історія"]
+      }
+    },
+    settings: { theme: "aurora", layout: { heroMode: "ring", showStatsRow: true }, debugState: state }
+  };
 }
 
 async function sendGuide(chatId, lang) {
@@ -997,7 +1207,54 @@ async function sendPlanner(chatId, code, normalized, lang) {
   await sendGuide(chatId, lang);
 }
 
-async function handleConfig(api, chatId, rawConfig, lang) {
+function androidInstallText(lang, importLink) {
+  const copy = {
+    uk: "1. Дозволь установку застосунків із цього джерела в налаштуваннях Android.\n2. Відкрий StudentPlanner.apk і встанови застосунок.\n3. Натисни посилання імпорту або імпортуй JSON у застосунку.\n4. Додай віджет Student Planner на головний екран.",
+    ru: "1. Разреши установку приложений из этого источника в настройках Android.\n2. Открой StudentPlanner.apk и установи приложение.\n3. Нажми ссылку импорта или импортируй JSON в приложении.\n4. Добавь виджет Student Planner на главный экран.",
+    en: "1. Allow installs from this source in Android settings.\n2. Open StudentPlanner.apk and install it.\n3. Tap the import link or import the JSON in the app.\n4. Add the Student Planner widget to your home screen."
+  };
+  const title = { uk: "📱 Встановлення Android", ru: "📱 Установка Android", en: "📱 Android setup" }[lang] || "📱 Android setup";
+  return `<b>${title}</b>\n\n<a href="${escapeHtml(importLink)}">Імпортувати розклад одним дотиком</a>\n\n${escapeHtml(copy[lang] || copy.en)}`;
+}
+
+async function sendAndroidPlanner(api, chatId, normalized, lang) {
+  const configJson = JSON.stringify(normalized, null, 2);
+  const encoded = Buffer.from(configJson, "utf8").toString("base64")
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const importLink = `studentplanner://import?data=${encoded}`;
+  let apkBuffer = null;
+  if (fs.existsSync(APK_PATH)) {
+    apkBuffer = fs.readFileSync(APK_PATH);
+  } else if (APK_URL) {
+    try {
+      const headers = process.env.GITHUB_TOKEN
+        ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
+        : {};
+      const response = await fetch(APK_URL, { headers });
+      if (response.ok) apkBuffer = Buffer.from(await response.arrayBuffer());
+      else console.warn(`Android APK download failed: HTTP ${response.status}`);
+    } catch (error) {
+      console.error("Android APK download failed:", error.message);
+    }
+  }
+  if (apkBuffer) {
+    await api.sendDocument(chatId, new InputFile(apkBuffer, "StudentPlanner.apk"));
+  } else {
+    const apkUrl = APK_URL || "https://github.com";
+    await api.sendMessage(chatId, `⚠️ APK тимчасово недоступний. Завантаж його тут: ${escapeHtml(apkUrl)}`, {
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true }
+    });
+  }
+  await api.sendDocument(chatId, new InputFile(Buffer.from(configJson, "utf8"), "StudentPlanner-config.json"));
+  await api.sendMessage(chatId, androidInstallText(lang, importLink), {
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true }
+  });
+  return Boolean(apkBuffer);
+}
+
+async function handleConfig(api, chatId, rawConfig, lang, user = null) {
   const status = await api.sendMessage(chatId, tr(lang, "generating"));
 
   let built;
@@ -1010,7 +1267,10 @@ async function handleConfig(api, chatId, rawConfig, lang) {
   }
 
   try {
-    await sendPlanner(chatId, built.code, built.normalized, lang);
+    const platform = user && userPlatforms.get(user.id) === "android" ? "android" : "ios";
+    if (platform === "android") await sendAndroidPlanner(api, chatId, built.normalized, lang);
+    else await sendPlanner(chatId, built.code, built.normalized, lang);
+    if (user) incrementGeneratedCount(user.id);
     await api.deleteMessage(chatId, status.message_id).catch(() => {});
   } catch (error) {
     console.error("Failed to deliver generated script:", error);
@@ -1019,36 +1279,101 @@ async function handleConfig(api, chatId, rawConfig, lang) {
 }
 
 if (bot) {
+  bot.use(async (ctx, next) => {
+    if (ctx.from) {
+      const platform = platformForUser(ctx.from.id);
+      trackUser(ctx.from, langForContext(ctx), platform);
+    }
+    await next();
+  });
+
   bot.command("start", async ctx => {
     const lang = langForContext(ctx);
     userLanguages.set(ctx.from.id, lang);
     await ctx.reply(greetingHtml(lang, ctx), {
       parse_mode: "HTML",
-      reply_markup: mainKeyboard(lang)
+      reply_markup: mainKeyboard(lang, ctx)
     });
+  });
+
+  bot.command("admin", async ctx => {
+    if (!isAdmin(ctx)) return ctx.reply("⛔ Доступ заборонено.");
+    await replyAdminDashboard(ctx);
+  });
+
+  bot.command("export_users", async ctx => {
+    if (!isAdmin(ctx)) return ctx.reply("⛔ Доступ заборонено.");
+    await ctx.replyWithDocument(new InputFile(USERS_PATH, "users.json"));
   });
 
   bot.command("help", async ctx => {
     const lang = langForContext(ctx);
     await ctx.reply(`${tr(lang, "help")}\n\n${tr(lang, "menu")}`, {
       parse_mode: "HTML",
-      reply_markup: mainKeyboard(lang)
+      reply_markup: mainKeyboard(lang, ctx)
     });
   });
 
   bot.command("language", async ctx => {
     const lang = langForContext(ctx);
-    await ctx.reply(tr(lang, "menu"), { reply_markup: mainKeyboard(lang) });
+    await ctx.reply(tr(lang, "menu"), { reply_markup: mainKeyboard(lang, ctx) });
   });
 
   bot.callbackQuery(/^lang:(uk|ru|en)$/, async ctx => {
     const lang = ctx.match[1];
     userLanguages.set(ctx.from.id, lang);
     await ctx.answerCallbackQuery({ text: tr(lang, "languageChanged") });
+    trackUser(ctx.from, lang, platformForUser(ctx.from.id));
     await ctx.reply(greetingHtml(lang, ctx), {
       parse_mode: "HTML",
-      reply_markup: mainKeyboard(lang)
+      reply_markup: mainKeyboard(lang, ctx)
     });
+  });
+
+  bot.callbackQuery(/^platform:(ios|android)$/, async ctx => {
+    const platform = ctx.match[1];
+    userPlatforms.set(ctx.from.id, platform);
+    trackUser(ctx.from, langForContext(ctx), platform);
+    await ctx.answerCallbackQuery({ text: platform === "android" ? "🤖 Android" : "🍎 iPhone" });
+    await ctx.reply(tr(langForContext(ctx), "menu"), { reply_markup: mainKeyboard(langForContext(ctx), ctx) });
+  });
+
+  bot.callbackQuery(/^admin:(home|export|test)$/, async ctx => {
+    if (!isAdmin(ctx)) {
+      await ctx.answerCallbackQuery({ text: "⛔ Access denied", show_alert: true });
+      return;
+    }
+    const action = ctx.match[1];
+    await ctx.answerCallbackQuery();
+    if (action === "export") {
+      await ctx.replyWithDocument(new InputFile(USERS_PATH, "users.json"));
+    } else if (action === "test") {
+      await ctx.reply("🧪 Обери стан для тестування або перевір доставку:", { reply_markup: testKeyboard() });
+    } else {
+      await replyAdminDashboard(ctx);
+    }
+  });
+
+  bot.callbackQuery(/^admin:state:(in_lesson|big_break|weekend_recap|exam_tomorrow)$/, async ctx => {
+    if (!isAdmin(ctx)) {
+      await ctx.answerCallbackQuery({ text: "⛔ Access denied", show_alert: true });
+      return;
+    }
+    const state = ctx.match[1];
+    await ctx.answerCallbackQuery({ text: `Test: ${state}` });
+    const lang = langForContext(ctx);
+    await handleConfig(ctx.api, ctx.chat.id, makeTestConfig(state), lang, ctx.from);
+  });
+
+  bot.callbackQuery(/^admin:deliver:(ios|android)$/, async ctx => {
+    if (!isAdmin(ctx)) {
+      await ctx.answerCallbackQuery({ text: "⛔ Access denied", show_alert: true });
+      return;
+    }
+    userPlatforms.set(ctx.from.id, ctx.match[1]);
+    trackUser(ctx.from, langForContext(ctx), ctx.match[1]);
+    await ctx.answerCallbackQuery({ text: `Testing ${ctx.match[1]} delivery` });
+    await handleConfig(ctx.api, ctx.chat.id, makeTestConfig("in_lesson"), langForContext(ctx), ctx.from);
   });
 
   bot.callbackQuery(/^prompt:(uk|ru|en)$/, async ctx => {
@@ -1079,7 +1404,7 @@ if (bot) {
       });
       return;
     }
-    await handleConfig(ctx.api, ctx.chat.id, config, lang);
+    await handleConfig(ctx.api, ctx.chat.id, config, lang, ctx.from);
   });
 
   bot.on("message:document", async ctx => {
@@ -1098,7 +1423,7 @@ if (bot) {
       if (!response.ok) throw new Error(`File download failed: ${response.status}`);
       const text = await response.text();
       const config = extractJson(text);
-      await handleConfig(ctx.api, ctx.chat.id, config, lang);
+      await handleConfig(ctx.api, ctx.chat.id, config, lang, ctx.from);
     } catch (error) {
       console.error("Document config failed:", error);
       await ctx.reply(tr(lang, "invalidJson"), { parse_mode: "HTML" });
@@ -1139,6 +1464,64 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+function getVerifiedMiniAppUser(initData, expectedUserId) {
+  if (!BOT_TOKEN) return { ok: false, error: "Mini App authentication is unavailable" };
+  const verification = verifyInitData(initData, BOT_TOKEN);
+  if (!verification.ok || !verification.user || !/^\d+$/.test(String(verification.user.id || ""))) {
+    return { ok: false, error: verification.error || "Signed Telegram user is required" };
+  }
+  if (expectedUserId !== undefined && String(verification.user.id) !== String(expectedUserId)) {
+    return { ok: false, error: "userId does not match initData" };
+  }
+  return { ok: true, user: verification.user };
+}
+
+app.post("/api/session", (req, res) => {
+  const body = req.body || {};
+  const auth = getVerifiedMiniAppUser(body.initData, body.userId);
+  if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
+  const platform = body.platform === "android" ? "android" : "ios";
+  const lang = LANGS.includes(body.lang) ? body.lang : detectLang(body.lang);
+  trackUser(auth.user, lang, platform);
+  userPlatforms.set(Number(auth.user.id), platform);
+  return res.json({ ok: true });
+});
+
+app.get("/api/admin/stats", (req, res) => {
+  const auth = getVerifiedMiniAppUser(req.headers["x-telegram-init-data"], req.query.userId);
+  if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
+  if (!isAdmin(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+  return res.json({ ok: true, ...userMetrics() });
+});
+
+app.post("/api/admin/test", async (req, res) => {
+  const body = req.body || {};
+  const auth = getVerifiedMiniAppUser(body.initData, body.userId);
+  if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
+  if (!isAdmin(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+  const state = ["in_lesson", "big_break", "weekend_recap", "exam_tomorrow"].includes(body.state)
+    ? body.state
+    : null;
+  const platform = body.platform === "android" ? "android" : "ios";
+  if (!state) return res.status(400).json({ ok: false, error: "Valid test state is required" });
+  if (!bot) return res.status(503).json({ ok: false, error: "BOT_TOKEN is not configured" });
+
+  try {
+    const lang = LANGS.includes(body.lang) ? body.lang : detectLang(body.lang);
+    const built = await buildScript(makeTestConfig(state), lang);
+    trackUser(auth.user, lang, platform);
+    userPlatforms.set(Number(auth.user.id), platform);
+    let apkDelivered = true;
+    if (platform === "android") apkDelivered = await sendAndroidPlanner(bot.api, Number(auth.user.id), built.normalized, lang);
+    else await sendPlanner(Number(auth.user.id), built.code, built.normalized, lang);
+    incrementGeneratedCount(auth.user.id);
+    return res.json({ ok: true, delivered: true, apkDelivered, platform, state });
+  } catch (error) {
+    console.error("POST /api/admin/test failed:", error);
+    return res.status(500).json({ ok: false, error: "Test delivery failed" });
+  }
+});
+
 app.post("/api/generate", async (req, res) => {
   try {
     const body = req.body || {};
@@ -1154,23 +1537,24 @@ app.post("/api/generate", async (req, res) => {
       return res.status(400).json({ ok: false, error: "userId is required" });
     }
 
-    const verification = verifyInitData(body.initData, BOT_TOKEN);
-    if (!verification.ok) {
-      return res.status(401).json({ ok: false, error: verification.error });
-    }
-    if (verification.user && Number.isFinite(Number(verification.user.id)) &&
-        Number(verification.user.id) !== chatId) {
-      return res.status(403).json({ ok: false, error: "userId does not match initData" });
-    }
+    const auth = getVerifiedMiniAppUser(body.initData, body.userId);
+    if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
 
     const { code, normalized } = await buildScript(config, lang);
 
     let delivered = false;
     let deliveryError = null;
+    const platform = body.platform === "android" ? "android" : "ios";
+    let apkDelivered = platform !== "android";
+    trackUser(auth.user, lang, platform);
+    userPlatforms.set(Number(auth.user.id), platform);
     if (bot) {
       try {
-        await sendPlanner(chatId, code, normalized, lang);
+        if (platform === "android") apkDelivered = await sendAndroidPlanner(bot.api, chatId, normalized, lang);
+        else await sendPlanner(chatId, code, normalized, lang);
         delivered = true;
+        incrementGeneratedCount(auth.user.id);
+        if (!apkDelivered) deliveryError = "Android APK is unavailable; the personalized config was delivered.";
       } catch (error) {
         deliveryError = error.message;
         console.error("Failed to deliver generated script:", error);
@@ -1183,7 +1567,9 @@ app.post("/api/generate", async (req, res) => {
       ok: true,
       delivered,
       deliveryError,
-      group: normalized.profile.group
+      group: normalized.profile.group,
+      platform,
+      apkDelivered
     });
   } catch (error) {
     console.error("POST /api/generate failed:", error);

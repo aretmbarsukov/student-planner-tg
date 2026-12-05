@@ -55,6 +55,7 @@ class TasksFragment : Fragment(), Refreshable {
                     tasks.removeAt(position)
                     activity.store.saveTasks(tasks)
                     notifyItemRemoved(position)
+                    StudentPlannerWidgetProvider.requestUpdate(requireContext())
                     true
                 }
             }

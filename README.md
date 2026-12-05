@@ -1,13 +1,13 @@
-# Student Planner — Telegram Bot + Mini App
+# Student Planner — Telegram Bot, Mini App & Android
 
-This project lets a student build a ready-to-use **StudentPlanner.js** Scriptable widget without editing any code.
+This project lets students build a personalized schedule for the iOS Scriptable widget or Android app without editing code.
 
-Two ways to generate the script:
+Create a planner in the Mini App or send schedule JSON to the bot:
 
-1. **Mini App builder** (recommended) — a 4-step wizard: class, bell schedule, subjects, weekly grid.
-2. **Photo + AI** — the bot sends a prompt; the student pastes the AI's JSON back and receives the generated script.
+1. **Mini App builder** — a five-step wizard for schedule, bells, subjects, weekly grid, and themes/layout.
+2. **Photo + AI** — the bot sends a prompt; the student pastes the AI's JSON back.
 
-In both cases the bot sends `StudentPlanner.js` plus a step-by-step Scriptable installation guide.
+The bot delivers `StudentPlanner.js` for iOS or the Android APK, personalized configuration, and import instructions. The Android app includes a home-screen widget, tasks, exams, grades, attendance tracking, and 16 themes.
 
 ## Requirements
 
@@ -27,6 +27,10 @@ Create a `.env` file or set the environment variables directly:
 | --- | --- | --- |
 | `BOT_TOKEN` | yes (for the bot) | Telegram bot token |
 | `WEBAPP_URL` | no on Render/Railway | Public HTTPS origin of this server, **without** a trailing slash. The app is served at `/`. On Render it is read from `RENDER_EXTERNAL_URL`; on Railway from `RAILWAY_PUBLIC_DOMAIN`. |
+| `ADMIN_USERNAME` | no | Owner's Telegram username, with or without `@`; only this account sees admin/testing tools. |
+| `ADMIN_IDS` | no | Optional comma-separated numeric Telegram user IDs for the owner account. |
+| `GITHUB_REPO` | no | Repository slug (`owner/repo`) used to fetch the `latest-apk` release asset. |
+| `GITHUB_TOKEN` | for private APK releases | Token with read access to the APK release in `GITHUB_REPO`. A local `StudentPlanner.apk` is used as fallback. |
 | `PORT` | no (default `3000`) | HTTP port |
 
 Start:
@@ -94,9 +98,12 @@ Template (template.js)
 `server.js`:
 
 - normalizes loose AI output (day names, flat lesson records, `weeks`, etc.) into the v3 store schema,
-- builds and sends the script,
+- builds and delivers iOS or Android planner configurations,
 - exposes `POST /api/generate` for the Mini App,
-- verifies `initData` with HMAC-SHA256 when `BOT_TOKEN` is configured.
+- verifies Telegram Mini App `initData` with HMAC-SHA256,
+- keeps an ignored local `data/users.json` for user counts and owner-only admin exports.
+
+The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.
 
 ## API
 

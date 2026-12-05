@@ -52,6 +52,18 @@ class ConfigStore(context: Context) {
         get() = prefs.getFloat("gpa_target", 0f).toDouble()
         set(value) = prefs.edit().putFloat("gpa_target", value.toFloat()).apply()
 
+    var attendanceLimit: Int
+        get() = rawConfig?.getAsJsonObject("settings")?.get("attendanceLimit")?.asInt
+            ?: prefs.getInt("attendance_limit", 3)
+        set(value) {
+            prefs.edit().putInt("attendance_limit", value.coerceIn(0, 100)).apply()
+            rawConfig?.let { cfg ->
+                val settings = cfg.getAsJsonObject("settings") ?: com.google.gson.JsonObject().also { cfg.add("settings", it) }
+                settings.addProperty("attendanceLimit", value.coerceIn(0, 100))
+                rawConfig = cfg
+            }
+        }
+
     var attendance: Attendance
         get() {
             val p = prefs.getInt("att_present", 0)
@@ -93,6 +105,20 @@ class ConfigStore(context: Context) {
         prefs.edit().putString("subject_extras", gson.toJson(map)).apply()
     }
 
+    fun getSubjectAttendance(): MutableMap<String, Attendance> {
+        val s = prefs.getString("subject_attendance", "{}") ?: "{}"
+        val type = object : TypeToken<MutableMap<String, Attendance>>() {}.type
+        return try {
+            gson.fromJson(s, type) ?: mutableMapOf()
+        } catch (_: Exception) {
+            mutableMapOf()
+        }
+    }
+
+    fun saveSubjectAttendance(map: Map<String, Attendance>) {
+        prefs.edit().putString("subject_attendance", gson.toJson(map)).apply()
+    }
+
     fun importFromJson(json: String): Boolean {
         return try {
             val obj = JsonParser.parseString(json).asJsonObject
@@ -103,6 +129,22 @@ class ConfigStore(context: Context) {
             if (obj.has("gpaTarget")) {
                 gpaTarget = obj.get("gpaTarget").asDouble
             }
+            if (obj.has("settings")) {
+                val settings = obj.getAsJsonObject("settings")
+                if (settings.has("gpaTarget")) gpaTarget = settings.get("gpaTarget").asDouble
+                if (settings.has("attendanceLimit")) attendanceLimit = settings.get("attendanceLimit").asInt
+            }
+            val extras = getSubjectExtras()
+            obj.getAsJsonObject("schedule")?.getAsJsonArray("subjects")?.forEach { element ->
+                if (!element.isJsonObject) return@forEach
+                val subject = element.asJsonObject
+                val id = subject.get("id")?.asString ?: subject.get("name")?.asString ?: return@forEach
+                val extra = extras[id] ?: SubjectExtra()
+                extra.url = subject.get("url")?.asString ?: extra.url
+                extra.notes = subject.get("note")?.asString ?: extra.notes
+                extras[id] = extra
+            }
+            saveSubjectExtras(extras)
             true
         } catch (_: Exception) {
             false

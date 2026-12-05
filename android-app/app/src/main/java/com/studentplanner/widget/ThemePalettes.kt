@@ -13,22 +13,22 @@ data class ThemePalette(
 
 object ThemePalettes {
     val ALL = listOf(
-        ThemePalette("minimal_light", "Minimal Light", "#FFFFFF", "#F7F7F8", "#E5E5EA", "#111111", "#8E8E93", "#2481CC"),
-        ThemePalette("minimal_dark", "Minimal Dark", "#0F0F10", "#1C1C1E", "#2C2C2E", "#F5F5F7", "#8E8E93", "#0A84FF"),
-        ThemePalette("oled", "OLED", "#000000", "#0A0A0A", "#1A1A1A", "#FFFFFF", "#A1A1A6", "#30D158"),
-        ThemePalette("swiss_grid", "Swiss Grid", "#F4F1EA", "#FFFFFF", "#D9D2C5", "#1A1A1A", "#6B6B6B", "#C41E3A"),
-        ThemePalette("paper", "Paper", "#FBF7F0", "#FFFFFF", "#E8DFD0", "#2C2416", "#8A7A64", "#B45309"),
-        ThemePalette("latte", "Latte", "#F5EDE4", "#FFF8F0", "#E6D5C3", "#3E2723", "#8D6E63", "#A1887F"),
-        ThemePalette("sakura", "Sakura", "#FFF5F7", "#FFFFFF", "#F8D7E0", "#4A1C2F", "#C48B9F", "#E91E8C"),
-        ThemePalette("mint", "Mint", "#F0FAF5", "#FFFFFF", "#C8E6D5", "#0D3B2E", "#5A8F7B", "#10B981"),
-        ThemePalette("cyber", "Cyber", "#0A0E17", "#121826", "#1E293B", "#E0F2FE", "#94A3B8", "#22D3EE"),
-        ThemePalette("matrix", "Matrix", "#000000", "#001A00", "#003300", "#00FF41", "#00AA2A", "#00FF41"),
-        ThemePalette("rgb_gamer", "RGB Gamer", "#0D0D12", "#16161F", "#2A2A3A", "#F0F0FF", "#A0A0C0", "#FF00AA"),
-        ThemePalette("nord", "Nord", "#2E3440", "#3B4252", "#4C566A", "#ECEFF4", "#D8DEE9", "#88C0D0"),
-        ThemePalette("aurora", "Aurora", "#0B1320", "#1C2541", "#3A506B", "#E8F1F8", "#A8C5D8", "#5BC0BE"),
-        ThemePalette("sunset", "Sunset", "#1A0A0F", "#2A1520", "#4A2030", "#FFE8E0", "#D4A0A0", "#FF6B35"),
-        ThemePalette("ocean", "Ocean", "#0A1628", "#12243A", "#1E3A5F", "#E0F0FF", "#8BB4D9", "#3B82F6"),
-        ThemePalette("solaris", "Solaris", "#FFF8E7", "#FFFFFF", "#F0E0C0", "#3D2B00", "#9A7B3C", "#F59E0B")
+        ThemePalette("minimal_light", "Apple Clean White", "#FFFFFF", "#F5F5F7", "#E1E1E6", "#111214", "#8E8E93", "#0A84FF"),
+        ThemePalette("minimal_dark", "Matte Graphite", "#111214", "#1A1C1F", "#33363C", "#F5F5F7", "#8E8E93", "#5E5CE6"),
+        ThemePalette("oled", "Pure Pitch Black", "#000000", "#0D0E12", "#2A2D36", "#FFFFFF", "#7C7C82", "#30D158"),
+        ThemePalette("swiss_grid", "Swiss Grid", "#F7F7F5", "#FFFFFF", "#252525", "#171717", "#777777", "#E53935"),
+        ThemePalette("paper", "Warm Notebook Cream", "#FBF7F0", "#FCF8F2", "#D8C7AE", "#2B2118", "#8B7A66", "#F59E0B"),
+        ThemePalette("latte", "Espresso & Sand", "#F6EFEA", "#EFE4DC", "#D9C4B5", "#3A2A22", "#8C7568", "#D9A066"),
+        ThemePalette("sakura", "Soft Pastel Pink", "#FFF0F5", "#FBEAF0", "#E9B8C9", "#3E1F2C", "#A17888", "#F472B6"),
+        ThemePalette("mint", "Fresh Mint Breeze", "#EAFBF4", "#FFFFFF", "#B7D8D0", "#0F2A2A", "#6B8A87", "#2DD4BF"),
+        ThemePalette("cyber", "Cyberpunk Neon Violet", "#090614", "#130B26", "#5B2EFF", "#F2E9FF", "#8B7BB8", "#FF00E5"),
+        ThemePalette("matrix", "Matrix Terminal", "#020805", "#0A1710", "#1C6335", "#E4FFE8", "#61956E", "#39FF14"),
+        ThemePalette("rgb_gamer", "RGB Gamer", "#0A0B12", "#171824", "#6B36A8", "#F5F3FF", "#89869E", "#00E5FF"),
+        ThemePalette("nord", "Nordic Slate Blue", "#1E2430", "#272F3F", "#4C5D7A", "#ECEFF4", "#9AA7BD", "#88C0D0"),
+        ThemePalette("aurora", "Aurora Glass", "#070B1A", "#111A34", "#46527F", "#F7F8FF", "#8B94B8", "#6EE7FF"),
+        ThemePalette("sunset", "Warm Burgundy Sunset", "#170A12", "#2A1422", "#7A3B5A", "#FFF5F8", "#B58CA0", "#FFB86B"),
+        ThemePalette("ocean", "Deep Ocean Blue", "#071827", "#10334A", "#286783", "#F0FCFF", "#7EA8B8", "#22D3EE"),
+        ThemePalette("solaris", "Warm Amber & Gold", "#FFF8E8", "#F8EED8", "#D8BE85", "#392A10", "#998052", "#F0A72F")
     )
 
     fun byId(id: String): ThemePalette = ALL.find { it.id == id } ?: ALL.first()

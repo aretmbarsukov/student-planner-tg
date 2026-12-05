@@ -2,3 +2,8 @@ node_modules/
 .env
 *.log
 .DS_Store
+data/users.json
+StudentPlanner.apk
+.gradle/
+**/build/
+local.properties

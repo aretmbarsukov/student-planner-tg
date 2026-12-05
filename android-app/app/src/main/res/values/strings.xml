@@ -11,6 +11,13 @@
     <string name="import_file">З файлу</string>
     <string name="share_preset">Поділитися пресетом</string>
     <string name="gpa_target">Ціль GPA</string>
+    <string name="attendance_safe_limit">Безпечний ліміт пропусків</string>
+    <string name="widget_layout">Блоки віджета</string>
+    <string name="show_stats">Показувати статистику</string>
+    <string name="show_breaks">Показувати перерви</string>
+    <string name="show_rooms">Показувати аудиторії</string>
+    <string name="show_teachers">Показувати викладачів</string>
+    <string name="show_footer">Нижній статусний рядок</string>
     <string name="attendance">Відвідуваність</string>
     <string name="theme">Тема</string>
     <string name="no_data">Немає даних. Імпортуйте конфігурацію з Telegram бота.</string>

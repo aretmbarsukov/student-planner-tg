@@ -7,7 +7,12 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
-            StudentPlannerWidgetProvider.requestUpdate(context)
+            val manager = android.appwidget.AppWidgetManager.getInstance(context)
+            val provider = android.content.ComponentName(context, StudentPlannerWidgetProvider::class.java)
+            if (manager.getAppWidgetIds(provider).isNotEmpty()) {
+                WidgetRefreshWorker.schedule(context)
+                StudentPlannerWidgetProvider.requestUpdate(context)
+            }
         }
     }
 }

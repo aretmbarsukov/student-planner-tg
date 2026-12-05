@@ -46,7 +46,7 @@ const ACCENTS = {
 };
 
 const WIDGET_BLOCK_IDS = ["timeline", "tasks", "exams", "next_day", "free_windows"];
-const STAT_TILE_IDS = ["tasks", "exams", "load", "streak", "lessons_left"];
+const STAT_TILE_IDS = ["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"];
 
 const SUBJECT_COLOR_PRESETS = [
   { key: "sky",     hex: "#38BDF8" },
@@ -82,12 +82,18 @@ const I18N = {
       minimal_light: "Мінімальна світла",
       minimal_dark: "Мінімальна темна",
       oled: "Чистий OLED",
+      swiss_grid: "Швейцарська сітка",
       aurora: "Aurora Glass",
       sunset: "Sunset Glass",
       mint: "Mint Breeze",
       paper: "Теплий папір",
+      sakura: "Сакура",
       nord: "Північний холод",
       cyber: "Кібер-неон",
+      matrix: "Матриця",
+      rgb_gamer: "RGB геймер",
+      ocean: "Глибокий океан",
+      solaris: "Соляріс",
       latte: "Еспресо лате",
       light: "Apple Light",
       dark: "Apple Dark",
@@ -125,6 +131,24 @@ const I18N = {
     layoutReorderLeft: "Порядок лівої колонки",
     layoutReorderRight: "Порядок правої колонки",
     statsLessonsLeft: "Залишилось",
+    statsGpa: "Середній бал",
+    statsAttendance: "Відвідування",
+    statsAbsent: "Пропуски",
+    statsRequiredGrade: n => `Далі потрібно ${n}`,
+    statsAttendanceRate: (present, total) => `${present}/${total} присутність`,
+    attendanceMenu: "Відвідування предметів",
+    subjectLinks: "Посилання та нотатки предметів",
+    subjectLinksEmpty: "Посилання та нотатки ще не додано",
+    subjectLinkOpen: "Відкрити посилання",
+    subjectNote: "Нотатка",
+    wizSubjUrl: "Посилання (Zoom / Classroom / інше)",
+    attendancePresent: "Відмітити присутність",
+    attendanceAbsent: "Додати пропуск",
+    attendanceUndoPresent: "Скасувати присутність",
+    attendanceUndoAbsent: "Скасувати пропуск",
+    attendanceSafeLimit: "Безпечний ліміт пропусків",
+    attendanceWarning: n => `Увага: пропусків уже ${n}, безпечний ліміт перевищено.`,
+    gpaTargetPrompt: "Цільовий середній бал (0–10)",
     blocks: {
       timeline: "Розклад",
       tasks: "Завдання",
@@ -426,12 +450,18 @@ const I18N = {
       minimal_light: "Минимальная светлая",
       minimal_dark: "Минимальная тёмная",
       oled: "Чистый OLED",
+      swiss_grid: "Швейцарская сетка",
       aurora: "Aurora Glass",
       sunset: "Sunset Glass",
       mint: "Mint Breeze",
       paper: "Тёплая бумага",
+      sakura: "Сакура",
       nord: "Северный холод",
       cyber: "Кибер-неон",
+      matrix: "Матрица",
+      rgb_gamer: "RGB геймер",
+      ocean: "Глубокий океан",
+      solaris: "Солярис",
       latte: "Эспрессо латте",
       light: "Apple Light",
       dark: "Apple Dark",
@@ -469,6 +499,24 @@ const I18N = {
     layoutReorderLeft: "Порядок левой колонки",
     layoutReorderRight: "Порядок правой колонки",
     statsLessonsLeft: "Осталось",
+    statsGpa: "Средний балл",
+    statsAttendance: "Посещаемость",
+    statsAbsent: "Пропуски",
+    statsRequiredGrade: n => `Дальше нужно ${n}`,
+    statsAttendanceRate: (present, total) => `${present}/${total} присутствий`,
+    attendanceMenu: "Посещаемость предметов",
+    subjectLinks: "Ссылки и заметки предметов",
+    subjectLinksEmpty: "Ссылок и заметок пока нет",
+    subjectLinkOpen: "Открыть ссылку",
+    subjectNote: "Заметка",
+    wizSubjUrl: "Ссылка (Zoom / Classroom / другое)",
+    attendancePresent: "Отметить присутствие",
+    attendanceAbsent: "Добавить пропуск",
+    attendanceUndoPresent: "Отменить присутствие",
+    attendanceUndoAbsent: "Отменить пропуск",
+    attendanceSafeLimit: "Безопасный лимит пропусков",
+    attendanceWarning: n => `Внимание: уже ${n} пропусков, безопасный лимит превышен.`,
+    gpaTargetPrompt: "Целевой средний балл (0–10)",
     blocks: {
       timeline: "Расписание",
       tasks: "Задания",
@@ -768,12 +816,18 @@ const I18N = {
       minimal_light: "Minimal Light",
       minimal_dark: "Minimal Dark",
       oled: "Pure OLED",
+      swiss_grid: "Swiss Grid",
       aurora: "Aurora Glass",
       sunset: "Sunset Glass",
       mint: "Mint Breeze",
       paper: "Warm Paper",
+      sakura: "Sakura",
       nord: "Nordic Frost",
       cyber: "Cyber Neon",
+      matrix: "Matrix",
+      rgb_gamer: "RGB Gamer",
+      ocean: "Deep Ocean",
+      solaris: "Solaris",
       latte: "Espresso Latte",
       light: "Apple Light",
       dark: "Apple Dark",
@@ -811,6 +865,24 @@ const I18N = {
     layoutReorderLeft: "Reorder left column",
     layoutReorderRight: "Reorder right column",
     statsLessonsLeft: "Left",
+    statsGpa: "Average grade",
+    statsAttendance: "Attendance",
+    statsAbsent: "Missed",
+    statsRequiredGrade: n => `Next grade: ${n}`,
+    statsAttendanceRate: (present, total) => `${present}/${total} attended`,
+    attendanceMenu: "Subject attendance",
+    subjectLinks: "Subject links & notes",
+    subjectLinksEmpty: "No subject links or notes yet",
+    subjectLinkOpen: "Open link",
+    subjectNote: "Note",
+    wizSubjUrl: "Link (Zoom / Classroom / other)",
+    attendancePresent: "Mark present",
+    attendanceAbsent: "Add absence",
+    attendanceUndoPresent: "Undo attendance",
+    attendanceUndoAbsent: "Undo absence",
+    attendanceSafeLimit: "Safe missed-class limit",
+    attendanceWarning: n => `Warning: ${n} missed classes; the safe limit has been reached.`,
+    gpaTargetPrompt: "Target average grade (0–10)",
     blocks: {
       timeline: "Schedule",
       tasks: "Tasks",
@@ -1110,12 +1182,18 @@ const I18N = {
       minimal_light: "Minimal clara",
       minimal_dark: "Minimal oscura",
       oled: "OLED puro",
+      swiss_grid: "Cuadrícula suiza",
       aurora: "Aurora Glass",
       sunset: "Sunset Glass",
       mint: "Brisa menta",
       paper: "Papel cálido",
+      sakura: "Sakura",
       nord: "Frío nórdico",
       cyber: "Neón cyber",
+      matrix: "Matrix",
+      rgb_gamer: "RGB gamer",
+      ocean: "Océano profundo",
+      solaris: "Solaris",
       latte: "Latte espresso",
       light: "Apple Light",
       dark: "Apple Dark",
@@ -1153,6 +1231,24 @@ const I18N = {
     layoutReorderLeft: "Orden columna izquierda",
     layoutReorderRight: "Orden columna derecha",
     statsLessonsLeft: "Quedan",
+    statsGpa: "Nota media",
+    statsAttendance: "Asistencia",
+    statsAbsent: "Faltas",
+    statsRequiredGrade: n => `Siguiente nota: ${n}`,
+    statsAttendanceRate: (present, total) => `${present}/${total} asistencia`,
+    attendanceMenu: "Asistencia por asignatura",
+    subjectLinks: "Enlaces y notas de asignaturas",
+    subjectLinksEmpty: "Aún no hay enlaces ni notas",
+    subjectLinkOpen: "Abrir enlace",
+    subjectNote: "Nota",
+    wizSubjUrl: "Enlace (Zoom / Classroom / otro)",
+    attendancePresent: "Marcar asistencia",
+    attendanceAbsent: "Añadir falta",
+    attendanceUndoPresent: "Deshacer asistencia",
+    attendanceUndoAbsent: "Deshacer falta",
+    attendanceSafeLimit: "Límite seguro de faltas",
+    attendanceWarning: n => `Aviso: ${n} faltas; se alcanzó el límite seguro.`,
+    gpaTargetPrompt: "Nota media objetivo (0–10)",
     blocks: {
       timeline: "Horario",
       tasks: "Tareas",
@@ -1672,6 +1768,109 @@ function getTheme(settings) {
       nightHex: "#7A5AA6",
       glowHex: "#D9A066"
     },
+    swiss_grid: {
+      isLight: true,
+      isMinimal: true,
+      bg1: "#F7F7F5",
+      bg2: "#FFFFFF",
+      card: new Color("#FFFFFF", 0.98),
+      cardAlt: new Color("#F0F0EE", 0.96),
+      cardStrong: new Color("#FFFFFF"),
+      pill: new Color("#E7E7E4"),
+      border: new Color("#252525", 0.24),
+      glassLine: new Color("#FFFFFF", 0.9),
+      textPrimary: new Color("#171717"),
+      textSecondary: new Color("#444444"),
+      textMuted: new Color("#777777"),
+      trackBg: new Color("#DCDCD8"),
+      successHex: "#16734B", warningHex: "#A15C00", dangerHex: "#C1262D",
+      nightHex: "#222222", glowHex: "#E53935"
+    },
+    sakura: {
+      isLight: true,
+      bg1: "#FFF0F5",
+      bg2: "#FCE4EC",
+      card: new Color("#FFF9FB", 0.92),
+      cardAlt: new Color("#FBEAF0", 0.94),
+      cardStrong: new Color("#FFFFFF", 0.97),
+      pill: new Color("#F6D7E2"),
+      border: new Color("#E9B8C9", 0.78),
+      glassLine: new Color("#FFFFFF", 0.75),
+      textPrimary: new Color("#3E1F2C"),
+      textSecondary: new Color("#704858"),
+      textMuted: new Color("#A17888"),
+      trackBg: new Color("#F0CCD9"),
+      successHex: "#42855C", warningHex: "#B26A2E", dangerHex: "#BD3458",
+      nightHex: "#9B5B86", glowHex: "#F472B6"
+    },
+    matrix: {
+      isLight: false,
+      bg1: "#020805",
+      bg2: "#06120A",
+      card: new Color("#0A1710", 0.96),
+      cardAlt: new Color("#06110B", 0.94),
+      cardStrong: new Color("#102317", 0.98),
+      pill: new Color("#183221"),
+      border: new Color("#1C6335", 0.72),
+      glassLine: new Color("#39FF14", 0.12),
+      textPrimary: new Color("#E4FFE8"),
+      textSecondary: new Color("#A3D9AF"),
+      textMuted: new Color("#61956E"),
+      trackBg: new Color("#173222"),
+      successHex: "#39FF14", warningHex: "#D8FF3E", dangerHex: "#FF4D6D",
+      nightHex: "#80FF9A", glowHex: "#39FF14"
+    },
+    rgb_gamer: {
+      isLight: false,
+      bg1: "#0A0B12",
+      bg2: "#15111F",
+      card: new Color("#171824", 0.94),
+      cardAlt: new Color("#10121D", 0.92),
+      cardStrong: new Color("#222136", 0.98),
+      pill: new Color("#28223D"),
+      border: new Color("#6B36A8", 0.58),
+      glassLine: new Color("#00F0FF", 0.16),
+      textPrimary: new Color("#F5F3FF"),
+      textSecondary: new Color("#C7C4DB"),
+      textMuted: new Color("#89869E"),
+      trackBg: new Color("#302A43"),
+      successHex: "#00F5A0", warningHex: "#FFE45E", dangerHex: "#FF3D81",
+      nightHex: "#00E5FF", glowHex: "#FF36C7"
+    },
+    ocean: {
+      isLight: false,
+      bg1: "#071827",
+      bg2: "#0B2B43",
+      card: new Color("#10334A", 0.91),
+      cardAlt: new Color("#0A2639", 0.90),
+      cardStrong: new Color("#17445D", 0.96),
+      pill: new Color("#1A4B64"),
+      border: new Color("#286783", 0.62),
+      glassLine: new Color("#8CEBFF", 0.12),
+      textPrimary: new Color("#F0FCFF"),
+      textSecondary: new Color("#B9DCE8"),
+      textMuted: new Color("#7EA8B8"),
+      trackBg: new Color("#1D4B63"),
+      successHex: "#5EE0B5", warningHex: "#FFC857", dangerHex: "#FF718A",
+      nightHex: "#7DD3FC", glowHex: "#22D3EE"
+    },
+    solaris: {
+      isLight: true,
+      bg1: "#FFF8E8",
+      bg2: "#F9E8C5",
+      card: new Color("#FFFCF4", 0.94),
+      cardAlt: new Color("#F8EED8", 0.94),
+      cardStrong: new Color("#FFFFFF", 0.98),
+      pill: new Color("#F0DFB9"),
+      border: new Color("#D8BE85", 0.76),
+      glassLine: new Color("#FFFFFF", 0.8),
+      textPrimary: new Color("#392A10"),
+      textSecondary: new Color("#67522B"),
+      textMuted: new Color("#998052"),
+      trackBg: new Color("#E8D6AB"),
+      successHex: "#4F8A5B", warningHex: "#B26A2E", dangerHex: "#B33939",
+      nightHex: "#8061A8", glowHex: "#F0A72F"
+    },
     graphite: {
       isLight: false,
       bg1: "#181B20",
@@ -1864,6 +2063,7 @@ function createEmptyStore(todayISO, lang = "uk") {
     },
     tasks: [],
     exams: [],
+    attendance: {},
     calendar: {
       anchorDate: todayISO,
       offset: 0
@@ -1874,6 +2074,9 @@ function createEmptyStore(todayISO, lang = "uk") {
       accent: "blue",
       bgStyle: "glow",
       cardRadius: "rounded",
+      gpaTarget: 0,
+      attendanceLimit: 3,
+      debugState: "",
       layout: defaultWidgetLayout(),
       use12Hour: false,
       showBattery: true,
@@ -1998,7 +2201,8 @@ function validateAndSanitizeStore(raw, todayISO) {
         teacher: String(sb.teacher || ""),
         color: String(sb.color || "#38BDF8"),
         room: String(sb.room || sb.note || ""),
-        note: String(sb.note || "")
+        note: String(sb.note || ""),
+        url: String(sb.url || "")
       }));
     }
     if (raw.schedule.timetable && typeof raw.schedule.timetable === "object") {
@@ -2055,6 +2259,17 @@ function validateAndSanitizeStore(raw, todayISO) {
     })).filter(x => x.subject.trim().length > 0);
   }
 
+  if (raw.attendance && typeof raw.attendance === "object") {
+    base.attendance = {};
+    for (const [subjectId, entry] of Object.entries(raw.attendance)) {
+      if (!entry || typeof entry !== "object") continue;
+      base.attendance[String(subjectId)] = {
+        present: Number.isInteger(entry.present) ? Math.max(0, entry.present) : 0,
+        absent: Number.isInteger(entry.absent) ? Math.max(0, entry.absent) : 0
+      };
+    }
+  }
+
   if (raw.calendar && typeof raw.calendar === "object") {
     base.calendar.anchorDate = /^\d{4}-\d{2}-\d{2}$/.test(raw.calendar.anchorDate) ? raw.calendar.anchorDate : todayISO;
     base.calendar.offset = Number.isInteger(raw.calendar.offset) ? raw.calendar.offset : 0;
@@ -2064,13 +2279,17 @@ function validateAndSanitizeStore(raw, todayISO) {
     const s = raw.settings;
     base.settings.language = ["uk", "ru", "en", "es"].includes(s.language) ? s.language : "uk";
     const allowedThemes = [
-      "system", "light", "dark", "minimal_light", "minimal_dark", "oled",
-      "aurora", "sunset", "mint", "paper", "nord", "cyber", "latte", "graphite"
+      "system", "minimal_light", "minimal_dark", "oled", "swiss_grid", "paper",
+      "latte", "sakura", "mint", "cyber", "matrix", "rgb_gamer", "nord",
+      "aurora", "sunset", "ocean", "solaris", "light", "dark", "graphite"
     ];
     base.settings.theme = allowedThemes.includes(s.theme) ? s.theme : "aurora";
     base.settings.accent = ACCENTS[s.accent] ? s.accent : "blue";
     base.settings.bgStyle = s.bgStyle === "clean" ? "clean" : "glow";
     base.settings.cardRadius = ["sharp", "rounded", "pill"].includes(s.cardRadius) ? s.cardRadius : "rounded";
+    base.settings.gpaTarget = Number.isFinite(Number(s.gpaTarget)) ? Math.max(0, Math.min(10, Number(s.gpaTarget))) : 0;
+    base.settings.attendanceLimit = Number.isInteger(s.attendanceLimit) ? Math.max(0, Math.min(100, s.attendanceLimit)) : 3;
+    base.settings.debugState = ["in_lesson", "big_break", "weekend_recap", "exam_tomorrow"].includes(s.debugState) ? s.debugState : "";
     base.settings.layout = sanitizeWidgetLayout(s.layout);
     base.settings.use12Hour = Boolean(s.use12Hour);
     base.settings.showBattery = s.showBattery !== false;
@@ -4861,8 +5080,48 @@ function addHeroBlock(parent, family, C, ctx) {
 }
 
 function addStatTileFor(parent, C, lang, tileId, ctx, opts = {}) {
-  const { stats, display, now, isViewingToday, isNight } = ctx;
+  const { stats, display, now, isViewingToday, isNight, store } = ctx;
   const base = { width: opts.width, valueSize: opts.valueSize || 14, labelSize: opts.labelSize || 7.5, subSize: opts.subSize || 7 };
+
+  if (tileId === "gpa") {
+    const grades = (store.exams || []).map(exam => Number(exam.grade))
+      .filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= 10);
+    const average = grades.length ? grades.reduce((sum, grade) => sum + grade, 0) / grades.length : null;
+    const target = Number(store.settings.gpaTarget) || 0;
+    const needed = target > 0 && grades.length
+      ? Math.max(0, (target * (grades.length + 1)) - grades.reduce((sum, grade) => sum + grade, 0))
+      : target;
+    const averageText = average === null ? "—" : average.toFixed(1);
+    const requiredText = target > 0
+      ? (needed > 10 ? ">10" : Math.min(10, needed).toFixed(1))
+      : "—";
+    return addStatTile(parent, C, {
+      ...base,
+      icon: ["chart.bar.fill"],
+      label: t(lang, "statsGpa"),
+      value: averageText,
+      sub: target > 0 ? t(lang, "statsRequiredGrade", requiredText) : `${grades.length}`,
+      color: C.accent
+    });
+  }
+
+  if (tileId === "attendance") {
+    const entries = Object.values(store.attendance || {});
+    const present = entries.reduce((sum, item) => sum + (Number(item.present) || 0), 0);
+    const absent = entries.reduce((sum, item) => sum + (Number(item.absent) || 0), 0);
+    const total = present + absent;
+    const percent = total ? Math.round((present / total) * 100) : 0;
+    const limit = Number.isInteger(store.settings.attendanceLimit) ? store.settings.attendanceLimit : 3;
+    const color = absent >= limit ? C.danger : C.success;
+    return addStatTile(parent, C, {
+      ...base,
+      icon: ["checkmark.seal.fill"],
+      label: t(lang, "statsAttendance"),
+      value: total ? `${percent}%` : "—",
+      sub: t(lang, "statsAttendanceRate", present, total),
+      color
+    });
+  }
 
   if (tileId === "exams") {
     return addStatTile(parent, C, {
@@ -5215,33 +5474,69 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
 
 function renderWidget(store, now, familyOverride = null) {
   const family = familyOverride || (config.runsInWidget ? config.widgetFamily : store.settings.previewFamily) || "large";
-  const targetDate = getDateByNavigationOffset(store, now, store.calendar.offset);
-  const isViewingToday = toISODate(targetDate) === toISODate(now) && store.calendar.offset === 0;
-  const state = evaluateScheduleState(store, now, targetDate, isViewingToday);
-  const isNight = shouldUseNightMode(store, now, state, isViewingToday);
+  const debugState = store.settings.debugState || "";
+  let renderStore = store;
+  if (debugState === "exam_tomorrow") {
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    renderStore = {
+      ...store,
+      exams: [...(store.exams || []), {
+        id: "debug_exam_tomorrow",
+        subject: "Test exam",
+        dateISO: toISODate(tomorrow),
+        topic: "Admin simulation",
+        grade: ""
+      }]
+    };
+  }
+  let renderNow = now;
+  let targetDate = getDateByNavigationOffset(store, now, store.calendar.offset);
+  if (["in_lesson", "big_break", "exam_tomorrow"].includes(debugState)) {
+    const toHHMM = minutes => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    const activeDay = (store.schedule.activeDays || []).find(day => day >= 1 && day <= 5) || 1;
+    const offset = (activeDay - now.getDay() + 7) % 7;
+    const simulatedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const slots = store.schedule.slots || [];
+    const breakSlot = (store.schedule.breaks || []).find(item => item.start && item.end);
+    let simulatedTime = "08:45";
+    if (debugState === "in_lesson" && slots[0]) {
+      const start = toMinutes(slots[0].start);
+      const end = toMinutes(slots[0].end);
+      simulatedTime = toHHMM(Math.floor((start + end) / 2));
+    } else if (debugState === "big_break") {
+      if (breakSlot) simulatedTime = toHHMM(Math.floor((toMinutes(breakSlot.start) + toMinutes(breakSlot.end)) / 2));
+      else if (slots[0] && slots[1]) simulatedTime = toHHMM(Math.floor((toMinutes(slots[0].end) + toMinutes(slots[1].start)) / 2));
+    }
+    const [hour, minute] = simulatedTime.split(":").map(Number);
+    renderNow = new Date(simulatedDate.getFullYear(), simulatedDate.getMonth(), simulatedDate.getDate(), hour, minute);
+    targetDate = getDateByNavigationOffset(store, renderNow, store.calendar.offset);
+  }
+  const isViewingToday = toISODate(targetDate) === toISODate(renderNow) && store.calendar.offset === 0;
+  const state = evaluateScheduleState(store, renderNow, targetDate, isViewingToday);
+  const isNight = shouldUseNightMode(store, renderNow, state, isViewingToday);
   const C = getTheme(store.settings);
   const bgImage = loadCustomBgImage(store.settings);
 
   let widget;
   if (String(family).startsWith("accessory")) {
-    widget = renderLockScreenWidget(store, now, state, isNight, family, C);
-  } else if (shouldShowWeekendRecap(store, now)) {
+    widget = renderLockScreenWidget(renderStore, renderNow, state, isNight, family, C);
+  } else if (debugState === "weekend_recap" || (!debugState && shouldShowWeekendRecap(store, renderNow))) {
     if (family === "small") {
-      widget = renderWeekendRecapSmall(store, now, C, bgImage);
+      widget = renderWeekendRecapSmall(store, renderNow, C, bgImage);
     } else if (family === "medium") {
-      widget = renderWeekendRecapMedium(store, now, C, bgImage);
+      widget = renderWeekendRecapMedium(store, renderNow, C, bgImage);
     } else {
-      widget = renderWeekendRecapLarge(store, now, C, bgImage);
+      widget = renderWeekendRecapLarge(store, renderNow, C, bgImage);
     }
   } else if (family === "small") {
-    widget = renderSmallWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage);
+    widget = renderSmallWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage);
   } else if (family === "medium") {
-    widget = renderMediumWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage);
+    widget = renderMediumWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage);
   } else {
-    widget = renderLargeWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage);
+    widget = renderLargeWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage);
   }
 
-  widget.refreshAfterDate = computeNextRefreshDate(store, now, state, isNight);
+  widget.refreshAfterDate = computeNextRefreshDate(store, renderNow, state, isNight);
   return widget;
 }
 
@@ -5264,7 +5559,7 @@ async function promptTextInput(title, message, placeholder, initialValue, lang) 
 async function editSubjectModal(store, existingSubj, lang) {
   const draft = existingSubj
     ? { ...existingSubj }
-    : { id: "subj_" + Date.now(), name: "", teacher: "", color: SUBJECT_COLOR_PRESETS[store.schedule.subjects.length % SUBJECT_COLOR_PRESETS.length].hex, note: "" };
+    : { id: "subj_" + Date.now(), name: "", teacher: "", color: SUBJECT_COLOR_PRESETS[store.schedule.subjects.length % SUBJECT_COLOR_PRESETS.length].hex, note: "", url: "" };
 
   const table = new UITable();
   table.showSeparators = true;
@@ -5301,6 +5596,14 @@ async function editSubjectModal(store, existingSubj, lang) {
         onTap: async () => {
           const val = await promptTextInput(t(lang, "wizSubjNote"), "", "", draft.note, lang);
           if (val !== null) { draft.note = val; render(); table.reload(); }
+        }
+      },
+      {
+        title: t(lang, "wizSubjUrl"),
+        sub: draft.url || "—",
+        onTap: async () => {
+          const val = await promptTextInput(t(lang, "wizSubjUrl"), "", "https://...", draft.url, lang);
+          if (val !== null) { draft.url = val.trim(); render(); table.reload(); }
         }
       },
       {
@@ -6488,6 +6791,120 @@ async function openExamsSection(store, now) {
   await table.present(false);
 }
 
+async function openAttendanceSection(store) {
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+    const safeLimit = Number.isInteger(store.settings.attendanceLimit) ? store.settings.attendanceLimit : 3;
+    const header = new UITableRow();
+    header.isHeader = true;
+    header.height = 46;
+    header.addText(t(lang, "attendanceMenu"), t(lang, "attendanceSafeLimit") + `: ${safeLimit}`);
+    table.addRow(header);
+
+    for (const subject of store.schedule.subjects) {
+      const counts = store.attendance[subject.id] || { present: 0, absent: 0 };
+      const row = new UITableRow();
+      row.height = 52;
+      row.dismissOnSelect = false;
+      const cell = row.addText(
+        subject.name,
+        `${t(lang, "statsAttendanceRate", counts.present, counts.present + counts.absent)} · ${t(lang, "statsAbsent")}: ${counts.absent}`
+      );
+      cell.titleFont = Font.semiboldSystemFont(14);
+      cell.subtitleFont = Font.regularSystemFont(11);
+      cell.subtitleColor = counts.absent >= safeLimit ? new Color("#FF453A") : Color.gray();
+      row.onSelect = async () => {
+        const actions = [
+          t(lang, "attendancePresent"),
+          t(lang, "attendanceAbsent"),
+          t(lang, "attendanceUndoPresent"),
+          t(lang, "attendanceUndoAbsent")
+        ];
+        const alert = new Alert();
+        alert.title = subject.name;
+        actions.forEach(action => alert.addAction(action));
+        alert.addCancelAction(t(lang, "cancel"));
+        const index = await alert.presentSheet();
+        if (index < 0) return;
+        const current = store.attendance[subject.id] || { present: 0, absent: 0 };
+        if (index === 0) current.present += 1;
+        else if (index === 1) current.absent += 1;
+        else if (index === 2) current.present = Math.max(0, current.present - 1);
+        else current.absent = Math.max(0, current.absent - 1);
+        store.attendance[subject.id] = current;
+        saveStore(store);
+        render();
+        table.reload();
+        if (current.absent >= safeLimit) {
+          const warning = new Alert();
+          warning.title = t(lang, "attendanceMenu");
+          warning.message = t(lang, "attendanceWarning", current.absent);
+          warning.addAction(t(lang, "ok"));
+          await warning.presentAlert();
+        }
+      };
+      table.addRow(row);
+    }
+
+    if (!store.schedule.subjects.length) {
+      const empty = new UITableRow();
+      empty.height = 44;
+      empty.addText(t(lang, "subjectLinksEmpty"));
+      table.addRow(empty);
+    }
+  }
+
+  render();
+  await table.present(false);
+}
+
+async function openSubjectLinksSection(store) {
+  const table = new UITable();
+  table.showSeparators = true;
+  const lang = store.settings.language;
+
+  const header = new UITableRow();
+  header.isHeader = true;
+  header.height = 46;
+  header.addText(t(lang, "subjectLinks"), t(lang, "subjectLinkOpen"));
+  table.addRow(header);
+
+  if (!store.schedule.subjects.length) {
+    const empty = new UITableRow();
+    empty.height = 48;
+    empty.addText(t(lang, "subjectLinksEmpty"));
+    table.addRow(empty);
+  }
+  for (const subject of store.schedule.subjects) {
+    const row = new UITableRow();
+    row.height = 52;
+    row.dismissOnSelect = false;
+    const secondary = [subject.room, subject.teacher, subject.note].filter(Boolean).join(" · ") || subject.url || "—";
+    const cell = row.addText(subject.name, secondary);
+    cell.titleFont = Font.semiboldSystemFont(14);
+    cell.subtitleFont = Font.regularSystemFont(11);
+    cell.subtitleColor = Color.gray();
+    row.onSelect = () => {
+      if (/^https?:\/\//i.test(String(subject.url || ""))) {
+        Safari.openInApp(subject.url, false);
+      } else if (subject.note) {
+        const note = new Alert();
+        note.title = subject.name;
+        note.message = `${t(lang, "subjectNote")}: ${subject.note}`;
+        note.addAction(t(lang, "ok"));
+        note.presentAlert();
+      }
+    };
+    table.addRow(row);
+  }
+
+  await table.present(false);
+}
+
 async function openPersonalizationSection(store) {
   const table = new UITable();
   table.showSeparators = true;
@@ -6520,8 +6937,9 @@ async function openPersonalizationSection(store) {
         sub: t(lang, "themes")[s.theme],
         tap: async () => {
           const keys = [
-            "system", "minimal_light", "minimal_dark", "oled", "aurora",
-            "sunset", "mint", "paper", "nord", "cyber", "latte"
+            "system", "minimal_light", "minimal_dark", "oled", "swiss_grid",
+            "paper", "latte", "sakura", "mint", "cyber", "matrix", "rgb_gamer",
+            "nord", "aurora", "sunset", "ocean", "solaris"
           ];
           const al = new Alert();
           al.title = "Theme";
@@ -6535,6 +6953,30 @@ async function openPersonalizationSection(store) {
             table.reload();
           }
         }
+      },
+      {
+        title: t(lang, "gpaTargetPrompt"),
+        sub: s.gpaTarget ? `${s.gpaTarget}/10` : "—",
+        tap: async () => {
+          const value = await promptTextInput(t(lang, "gpaTargetPrompt"), "", "8.5", String(s.gpaTarget || ""), lang);
+          if (value === null) return;
+          const target = Number(value);
+          if (!Number.isFinite(target) || target < 0 || target > 10) return;
+          s.gpaTarget = target;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "attendanceMenu"),
+        sub: `${Object.keys(store.attendance || {}).length} · ${store.schedule.subjects.length}`,
+        tap: async () => { await openAttendanceSection(store); render(); table.reload(); }
+      },
+      {
+        title: t(lang, "subjectLinks"),
+        sub: store.schedule.subjects.length ? `${store.schedule.subjects.length}` : t(lang, "subjectLinksEmpty"),
+        tap: async () => { await openSubjectLinksSection(store); }
       },
       {
         title: t(lang, "layoutBgStyle"),
