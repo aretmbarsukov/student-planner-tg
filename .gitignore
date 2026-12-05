@@ -7,3 +7,5 @@ StudentPlanner.apk
 .gradle/
 **/build/
 local.properties
+*.jks
+*.keystore

@@ -105,6 +105,19 @@ Template (template.js)
 
 The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.
 
+### Android release signing
+
+The GitHub APK release uses a stable release keystore so future APKs can update the same installation. Create the keystore locally and back it up securely; never commit it or send it in chat:
+
+```powershell
+keytool -genkeypair -v -keystore student-planner-release.jks -alias student-planner -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes(".\student-planner-release.jks")) | Set-Clipboard
+```
+
+In the repository's **Settings → Secrets and variables → Actions**, create these repository secrets: `ANDROID_KEYSTORE_BASE64` (paste the copied Base64 value), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`student-planner`), and `ANDROID_KEY_PASSWORD`. The APK workflow will fail with a clear message until all four are configured. Keep a secure backup of the keystore and its passwords; losing them prevents signing compatible app updates.
+
+The initial APK was a CI debug build signed with an ephemeral key. Anyone who installed that test build must uninstall it before installing the first stable release, then import their planner configuration again.
+
 ## API
 
 `POST /api/generate`
