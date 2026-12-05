@@ -1,0 +1,6231 @@
+// Variables used by Scriptable.
+// These must be at the very top of the file. Do not edit.
+// icon-color: pink; icon-glyph: sf:wand.and.stars;
+// Variables used by Scriptable.
+// These must be at the very top of the file. Do not edit.
+// icon-color: deep-blue; icon-glyph: calendar-alt;
+
+/**
+ * STUDENT PLANNER — Universal Apple-Style Schedule, Tasks & Exams Widget for Scriptable
+ * Version: 3.0.0 (Schema v3, Aurora Glass UI)
+ * Languages: Ukrainian (uk-UA), Spanish (es-ES)
+ *
+ * v3.0.0 highlights
+ * - Weekend recap for small / medium / large / lock-screen widgets
+ * - Weekly stats: tasks done, exams, lesson load, streak, momentum, heat strip
+ * - Quick-complete tasks right from the widget
+ * - Weekly goals (tasks + study hours) and weekend-stats mode
+ * - New themes: Aurora, Sunset, Mint, Paper (old themes still work)
+ * - Rounded glass card for accessoryRectangular lock-screen widgets
+ */
+
+// ============================================================================
+// 1. CONFIGURATION & CONSTANTS
+// =======================..=====================================================
+
+const APP_VERSION = "3.0.0";
+const SCHEMA_VERSION = 3;
+const WEEK_STARTS_ON = 1; // Monday
+
+const STATE_FILENAME = "2cfma-schedule-state.json";
+const BACKUP_FILENAME = "student-planner-backup.json";
+const LEGACY_BACKUP_FILENAME = "2cfma-schedule-state-v1-backup.json";
+const BG_IMAGE_FILENAME = "student-planner-bg.jpg";
+
+const ACCENTS = {
+  blue:    { hex: "#0A84FF", lightHex: "#007AFF" },
+  indigo:  { hex: "#5E5CE6", lightHex: "#5856D6" },
+  emerald: { hex: "#30D158", lightHex: "#28CD41" },
+  amber:   { hex: "#FF9F0A", lightHex: "#FF9500" },
+  rose:    { hex: "#FF375F", lightHex: "#FF2D55" },
+  teal:    { hex: "#64D2FF", lightHex: "#32ADE6" }
+};
+
+const SUBJECT_COLOR_PRESETS = [
+  { key: "sky",     hex: "#38BDF8" },
+  { key: "emerald", hex: "#34D399" },
+  { key: "violet",  hex: "#A78BFA" },
+  { key: "amber",   hex: "#FBBF24" },
+  { key: "rose",    hex: "#FB7185" },
+  { key: "orange",  hex: "#F97316" },
+  { key: "teal",    hex: "#2DD4BF" },
+  { key: "purple",  hex: "#C084FC" },
+  { key: "blue",    hex: "#60A5FA" },
+  { key: "lime",    hex: "#A3E635" }
+];
+
+// Legacy 2CFMA preset used ONLY when migrating an existing v1 user file
+const LEGACY_2CFMA_PRESET = {
+  institution: "IES Miralcamp",
+  course: "2º Grado Medio",
+  group: "2CFMA",
+  defaultRoom: "A-215",
+  activeDays: [1, 2, 3, 4, 5],
+  slots: [
+    { slot: 1, start: "15:10", end: "16:05" },
+    { slot: 2, start: "16:05", end: "17:00" },
+    { slot: 3, start: "17:00", end: "17:55" },
+    { slot: 4, start: "18:15", end: "19:10" },
+    { slot: 5, start: "19:10", end: "20:05" },
+    { slot: 6, start: "20:05", end: "21:00" }
+  ],
+  breaks: [
+    { id: "brk_legacy_1", afterSlot: 3, start: "17:55", end: "18:15", label: "" }
+  ],
+  subjects: [
+    { id: "dom", name: "Inst. domóticas", teacher: "Jorge Lario Barón", color: "#38BDF8", note: "" },
+    { id: "sos", name: "Sostenibilidad", teacher: "Rosa Rebollo Fernández", color: "#34D399", note: "" },
+    { id: "rad", name: "Radiocomunicación", teacher: "Vicente Mingarro Ramonilles", color: "#A78BFA", note: "" },
+    { id: "emp", name: "Empleabilidad II", teacher: "Rafael Bernal Lluch", color: "#FBBF24", note: "" },
+    { id: "meg", name: "Megafonía y sonor.", teacher: "Jorge Lario Barón", color: "#FB7185", note: "" },
+    { id: "pro", name: "Proyecto Intermod.", teacher: "Rosa Rebollo Fernández", color: "#F97316", note: "" },
+    { id: "opt", name: "Módulo optativo", teacher: "Gabriel", color: "#2DD4BF", note: "" },
+    { id: "cct", name: "CCTV", teacher: "Gabriel", color: "#C084FC", note: "" },
+    { id: "dig", name: "Digitalización GM", teacher: "Rosa Rebollo Fernández", color: "#60A5FA", note: "" }
+  ],
+  timetable: {
+    "1": ["dom", "dom", "dom", "sos", "rad", "rad"],
+    "2": ["emp", "meg", "dom", "dom", "pro", "pro"],
+    "3": ["opt", "opt", "opt", "rad", "rad", "rad"],
+    "4": ["meg", "meg", "emp", "cct", "cct", "cct"],
+    "5": ["emp", "meg", "meg", "dig", "cct", "cct"]
+  }
+};
+
+// ============================================================================
+// 2. LOCALIZATION ENGINE (uk-UA & es-ES)
+// ============================================================================
+
+const I18N = {
+  uk: {
+    langName: "Українська",
+    weekdaysFull: ["Неділя", "Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота"],
+    weekdaysShort: ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"],
+    monthsShort: ["січ.", "лют.", "бер.", "квіт.", "трав.", "черв.", "лип.", "серп.", "вер.", "жовт.", "лист.", "груд."],
+    monthsFull: ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"],
+    colors: {
+      sky: "Небесний", emerald: "Смарагдовий", violet: "Фіолетовий", amber: "Бурштиновий",
+      rose: "Рожевий", orange: "Помаранчевий", teal: "Бірюзовий", purple: "Пурпуровий",
+      blue: "Синій", lime: "Лаймовий"
+    },
+    themes: {
+      system: "Автоматична (iOS)",
+      aurora: "Aurora Glass",
+      sunset: "Sunset Glass",
+      mint: "Mint Glass",
+      paper: "Paper Glass",
+      light: "Apple Light",
+      dark: "Apple Dark",
+      oled: "Midnight OLED",
+      graphite: "Graphite"
+    },
+    accents: {
+      blue: "Синій Apple", indigo: "Індиго", emerald: "Зелений",
+      amber: "Помаранчевий", rose: "Малиновий", teal: "Блакитний"
+    },
+    today: "Сьогодні",
+    tomorrow: "Завтра",
+    yesterday: "Вчора",
+    inDays: n => `через ${n} дн.`,
+    daysAgo: n => `${n} дн. тому`,
+    badgeNow: end => `ДО ${end}`,
+    badgeBreak: end => `ПЕРЕРВА · ${end}`,
+    badgeBefore: start => `О ${start}`,
+    badgeDone: "ЗАВЕРШЕНО",
+    badgeDayOff: "ВИХІДНИЙ",
+    badgeNight: "НІЧ",
+    defaultPlannerTitle: "Student Planner",
+    lessonNum: n => `Заняття #${n}`,
+    firstLessonNum: n => `1-ше заняття #${n}`,
+    breakTitle: "Перерва",
+    breakNext: n => `Перерва · далі #${n}`,
+    roomShort: r => `Каб. ${r}`,
+    classesFinished: "Заняття завершено",
+    freeDayTitle: "Вільний день",
+    freeDaySubtitle: "Сьогодні занять за розкладом немає",
+    nextDayPrefix: d => `Далі: ${d}`,
+    todayPrefix: d => `Сьогодні: ${d}`,
+    startsAt: t => `Початок о ${t}`,
+    tasksTitle: "Завдання",
+    examsTitle: "Екзамени",
+    nextDayScheduleTitle: "Наступний день",
+    avgGradeShort: g => `Ср. ${g}`,
+    avgGradeFull: g => `Середній бал: ${g}`,
+    noActiveTasks: "Активних завдань немає",
+    noActiveTasksHint: "Усі дедлайни закрито",
+    noUpcomingExams: "Запланованих екзаменів немає",
+    lastGradeInfo: (subj, g) => `Останній: ${subj} (${g})`,
+    tapToConfigure: "Натисни для налаштування",
+    tapForCalendar: "Натисни для календаря",
+    scheduleNotSet: "Розклад не заповнено",
+    dueAt: (d, t) => `${d} · до ${t}`,
+    overdue: "Прострочено",
+    lessonsCount: n => `${n} зан.`,
+    save: "Зберегти",
+    cancel: "Скасувати",
+    delete: "Видалити",
+    edit: "Редагувати",
+    add: "Додати",
+    back: "Назад",
+    next: "Далі",
+    skip: "Пропустити",
+    finish: "Завершити",
+    done: "Готово",
+    confirm: "Підтвердити",
+    yes: "Так",
+    no: "Ні",
+    ok: "ОК",
+    close: "Закрити",
+    wizStepOf: (cur, tot) => `Крок ${cur} з ${tot}`,
+    wizWelcomeTitle: "Student Planner",
+    wizWelcomeDesc: "Персональний розклад занять, дедлайни завдань та календар екзаменів прямо на головному екрані iPhone.",
+    wizChooseLang: "Мова інтерфейсу",
+    wizStartBtn: "Почати налаштування",
+    wizStudyTitle: "Інформація про навчання",
+    wizStudySub: "Заповни основні дані про свій курс або групу",
+    wizInstitution: "Навчальний заклад (необов'язково)",
+    wizInstitutionPh: "Наприклад: Ліцей №1 або Університет",
+    wizCourse: "Курс або клас (необов'язково)",
+    wizCoursePh: "Наприклад: 11-А або 2 курс",
+    wizGroup: "Назва групи / підгрупи",
+    wizGroupPh: "Наприклад: КН-21 або Група А",
+    wizDefaultRoom: "Аудиторія за замовчуванням",
+    wizDefaultRoomPh: "Наприклад: 204 або B-12",
+    wizSlotsCount: "Кількість занять на день",
+    wizDaysTitle: "Навчальні дні",
+    wizDaysSub: "Обери дні тижня, коли у тебе є заняття",
+    wizDaysError: "Обери хоча б один навчальний день.",
+    wizTimesTitle: "Розклад дзвінків і перерв",
+    wizTimesSub: "Налаштуй початок, тривалість занять і перерви",
+    wizAutoGenTimes: "Автозаповнення часу занять",
+    wizAutoGenDesc: "Вкажи початок 1-ї пари та тривалість у хвилинах",
+    wizFirstStart: "Початок 1-го заняття (ГГ:ХХ)",
+    wizLessonDur: "Тривалість заняття (хв)",
+    wizDefaultGap: "Пауза між заняттями (хв)",
+    wizEditSlotTime: n => `Заняття #${n}`,
+    wizStartTime: "Початок (ГГ:ХХ)",
+    wizEndTime: "Завершення (ГГ:ХХ)",
+    wizAddBreak: "Додати перерву",
+    wizBreakAfter: n => `Після заняття #${n}`,
+    wizBreakName: "Назва перерви (необов'язково)",
+    wizRemoveBreak: "Видалити перерву",
+    wizSubjectsTitle: "Список предметів",
+    wizSubjectsSub: "Додай предмети, викладачів та кольори",
+    wizAddSubject: "Додати предмет",
+    wizSubjName: "Назва предмета",
+    wizSubjTeacher: "Викладач (необов'язково)",
+    wizSubjNote: "Нотатка / аудиторія (необов'язково)",
+    wizSubjColor: "Колір предмета",
+    wizSubjRequired: "Введи назву предмета.",
+    wizTimetableTitle: "Тижневий розклад",
+    wizTimetableSub: "Признач предмети на кожен навчальний день",
+    wizCopyPrevDay: "Скопіювати з попереднього дня",
+    wizClearDay: "Очистити день",
+    wizEmptySlot: "Вікно (немає заняття)",
+    wizSelectSubject: "Обери предмет",
+    wizSummaryTitle: "Усе готово до роботи",
+    wizSummarySub: "Перевір налаштування перед запуском віджета",
+    wizSummaryStats: (days, slots, subjs) => `Активних днів: ${days} · Занять: ${slots} · Предметів: ${subjs}`,
+    menuSubtitle: "Керування розкладом, завданнями та віджетом",
+    secProfile: "Мій профіль",
+    secProfileDesc: "Навчальний заклад, група, предмети та викладачі",
+    secSchedule: "Розклад",
+    secScheduleDesc: "Тижневий план, час дзвінків, перерви та заміни",
+    secTasks: "Завдання",
+    secTasksDesc: "Дедлайни, контроль виконання та прив'язка до предметів",
+    secExams: "Екзамени",
+    secExamsDesc: "Дати іспитів, теми, оцінки та середній бал",
+    secPersonalization: "Персоналізація",
+    secPersonalizationDesc: "Мова, тема Apple, акценти, формат часу та нічний режим",
+    secData: "Дані та резервні копії",
+    secDataDesc: "Експорт, імпорт, відновлення та майстер налаштування",
+    secCalendarJump: "Календар на рік",
+    secCalendarJumpDesc: "Обрати будь-яку дату для перегляду або події",
+    returnToToday: "Повернутися на сьогодні",
+    previewLargeBtn: "Попередній перегляд великого віджета",
+    applyAndClose: "Готово (оновити віджет)",
+    openCodeBtn: "Відкрити редактор коду",
+    addTask: "Додати завдання",
+    editTask: "Редагувати завдання",
+    taskTitleField: "Що потрібно зробити",
+    taskDueDate: "Дата здачі",
+    taskDueTime: "Час здачі",
+    taskSubject: "Предмет",
+    taskNoSubject: "Без прив'язки до предмета",
+    markCompleted: "Позначити виконаним",
+    taskCompletedList: "Виконані завдання",
+    clearCompleted: "Очистити виконані",
+    addExam: "Додати екзамен",
+    editExam: "Редагувати екзамен",
+    examDate: "Дата екзамену",
+    examTopic: "Тема (необов'язково)",
+    examGrade: "Оцінка від 0 до 10 (необов'язково)",
+    invalidGrade: "Оцінка має бути числом від 0 до 10.",
+    invalidTime: "Введи коректний час у форматі ГГ:ХХ (наприклад, 08:30).",
+    exceptionsTitle: "Винятки для конкретних дат",
+    exceptionsDesc: "Заміни занять або вихідні дні на конкретну дату",
+    addException: "Додати зміну на дату",
+    dayOffSwitch: "Зробити день вихідним (без занять)",
+    overrideSlot: n => `Замінити заняття #${n}`,
+    resetDateOverride: "Скасувати зміни для цієї дати",
+    timeFormat: "Формат часу",
+    time24h: "24-годинний (15:10)",
+    time12h: "12-годинний (3:10 PM)",
+    showBattery: "Показувати заряд батареї",
+    nightModeRule: "Увімкнення нічного режиму",
+    nightAfterClasses: "Одразу після завершення пар",
+    nightFixedHour: "За фіксованою годиною (21:00–07:00)",
+    morningHourLabel: "Ранковий перехід на новий день",
+    bgImageLabel: "Фонове / прозоре зображення",
+    bgImageSet: "Обрати фото з галереї",
+    bgImageClear: "Прибрати фонове фото",
+    exportClipboard: "Експортувати налаштування в буфер",
+    exportFile: "Зберегти файл конфігурації (.json)",
+    importClipboard: "Імпортувати налаштування з буфера",
+    importFile: "Відкрити файл конфігурації (.json)",
+    createBackup: "Створити резервну копію",
+    restoreBackup: "Відновити з резервної копії",
+    rerunWizard: "Запустити майстер налаштування знову",
+    factoryReset: "Скинути всі налаштування",
+    factoryResetConfirm: "Усі дані розкладу, завдань та екзаменів буде видалено. Продовжити?",
+    exportedMsg: "Конфігурацію скопійовано в буфер обміну.",
+    importedMsg: "Налаштування успішно імпортовано.",
+    importErrorMsg: "Не вдалося прочитати дані. Перевір формат JSON.",
+    backupCreatedMsg: "Резервну копію збережено.",
+    backupRestoredMsg: "Дані відновлено з резервної копії.",
+    noBackupMsg: "Резервну копію ще не створено.",
+    runDiagnostics: "Запустити перевірку логіки (тести)",
+    diagnosticsTitle: "Результати діагностики",
+
+    // ---- v3.0: Weekly recap & stats ----
+    statsTitle: "Статистика",
+    statsSubtitle: "Тижневий підсумок, навантаження та цілі",
+    statsWeekRecap: "Підсумок тижня",
+    statsWeekNumber: n => `Тиждень ${n}`,
+    statsWeekOf: (a, b) => `${a} – ${b}`,
+    statsTasksDone: "Виконано завдань",
+    statsTasks: "Завдання",
+    statsExams: "Екзамени",
+    statsLessons: "Пари",
+    statsHours: "Години",
+    statsLoad: "Завантаження",
+    statsAvg: "Середній бал",
+    statsStreak: "Серія",
+    statsBusiest: "Найважчий день",
+    statsFreeDays: "Вільні дні",
+    statsCompletion: "Виконання",
+    statsOf: (a, b) => `${a} з ${b}`,
+    statsWeekGoal: "Ціль тижня",
+    statsGoalReached: "Ціль виконано",
+    statsGoalLeft: n => `Ще ${n} до цілі`,
+    statsNextWeek: "Наступний тиждень",
+    statsNextWeekValue: (l, e) => `${l} пар · ${e} екз.`,
+    statsMotivationHigh: "Ти виклався на максимум. Час відпочити.",
+    statsMotivationMid: "Хороший темп. Тримай баланс.",
+    statsMotivationLow: "Спокійний тиждень. Є час на себе.",
+    statsLoadLight: "Легкий",
+    statsLoadBalanced: "Збалансований",
+    statsLoadHeavy: "Щільний",
+    statsLoadIntense: "Інтенсивний",
+    statsNoData: "Ще немає даних за цей тиждень",
+    statsTapForDetails: "Натисни для деталей",
+    statsWeekendMode: "Статистика на вихідних",
+    statsWeekendAuto: "Автоматично (сб–нд)",
+    statsWeekendAlways: "Завжди",
+    statsWeekendOff: "Вимкнено",
+    statsTaskGoal: "Ціль завдань на тиждень",
+    statsStudyGoal: "Ціль годин навчання",
+    statsSetGoal: "Змінити цілі",
+    statsGoalSaved: "Цілі збережено.",
+    statsDone: "виконано",
+    statsRemaining: "залишилось",
+    statsOverdue: "прострочено",
+    statsExamsWeek: "Екзамени цього тижня",
+    statsNextExam: "Найближчий екзамен",
+    statsNoExams: "Екзаменів немає",
+    statsFreeWindow: "Вільне вікно",
+    statsNoFreeWindow: "Вільного вікна немає",
+    statsMomentumUp: n => `+${n} до минулого тижня`,
+    statsMomentumDown: n => `−${n} до минулого тижня`,
+    statsMomentumSame: "Як минулого тижня",
+    statsTopSubject: "Найбільше пар",
+    statsHeat: "Активність",
+    statsWeek: "Тиждень",
+    statsQuickDone: "Позначити виконаним",
+    statsOpen: "Відкрити статистику",
+    statsNoTasks: "Немає завдань",
+    statsAllDone: "Усе виконано",
+    statsKeepGoing: "Продовжуй у тому ж дусі",
+    statsBreak: "Перерва",
+    statsMinutes: n => `${n} хв`,
+    statsHoursShort: n => `${n} год`,
+    statsLessonsShort: n => `${n} пар`,
+    statsExamsShort: n => `${n} екз.`,
+    statsTasksShort: (a, b) => `${a}/${b}`,
+    statsGoal: "Ціль",
+    statsStreakShort: "Серія",
+    statsLoadShort: "Навантаження",
+    statsWeekLoad: "Навантаження тижня",
+    statsBestDay: "Найактивніший день",
+    statsFreeDaysCount: n => `${n} вільн.`,
+    statsEmptyWeek: "Тиждень без пар",
+    statsNextSchool: "Далі навчання",
+    statsTaskRate: "Виконання завдань",
+    statsExamAvg: "Середній бал",
+    statsNoGrades: "Ще немає оцінок",
+    statsWeekOverview: "Огляд тижня",
+    statsToday: "Сьогодні",
+    statsTomorrow: "Завтра",
+    statsNow: "Зараз",
+    statsUntil: time => `до ${time}`,
+    statsIn: time => `через ${time}`,
+    statsTaskCompleted: "Завдання виконано",
+    statsTaskAlreadyDone: "Це завдання вже виконано",
+    statsWeekSummary: "Підсумок",
+    statsProgress: "Прогрес",
+    statsGreat: "Чудово",
+    statsGood: "Добре",
+    statsLow: "Повільно",
+    statsStreakLabel: "Днів поспіль",
+    statsWeekGoalShort: "Ціль",
+    statsStudyGoalShort: "Години",
+    statsRecapHint: "Натисни, щоб відкрити статистику",
+    statsWeekendBadge: "ВИХІДНІ",
+    statsFreeWindowNow: "Вільне вікно",
+    statsNextLesson: "Наступна пара",
+    statsNoSchedule: "Розклад не заповнено",
+    statsRestoreTask: "Повернути в активні",
+    statsTaskRestored: "Завдання знову активне",
+    statsWeekendRecap: "Тижневий підсумок",
+    statsDays: "днів",
+    statsFocus: "Фокус тижня"
+  },
+
+  es: {
+    langName: "Español",
+    weekdaysFull: ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"],
+    weekdaysShort: ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"],
+    monthsShort: ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
+    monthsFull: ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"],
+    colors: {
+      sky: "Celeste", emerald: "Esmeralda", violet: "Violeta", amber: "Ámbar",
+      rose: "Rosa", orange: "Naranja", teal: "Turquesa", purple: "Púrpura",
+      blue: "Azul", lime: "Lima"
+    },
+    themes: {
+      system: "Automático (iOS)",
+      aurora: "Aurora Glass",
+      sunset: "Sunset Glass",
+      mint: "Mint Glass",
+      paper: "Paper Glass",
+      light: "Apple Light",
+      dark: "Apple Dark",
+      oled: "Midnight OLED",
+      graphite: "Graphite"
+    },
+    accents: {
+      blue: "Azul Apple", indigo: "Índigo", emerald: "Verde",
+      amber: "Naranja", rose: "Carmesí", teal: "Cian"
+    },
+    today: "Hoy",
+    tomorrow: "Mañana",
+    yesterday: "Ayer",
+    inDays: n => `en ${n} d.`,
+    daysAgo: n => `hace ${n} d.`,
+    badgeNow: end => `HASTA ${end}`,
+    badgeBreak: end => `DESCANSO · ${end}`,
+    badgeBefore: start => `A LAS ${start}`,
+    badgeDone: "FINALIZADO",
+    badgeDayOff: "LIBRE",
+    badgeNight: "NOCHE",
+    defaultPlannerTitle: "Student Planner",
+    lessonNum: n => `Clase #${n}`,
+    firstLessonNum: n => `1.ª clase #${n}`,
+    breakTitle: "Descanso",
+    breakNext: n => `Descanso · sigue #${n}`,
+    roomShort: r => `Aula ${r}`,
+    classesFinished: "Clases terminadas",
+    freeDayTitle: "Día libre",
+    freeDaySubtitle: "Hoy no hay clases programadas",
+    nextDayPrefix: d => `Siguiente: ${d}`,
+    todayPrefix: d => `Hoy: ${d}`,
+    startsAt: t => `Empieza a las ${t}`,
+    tasksTitle: "Tareas",
+    examsTitle: "Exámenes",
+    nextDayScheduleTitle: "Próximo día",
+    avgGradeShort: g => `Med. ${g}`,
+    avgGradeFull: g => `Nota media: ${g}`,
+    noActiveTasks: "Sin tareas pendientes",
+    noActiveTasksHint: "Todas las entregas al día",
+    noUpcomingExams: "Sin exámenes próximos",
+    lastGradeInfo: (subj, g) => `Último: ${subj} (${g})`,
+    tapToConfigure: "Toca para configurar",
+    tapForCalendar: "Toca para abrir calendario",
+    scheduleNotSet: "Horario sin configurar",
+    dueAt: (d, t) => `${d} · hasta ${t}`,
+    overdue: "Vencida",
+    lessonsCount: n => `${n} clases`,
+    save: "Guardar",
+    cancel: "Cancelar",
+    delete: "Eliminar",
+    edit: "Editar",
+    add: "Añadir",
+    back: "Atrás",
+    next: "Siguiente",
+    skip: "Omitir",
+    finish: "Finalizar",
+    done: "Listo",
+    confirm: "Confirmar",
+    yes: "Sí",
+    no: "No",
+    ok: "OK",
+    close: "Cerrar",
+    wizStepOf: (cur, tot) => `Paso ${cur} de ${tot}`,
+    wizWelcomeTitle: "Student Planner",
+    wizWelcomeDesc: "Tu horario de clases, entregas y calendario de exámenes directamente en la pantalla de inicio del iPhone.",
+    wizChooseLang: "Idioma de la interfaz",
+    wizStartBtn: "Comenzar configuración",
+    wizStudyTitle: "Información académica",
+    wizStudySub: "Introduce los datos básicos de tu curso o grupo",
+    wizInstitution: "Centro educativo (opcional)",
+    wizInstitutionPh: "Ej.: IES Miralcamp o Universidad",
+    wizCourse: "Curso o nivel (opcional)",
+    wizCoursePh: "Ej.: 2.º Grado Medio o Bachillerato",
+    wizGroup: "Nombre del grupo",
+    wizGroupPh: "Ej.: 2CFMA o Grupo A",
+    wizDefaultRoom: "Aula por defecto",
+    wizDefaultRoomPh: "Ej.: A-215 o 104",
+    wizSlotsCount: "Número de clases al día",
+    wizDaysTitle: "Días lectivos",
+    wizDaysSub: "Selecciona los días de la semana en los que tienes clase",
+    wizDaysError: "Selecciona al menos un día lectivo.",
+    wizTimesTitle: "Horario y descansos",
+    wizTimesSub: "Configura el inicio, la duración de las clases y los descansos",
+    wizAutoGenTimes: "Autocompletar horas de clase",
+    wizAutoGenDesc: "Indica el inicio de la 1.ª clase y su duración en minutos",
+    wizFirstStart: "Inicio de la 1.ª clase (HH:MM)",
+    wizLessonDur: "Duración de cada clase (min)",
+    wizDefaultGap: "Pausa entre clases (min)",
+    wizEditSlotTime: n => `Clase #${n}`,
+    wizStartTime: "Inicio (HH:MM)",
+    wizEndTime: "Fin (HH:MM)",
+    wizAddBreak: "Añadir descanso",
+    wizBreakAfter: n => `Después de la clase #${n}`,
+    wizBreakName: "Nombre del descanso (opcional)",
+    wizRemoveBreak: "Eliminar descanso",
+    wizSubjectsTitle: "Asignaturas",
+    wizSubjectsSub: "Añade tus asignaturas, profesores y colores",
+    wizAddSubject: "Añadir asignatura",
+    wizSubjName: "Nombre de la asignatura",
+    wizSubjTeacher: "Profesor/a (opcional)",
+    wizSubjNote: "Nota / aula (opcional)",
+    wizSubjColor: "Color de la asignatura",
+    wizSubjRequired: "Introduce el nombre de la asignatura.",
+    wizTimetableTitle: "Horario semanal",
+    wizTimetableSub: "Asigna cada asignatura a su día y hora",
+    wizCopyPrevDay: "Copiar del día anterior",
+    wizClearDay: "Vaciar día",
+    wizEmptySlot: "Hora libre (sin clase)",
+    wizSelectSubject: "Seleccionar asignatura",
+    wizSummaryTitle: "Todo listo",
+    wizSummarySub: "Revisa tu configuración antes de activar el widget",
+    wizSummaryStats: (days, slots, subjs) => `Días activos: ${days} · Clases: ${slots} · Asignaturas: ${subjs}`,
+    menuSubtitle: "Gestión de horario, tareas y widget",
+    secProfile: "Mi perfil",
+    secProfileDesc: "Centro educativo, grupo, asignaturas y profesores",
+    secSchedule: "Horario",
+    secScheduleDesc: "Plan semanal, horas, descansos y cambios por fecha",
+    secTasks: "Tareas",
+    secTasksDesc: "Entregas, estado de progreso y asignatura asociada",
+    secExams: "Exámenes",
+    secExamsDesc: "Fechas, temas, notas y promedio académico",
+    secPersonalization: "Personalización",
+    secPersonalizationDesc: "Idioma, tema Apple, acentos, formato 12/24h y modo noche",
+    secData: "Datos y copias",
+    secDataDesc: "Exportar, importar, restaurar y asistente inicial",
+    secCalendarJump: "Calendario anual",
+    secCalendarJumpDesc: "Elegir cualquier fecha para consultar o añadir evento",
+    returnToToday: "Volver a hoy",
+    previewLargeBtn: "Vista previa del widget grande",
+    applyAndClose: "Listo (actualizar widget)",
+    openCodeBtn: "Abrir editor de código",
+    addTask: "Añadir tarea",
+    editTask: "Editar tarea",
+    taskTitleField: "Descripción de la tarea",
+    taskDueDate: "Fecha de entrega",
+    taskDueTime: "Hora límite",
+    taskSubject: "Asignatura",
+    taskNoSubject: "Sin asignatura asociada",
+    markCompleted: "Marcar como completada",
+    taskCompletedList: "Tareas completadas",
+    clearCompleted: "Borrar completadas",
+    addExam: "Añadir examen",
+    editExam: "Editar examen",
+    examDate: "Fecha del examen",
+    examTopic: "Tema (opcional)",
+    examGrade: "Nota de 0 a 10 (opcional)",
+    invalidGrade: "La nota debe ser un número entre 0 y 10.",
+    invalidTime: "Introduce una hora válida en formato HH:MM (ej. 08:30).",
+    exceptionsTitle: "Excepciones por fecha",
+    exceptionsDesc: "Sustituciones de clase o días festivos en una fecha concreta",
+    addException: "Añadir cambio en fecha",
+    dayOffSwitch: "Marcar como día libre (sin clases)",
+    overrideSlot: n => `Sustituir clase #${n}`,
+    resetDateOverride: "Restaurar horario normal en esta fecha",
+    timeFormat: "Formato de hora",
+    time24h: "24 horas (15:10)",
+    time12h: "12 horas (3:10 PM)",
+    showBattery: "Mostrar nivel de batería",
+    nightModeRule: "Activación del modo noche",
+    nightAfterClasses: "Justo al terminar las clases",
+    nightFixedHour: "A hora fija (21:00–07:00)",
+    morningHourLabel: "Cambio matinal al nuevo día",
+    bgImageLabel: "Imagen de fondo / transparente",
+    bgImageSet: "Elegir imagen de Fotos",
+    bgImageClear: "Quitar imagen de fondo",
+    exportClipboard: "Exportar configuración al portapapeles",
+    exportFile: "Guardar archivo de configuración (.json)",
+    importClipboard: "Importar configuración desde portapapeles",
+    importFile: "Abrir archivo de configuración (.json)",
+    createBackup: "Crear copia de seguridad",
+    restoreBackup: "Restaurar copia de seguridad",
+    rerunWizard: "Ejecutar asistente inicial de nuevo",
+    factoryReset: "Restablecer todos los ajustes",
+    factoryResetConfirm: "Se eliminarán todos los datos de horario, tareas y exámenes. ¿Continuar?",
+    exportedMsg: "Configuración copiada al portapapeles.",
+    importedMsg: "Configuración importada correctamente.",
+    importErrorMsg: "No se pudieron leer los datos. Comprueba el formato JSON.",
+    backupCreatedMsg: "Copia de seguridad guardada.",
+    backupRestoredMsg: "Datos restaurados desde la copia de seguridad.",
+    noBackupMsg: "No existe ninguna copia de seguridad previa.",
+    runDiagnostics: "Ejecutar diagnóstico de lógica (tests)",
+    diagnosticsTitle: "Resultados del diagnóstico",
+
+    // ---- v3.0: Resumen semanal y estadísticas ----
+    statsTitle: "Estadísticas",
+    statsSubtitle: "Resumen semanal, carga y metas",
+    statsWeekRecap: "Resumen semanal",
+    statsWeekNumber: n => `Semana ${n}`,
+    statsWeekOf: (a, b) => `${a} – ${b}`,
+    statsTasksDone: "Tareas hechas",
+    statsTasks: "Tareas",
+    statsExams: "Exámenes",
+    statsLessons: "Clases",
+    statsHours: "Horas",
+    statsLoad: "Carga",
+    statsAvg: "Nota media",
+    statsStreak: "Racha",
+    statsBusiest: "Día más cargado",
+    statsFreeDays: "Días libres",
+    statsCompletion: "Cumplimiento",
+    statsOf: (a, b) => `${a} de ${b}`,
+    statsWeekGoal: "Meta semanal",
+    statsGoalReached: "Meta cumplida",
+    statsGoalLeft: n => `Faltan ${n}`,
+    statsNextWeek: "Próxima semana",
+    statsNextWeekValue: (l, e) => `${l} clases · ${e} exám.`,
+    statsMotivationHigh: "Te has esforzado al máximo. Descansa.",
+    statsMotivationMid: "Buen ritmo. Mantén el equilibrio.",
+    statsMotivationLow: "Semana tranquila. Tiempo para ti.",
+    statsLoadLight: "Ligera",
+    statsLoadBalanced: "Equilibrada",
+    statsLoadHeavy: "Densa",
+    statsLoadIntense: "Intensa",
+    statsNoData: "Aún no hay datos esta semana",
+    statsTapForDetails: "Toca para ver detalles",
+    statsWeekendMode: "Estadísticas en fin de semana",
+    statsWeekendAuto: "Automático (sáb–dom)",
+    statsWeekendAlways: "Siempre",
+    statsWeekendOff: "Desactivado",
+    statsTaskGoal: "Meta de tareas por semana",
+    statsStudyGoal: "Meta de horas de estudio",
+    statsSetGoal: "Cambiar metas",
+    statsGoalSaved: "Metas guardadas.",
+    statsDone: "hechas",
+    statsRemaining: "pendientes",
+    statsOverdue: "vencidas",
+    statsExamsWeek: "Exámenes de esta semana",
+    statsNextExam: "Próximo examen",
+    statsNoExams: "Sin exámenes",
+    statsFreeWindow: "Hueco libre",
+    statsNoFreeWindow: "Sin huecos libres",
+    statsMomentumUp: n => `+${n} respecto a la semana pasada`,
+    statsMomentumDown: n => `−${n} respecto a la semana pasada`,
+    statsMomentumSame: "Igual que la semana pasada",
+    statsTopSubject: "Más clases",
+    statsHeat: "Actividad",
+    statsWeek: "Semana",
+    statsQuickDone: "Marcar como hecha",
+    statsOpen: "Abrir estadísticas",
+    statsNoTasks: "Sin tareas",
+    statsAllDone: "Todo hecho",
+    statsKeepGoing: "Sigue así",
+    statsBreak: "Descanso",
+    statsMinutes: n => `${n} min`,
+    statsHoursShort: n => `${n} h`,
+    statsLessonsShort: n => `${n} clases`,
+    statsExamsShort: n => `${n} exám.`,
+    statsTasksShort: (a, b) => `${a}/${b}`,
+    statsGoal: "Meta",
+    statsStreakShort: "Racha",
+    statsLoadShort: "Carga",
+    statsWeekLoad: "Carga semanal",
+    statsBestDay: "Día más activo",
+    statsFreeDaysCount: n => `${n} libres`,
+    statsEmptyWeek: "Semana sin clases",
+    statsNextSchool: "Próximas clases",
+    statsTaskRate: "Tareas completadas",
+    statsExamAvg: "Nota media",
+    statsNoGrades: "Sin notas todavía",
+    statsWeekOverview: "Vista semanal",
+    statsToday: "Hoy",
+    statsTomorrow: "Mañana",
+    statsNow: "Ahora",
+    statsUntil: time => `hasta ${time}`,
+    statsIn: time => `en ${time}`,
+    statsTaskCompleted: "Tarea completada",
+    statsTaskAlreadyDone: "Esta tarea ya está hecha",
+    statsWeekSummary: "Resumen",
+    statsProgress: "Progreso",
+    statsGreat: "Genial",
+    statsGood: "Bien",
+    statsLow: "Lento",
+    statsStreakLabel: "Días seguidos",
+    statsWeekGoalShort: "Meta",
+    statsStudyGoalShort: "Horas",
+    statsRecapHint: "Toca para abrir estadísticas",
+    statsWeekendBadge: "FIN DE SEMANA",
+    statsFreeWindowNow: "Hueco libre",
+    statsNextLesson: "Próxima clase",
+    statsNoSchedule: "Horario sin configurar",
+    statsRestoreTask: "Volver a activa",
+    statsTaskRestored: "La tarea vuelve a estar activa",
+    statsWeekendRecap: "Resumen del fin de semana",
+    statsDays: "días",
+    statsFocus: "Enfoque semanal"
+  }
+};
+
+function t(lang, key, ...args) {
+  const dict = I18N[lang] || I18N.uk;
+  const val = dict[key] !== undefined ? dict[key] : I18N.uk[key];
+  if (typeof val === "function") return val(...args);
+  return val !== undefined ? val : key;
+}
+
+// ============================================================================
+// 3. THEME ENGINE (Apple HIG Light / Dark / OLED / Graphite / System)
+// ============================================================================
+
+function resolveEffectiveThemeKey(themeSetting) {
+  let isDark = true;
+  try {
+    if (typeof Device !== "undefined" && typeof Device.isUsingDarkAppearance === "function") {
+      isDark = Device.isUsingDarkAppearance();
+    }
+  } catch (e) {}
+  if (!themeSetting || themeSetting === "system") return isDark ? "aurora" : "mint";
+  if (themeSetting === "dark") return "aurora";
+  if (themeSetting === "light") return "mint";
+  return themeSetting;
+}
+
+function getTheme(settings) {
+  const effective = resolveEffectiveThemeKey(settings.theme);
+  const accentDef = ACCENTS[settings.accent] || ACCENTS.blue;
+  const isLight = effective === "mint" || effective === "paper";
+  const accentHex = isLight ? accentDef.lightHex : accentDef.hex;
+
+  const palettes = {
+    aurora: {
+      isLight: false,
+      bg1: "#070B1A",
+      bg2: "#150A2A",
+      card: new Color("#111A34", 0.82),
+      cardAlt: new Color("#0B1226", 0.78),
+      cardStrong: new Color("#1A2547", 0.92),
+      pill: new Color("#1E2A4D", 0.78),
+      border: new Color("#46527F", 0.50),
+      glassLine: new Color("#FFFFFF", 0.10),
+      textPrimary: new Color("#F7F8FF"),
+      textSecondary: new Color("#C9D0EE", 0.90),
+      textMuted: new Color("#8B94B8"),
+      trackBg: new Color("#2A3358", 0.80),
+      successHex: "#3DDC97",
+      warningHex: "#FFC857",
+      dangerHex: "#FF6B81",
+      nightHex: "#B39DFF",
+      glowHex: "#6EE7FF"
+    },
+    sunset: {
+      isLight: false,
+      bg1: "#170A12",
+      bg2: "#2A0F20",
+      card: new Color("#2A1422", 0.82),
+      cardAlt: new Color("#1E0D19", 0.80),
+      cardStrong: new Color("#3A1B2E", 0.92),
+      pill: new Color("#3B1D30", 0.78),
+      border: new Color("#7A3B5A", 0.50),
+      glassLine: new Color("#FFFFFF", 0.10),
+      textPrimary: new Color("#FFF5F8"),
+      textSecondary: new Color("#F3C7D8", 0.90),
+      textMuted: new Color("#B58CA0"),
+      trackBg: new Color("#4A2438", 0.80),
+      successHex: "#7EE787",
+      warningHex: "#FFD166",
+      dangerHex: "#FF5C7A",
+      nightHex: "#FF9EBB",
+      glowHex: "#FFB86B"
+    },
+    mint: {
+      isLight: true,
+      bg1: "#EAFBF4",
+      bg2: "#DDF2FF",
+      card: new Color("#FFFFFF", 0.86),
+      cardAlt: new Color("#F4FFFB", 0.90),
+      cardStrong: new Color("#FFFFFF", 0.95),
+      pill: new Color("#D8EEE8", 0.90),
+      border: new Color("#B7D8D0", 0.80),
+      glassLine: new Color("#FFFFFF", 0.70),
+      textPrimary: new Color("#0F2A2A"),
+      textSecondary: new Color("#2F4F4F", 0.92),
+      textMuted: new Color("#6B8A87"),
+      trackBg: new Color("#CBE6DF"),
+      successHex: "#0F9D6E",
+      warningHex: "#D97706",
+      dangerHex: "#E11D48",
+      nightHex: "#6D5BD0",
+      glowHex: "#2DD4BF"
+    },
+    paper: {
+      isLight: true,
+      bg1: "#FBF7F0",
+      bg2: "#F3E9DA",
+      card: new Color("#FFFFFF", 0.90),
+      cardAlt: new Color("#FCF8F2", 0.92),
+      cardStrong: new Color("#FFFFFF", 0.96),
+      pill: new Color("#EDE3D3", 0.90),
+      border: new Color("#D8C7AE", 0.80),
+      glassLine: new Color("#FFFFFF", 0.70),
+      textPrimary: new Color("#2B2118"),
+      textSecondary: new Color("#5A4A3A", 0.92),
+      textMuted: new Color("#8B7A66"),
+      trackBg: new Color("#E6D9C6"),
+      successHex: "#2E7D32",
+      warningHex: "#C2410C",
+      dangerHex: "#B91C1C",
+      nightHex: "#6D5BD0",
+      glowHex: "#F59E0B"
+    },
+    oled: {
+      isLight: false,
+      bg1: "#000000",
+      bg2: "#05060A",
+      card: new Color("#101116", 0.94),
+      cardAlt: new Color("#08090D", 0.92),
+      cardStrong: new Color("#171922", 0.96),
+      pill: new Color("#1A1C24", 0.90),
+      border: new Color("#2E3140", 0.70),
+      glassLine: new Color("#FFFFFF", 0.08),
+      textPrimary: new Color("#FFFFFF"),
+      textSecondary: new Color("#E5E5EA", 0.92),
+      textMuted: new Color("#8E8E93"),
+      trackBg: new Color("#242630"),
+      successHex: "#30D158",
+      warningHex: "#FF9F0A",
+      dangerHex: "#FF453A",
+      nightHex: "#64D2FF",
+      glowHex: "#5E5CE6"
+    },
+    graphite: {
+      isLight: false,
+      bg1: "#181B20",
+      bg2: "#0E1014",
+      card: new Color("#23272F", 0.90),
+      cardAlt: new Color("#1B1E25", 0.88),
+      cardStrong: new Color("#2B303A", 0.94),
+      pill: new Color("#2E333D", 0.84),
+      border: new Color("#424854", 0.60),
+      glassLine: new Color("#FFFFFF", 0.08),
+      textPrimary: new Color("#F5F7FA"),
+      textSecondary: new Color("#D1D5DB", 0.92),
+      textMuted: new Color("#9CA3AF"),
+      trackBg: new Color("#374151"),
+      successHex: "#34D399",
+      warningHex: "#FBBF24",
+      dangerHex: "#F87171",
+      nightHex: "#818CF8",
+      glowHex: "#60A5FA"
+    }
+  };
+
+  const base = palettes[effective] || palettes.aurora;
+  return {
+    ...base,
+    effectiveKey: effective,
+    accentHex,
+    accent: new Color(accentHex),
+    glow: new Color(base.glowHex),
+    success: new Color(base.successHex),
+    warning: new Color(base.warningHex),
+    danger: new Color(base.dangerHex),
+    night: new Color(base.nightHex),
+    accentSoft: new Color(accentHex, isLight ? 0.12 : 0.18),
+    accentLine: new Color(accentHex, isLight ? 0.45 : 0.65)
+  };
+}
+
+function adaptSubjectColorHex(hex, isLightTheme) {
+  if (!hex || typeof hex !== "string") return isLightTheme ? "#007AFF" : "#38BDF8";
+  if (!isLightTheme) return hex;
+  const mapLight = {
+    "#38BDF8": "#0284C7",
+    "#34D399": "#059669",
+    "#A78BFA": "#7C3AED",
+    "#FBBF24": "#D97706",
+    "#FB7185": "#E11D48",
+    "#F97316": "#EA580C",
+    "#2DD4BF": "#0D9488",
+    "#C084FC": "#9333EA",
+    "#60A5FA": "#2563EB",
+    "#A3E635": "#65A30D"
+  };
+  return mapLight[hex.toUpperCase()] || hex;
+}
+
+// ============================================================================
+// 4. STORAGE MANAGER & 5. DATA MIGRATION ENGINE
+// ============================================================================
+
+const fm = FileManager.local();
+const LIB_DIR = fm.libraryDirectory();
+const STATE_PATH = fm.joinPath(LIB_DIR, STATE_FILENAME);
+const BACKUP_PATH = fm.joinPath(LIB_DIR, BACKUP_FILENAME);
+const LEGACY_BACKUP_PATH = fm.joinPath(LIB_DIR, LEGACY_BACKUP_FILENAME);
+const BG_IMAGE_PATH = fm.joinPath(LIB_DIR, BG_IMAGE_FILENAME);
+
+function toISODate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function parseISODate(iso) {
+  if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 0, 0, 0, 0);
+  }
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d, 0, 0, 0, 0);
+}
+
+function parseHHMM(str, fallbackH = 0, fallbackM = 0) {
+  if (typeof str !== "string" || !str.includes(":")) return { h: fallbackH, m: fallbackM };
+  const [hs, ms] = str.split(":");
+  const h = parseInt(hs, 10);
+  const m = parseInt(ms, 10);
+  return {
+    h: Number.isInteger(h) && h >= 0 && h <= 23 ? h : fallbackH,
+    m: Number.isInteger(m) && m >= 0 && m <= 59 ? m : fallbackM
+  };
+}
+
+function isValidHHMM(str) {
+  return typeof str === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(str.trim());
+}
+
+function normalizeHHMM(str) {
+  const { h, m } = parseHHMM(str.trim(), 8, 0);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function createEmptyStore(todayISO, lang = "uk") {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    isConfigured: false,
+    profile: {
+      institution: "",
+      course: "",
+      group: "",
+      defaultRoom: ""
+    },
+    schedule: {
+      activeDays: [1, 2, 3, 4, 5],
+      slots: [
+        { slot: 1, start: "08:30", end: "09:15" },
+        { slot: 2, start: "09:25", end: "10:10" },
+        { slot: 3, start: "10:20", end: "11:05" },
+        { slot: 4, start: "11:25", end: "12:10" },
+        { slot: 5, start: "12:20", end: "13:05" }
+      ],
+      breaks: [
+        { id: "brk_default_1", afterSlot: 3, start: "11:05", end: "11:25", label: "" }
+      ],
+      subjects: [],
+      timetable: { "1": [], "2": [], "3": [], "4": [], "5": [] },
+      overrides: {}
+    },
+    tasks: [],
+    exams: [],
+    calendar: {
+      anchorDate: todayISO,
+      offset: 0
+    },
+    settings: {
+      language: lang,
+      theme: "aurora",
+      accent: "blue",
+      use12Hour: false,
+      showBattery: true,
+      nightModeTrigger: "after_classes",
+      nightStartHour: 21,
+      morningEndHour: 7,
+      useBgImage: false,
+      previewFamily: "large",
+      weekendStats: "auto",
+      weeklyTaskGoal: 10,
+      weeklyStudyGoalHours: 30
+    }
+  };
+}
+
+function migrateLegacyDate(ddmm, now) {
+  if (!ddmm || typeof ddmm !== "string" || !ddmm.includes(".")) return toISODate(now);
+  const [dd, mm] = ddmm.split(".").map(Number);
+  const y = (mm && mm < now.getMonth() + 1) ? now.getFullYear() + 1 : now.getFullYear();
+  return toISODate(new Date(y, (mm || 1) - 1, dd || 1));
+}
+
+function migrateFromLegacyV1(raw, todayISO, now) {
+  try {
+    if (!fm.fileExists(LEGACY_BACKUP_PATH)) {
+      fm.writeString(LEGACY_BACKUP_PATH, JSON.stringify(raw, null, 2));
+    }
+  } catch (e) {}
+
+  const store = createEmptyStore(todayISO, "uk");
+  store.isConfigured = true;
+  store.profile = {
+    institution: LEGACY_2CFMA_PRESET.institution,
+    course: LEGACY_2CFMA_PRESET.course,
+    group: LEGACY_2CFMA_PRESET.group,
+    defaultRoom: LEGACY_2CFMA_PRESET.defaultRoom
+  };
+  store.schedule.activeDays = [...LEGACY_2CFMA_PRESET.activeDays];
+  store.schedule.slots = LEGACY_2CFMA_PRESET.slots.map(s => ({ ...s }));
+  store.schedule.breaks = LEGACY_2CFMA_PRESET.breaks.map(b => ({ ...b }));
+  store.schedule.subjects = LEGACY_2CFMA_PRESET.subjects.map(s => ({ ...s }));
+  store.schedule.timetable = JSON.parse(JSON.stringify(LEGACY_2CFMA_PRESET.timetable));
+
+  if (raw.overrides && typeof raw.overrides === "object") {
+    for (const [isoKey, dayObj] of Object.entries(raw.overrides)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(isoKey) && dayObj && typeof dayObj === "object") {
+        store.schedule.overrides[isoKey] = {
+          isDayOff: Boolean(dayObj.isDayOff),
+          slots: dayObj.slots ? { ...dayObj.slots } : { ...dayObj }
+        };
+      }
+    }
+  }
+
+  if (Array.isArray(raw.tasks)) {
+    store.tasks = raw.tasks.map((tk, idx) => {
+      const parsedTime = parseHHMM(tk.dueTime || "23:59", 23, 59);
+      const dueTime = `${String(parsedTime.h).padStart(2, "0")}:${String(parsedTime.m).padStart(2, "0")}`;
+      return {
+        id: tk.id || `task_mig_${idx}_${Date.now()}`,
+        title: String(tk.title || "").trim(),
+        subject: String(tk.subject || "").trim(),
+        dateISO: tk.dateISO || migrateLegacyDate(tk.dueDate, now),
+        dueTime,
+        done: Boolean(tk.done),
+        doneAt: null
+      };
+    }).filter(x => x.title.length > 0);
+  }
+
+  if (Array.isArray(raw.exams)) {
+    store.exams = raw.exams.map((ex, idx) => ({
+      id: ex.id || `exam_mig_${idx}_${Date.now()}`,
+      subject: String(ex.subject || "").trim(),
+      dateISO: ex.dateISO || migrateLegacyDate(ex.date, now),
+      topic: String(ex.topic || "").trim(),
+      grade: ex.grade !== undefined && ex.grade !== null ? String(ex.grade).trim() : ""
+    })).filter(x => x.subject.length > 0);
+  }
+
+  const styleMap = { oled: "oled", graphite: "graphite", carbon: "dark" };
+  if (raw.style && styleMap[raw.style]) {
+    store.settings.theme = styleMap[raw.style];
+  }
+  store.calendar.anchorDate = raw.date || todayISO;
+  store.calendar.offset = Number.isInteger(raw.offset) ? raw.offset : 0;
+
+  return store;
+}
+
+function validateAndSanitizeStore(raw, todayISO) {
+  const base = createEmptyStore(todayISO, raw?.settings?.language === "es" ? "es" : "uk");
+  if (!raw || typeof raw !== "object") return base;
+
+  base.schemaVersion = SCHEMA_VERSION;
+  base.isConfigured = Boolean(raw.isConfigured);
+
+  if (raw.profile && typeof raw.profile === "object") {
+    base.profile.institution = String(raw.profile.institution || "");
+    base.profile.course = String(raw.profile.course || "");
+    base.profile.group = String(raw.profile.group || "");
+    base.profile.defaultRoom = String(raw.profile.defaultRoom || "");
+  }
+
+  if (raw.schedule && typeof raw.schedule === "object") {
+    if (Array.isArray(raw.schedule.activeDays)) {
+      const validDays = raw.schedule.activeDays.filter(d => Number.isInteger(d) && d >= 0 && d <= 6);
+      base.schedule.activeDays = validDays.length > 0 ? [...new Set(validDays)].sort() : [1, 2, 3, 4, 5];
+    }
+    if (Array.isArray(raw.schedule.slots) && raw.schedule.slots.length > 0) {
+      base.schedule.slots = raw.schedule.slots.map((s, idx) => ({
+        slot: idx + 1,
+        start: isValidHHMM(s.start) ? normalizeHHMM(s.start) : "08:30",
+        end: isValidHHMM(s.end) ? normalizeHHMM(s.end) : "09:15"
+      }));
+    }
+    if (Array.isArray(raw.schedule.breaks)) {
+      base.schedule.breaks = raw.schedule.breaks.map((b, idx) => ({
+        id: b.id || `brk_${idx}_${Date.now()}`,
+        afterSlot: Number.isInteger(b.afterSlot) ? b.afterSlot : 1,
+        start: isValidHHMM(b.start) ? normalizeHHMM(b.start) : "11:00",
+        end: isValidHHMM(b.end) ? normalizeHHMM(b.end) : "11:15",
+        label: String(b.label || "")
+      }));
+    }
+    if (Array.isArray(raw.schedule.subjects)) {
+      base.schedule.subjects = raw.schedule.subjects.map((sb, idx) => ({
+        id: sb.id || `subj_${idx}_${Date.now()}`,
+        name: String(sb.name || "Subject"),
+        teacher: String(sb.teacher || ""),
+        color: String(sb.color || "#38BDF8"),
+        note: String(sb.note || "")
+      }));
+    }
+    if (raw.schedule.timetable && typeof raw.schedule.timetable === "object") {
+      base.schedule.timetable = {};
+      for (let d = 0; d <= 6; d++) {
+        const arr = raw.schedule.timetable[String(d)];
+        base.schedule.timetable[String(d)] = Array.isArray(arr) ? arr.map(x => (x ? String(x) : null)) : [];
+      }
+    }
+    if (raw.schedule.overrides && typeof raw.schedule.overrides === "object") {
+      base.schedule.overrides = {};
+      for (const [iso, ov] of Object.entries(raw.schedule.overrides)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && ov && typeof ov === "object") {
+          base.schedule.overrides[iso] = {
+            isDayOff: Boolean(ov.isDayOff),
+            slots: ov.slots && typeof ov.slots === "object" ? { ...ov.slots } : {}
+          };
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(raw.tasks)) {
+    base.tasks = raw.tasks.map((tk, idx) => {
+      const pt = parseHHMM(tk.dueTime || "23:59", 23, 59);
+      const doneAt = typeof tk.doneAt === "string" && /^\d{4}-\d{2}-\d{2}/.test(tk.doneAt) ? tk.doneAt : null;
+      return {
+        id: tk.id || `task_${idx}_${Date.now()}`,
+        title: String(tk.title || ""),
+        subject: String(tk.subject || ""),
+        dateISO: /^\d{4}-\d{2}-\d{2}$/.test(tk.dateISO) ? tk.dateISO : todayISO,
+        dueTime: `${String(pt.h).padStart(2, "0")}:${String(pt.m).padStart(2, "0")}`,
+        done: Boolean(tk.done),
+        doneAt: tk.done ? doneAt : null
+      };
+    }).filter(x => x.title.trim().length > 0);
+  }
+
+  if (Array.isArray(raw.exams)) {
+    base.exams = raw.exams.map((ex, idx) => ({
+      id: ex.id || `exam_${idx}_${Date.now()}`,
+      subject: String(ex.subject || ""),
+      dateISO: /^\d{4}-\d{2}-\d{2}$/.test(ex.dateISO) ? ex.dateISO : todayISO,
+      topic: String(ex.topic || ""),
+      grade: ex.grade !== undefined && ex.grade !== null ? String(ex.grade) : ""
+    })).filter(x => x.subject.trim().length > 0);
+  }
+
+  if (raw.calendar && typeof raw.calendar === "object") {
+    base.calendar.anchorDate = /^\d{4}-\d{2}-\d{2}$/.test(raw.calendar.anchorDate) ? raw.calendar.anchorDate : todayISO;
+    base.calendar.offset = Number.isInteger(raw.calendar.offset) ? raw.calendar.offset : 0;
+  }
+
+  if (raw.settings && typeof raw.settings === "object") {
+    const s = raw.settings;
+    base.settings.language = s.language === "es" ? "es" : "uk";
+    const allowedThemes = ["system", "light", "dark", "aurora", "sunset", "mint", "paper", "oled", "graphite"];
+    base.settings.theme = allowedThemes.includes(s.theme) ? s.theme : "aurora";
+    base.settings.accent = ACCENTS[s.accent] ? s.accent : "blue";
+    base.settings.use12Hour = Boolean(s.use12Hour);
+    base.settings.showBattery = s.showBattery !== false;
+    base.settings.nightModeTrigger = s.nightModeTrigger === "fixed_hour" ? "fixed_hour" : "after_classes";
+    base.settings.nightStartHour = Number.isInteger(s.nightStartHour) && s.nightStartHour >= 17 && s.nightStartHour <= 23 ? s.nightStartHour : 21;
+    base.settings.morningEndHour = Number.isInteger(s.morningEndHour) && s.morningEndHour >= 4 && s.morningEndHour <= 10 ? s.morningEndHour : 7;
+    base.settings.useBgImage = Boolean(s.useBgImage);
+    base.settings.previewFamily = ["small", "medium", "large"].includes(s.previewFamily) ? s.previewFamily : "large";
+    base.settings.weekendStats = ["auto", "always", "off"].includes(s.weekendStats) ? s.weekendStats : "auto";
+    base.settings.weeklyTaskGoal = Number.isFinite(Number(s.weeklyTaskGoal)) && Number(s.weeklyTaskGoal) >= 1 && Number(s.weeklyTaskGoal) <= 100
+      ? Math.round(Number(s.weeklyTaskGoal)) : 10;
+    base.settings.weeklyStudyGoalHours = Number.isFinite(Number(s.weeklyStudyGoalHours)) && Number(s.weeklyStudyGoalHours) >= 1 && Number(s.weeklyStudyGoalHours) <= 80
+      ? Math.round(Number(s.weeklyStudyGoalHours)) : 30;
+  }
+
+  if (base.calendar.anchorDate !== todayISO) {
+    base.calendar.anchorDate = todayISO;
+    base.calendar.offset = 0;
+  }
+
+  return base;
+}
+
+function loadStore(now) {
+  const todayISO = toISODate(now);
+  if (!fm.fileExists(STATE_PATH)) {
+    return createEmptyStore(todayISO, "uk");
+  }
+  try {
+    const rawStr = fm.readString(STATE_PATH);
+    const parsed = JSON.parse(rawStr);
+    if (parsed && typeof parsed === "object") {
+      const schema = Number(parsed.schemaVersion) || 0;
+      if (schema < 2) {
+        const migrated = migrateFromLegacyV1(parsed, todayISO, now);
+        saveStore(migrated);
+        return migrated;
+      }
+      if (schema < SCHEMA_VERSION) {
+        const upgraded = validateAndSanitizeStore(parsed, todayISO);
+        saveStore(upgraded);
+        return upgraded;
+      }
+      return validateAndSanitizeStore(parsed, todayISO);
+    }
+  } catch (e) {
+    try {
+      if (fm.fileExists(BACKUP_PATH)) {
+        const bak = JSON.parse(fm.readString(BACKUP_PATH));
+        return validateAndSanitizeStore(bak, todayISO);
+      }
+    } catch (e2) {}
+  }
+  return createEmptyStore(todayISO, "uk");
+}
+
+function saveStore(store) {
+  store.schemaVersion = SCHEMA_VERSION;
+  fm.writeString(STATE_PATH, JSON.stringify(store));
+}
+
+function createManualBackup(store) {
+  fm.writeString(BACKUP_PATH, JSON.stringify(store, null, 2));
+}
+
+function loadCustomBgImage(settings) {
+  if (!settings.useBgImage) return null;
+  try {
+    if (fm.fileExists(BG_IMAGE_PATH)) {
+      return fm.readImage(BG_IMAGE_PATH);
+    }
+  } catch (e) {}
+  return null;
+}
+
+// ============================================================================
+// 6. SCHEDULE ENGINE & 7. SMART TIME ENGINE & 8. CALENDAR ENGINE
+// ============================================================================
+
+function formatTimeDisplay(hhmm, use12h) {
+  const { h, m } = parseHHMM(hhmm, 0, 0);
+  const mm = String(m).padStart(2, "0");
+  if (!use12h) {
+    return `${String(h).padStart(2, "0")}:${mm}`;
+  }
+  const period = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${mm} ${period}`;
+}
+
+function dateAtHHMM(baseDate, hhmm) {
+  const { h, m } = parseHHMM(hhmm, 0, 0);
+  return new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), h, m, 0, 0);
+}
+
+function formatShortDate(d, lang) {
+  const dict = I18N[lang] || I18N.uk;
+  return `${dict.weekdaysShort[d.getDay()]}, ${d.getDate()} ${dict.monthsShort[d.getMonth()]}`;
+}
+
+function formatDayMonth(iso, lang) {
+  const d = parseISODate(iso);
+  if (lang === "es") {
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+  }
+  return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatFullDate(iso, lang) {
+  const d = parseISODate(iso);
+  const dict = I18N[lang] || I18N.uk;
+  return `${dict.weekdaysFull[d.getDay()]}, ${d.getDate()} ${dict.monthsShort[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function diffDaysLabel(iso, now, lang) {
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetMid = parseISODate(iso);
+  const diff = Math.round((targetMid - todayMid) / 86400000);
+  if (diff === 0) return t(lang, "today");
+  if (diff === 1) return t(lang, "tomorrow");
+  if (diff === -1) return t(lang, "yesterday");
+  if (diff > 1) return t(lang, "inDays", diff);
+  return t(lang, "daysAgo", Math.abs(diff));
+}
+
+function getSubjectById(store, subjId) {
+  if (!subjId) return null;
+  return store.schedule.subjects.find(s => s.id === subjId) || null;
+}
+
+function isDateSchoolDay(store, dateObj) {
+  const iso = toISODate(dateObj);
+  const ov = store.schedule.overrides[iso];
+  if (ov && ov.isDayOff) return false;
+  const dow = dateObj.getDay();
+  const isBaseActive = store.schedule.activeDays.includes(dow);
+  if (!isBaseActive && ov && ov.slots && Object.keys(ov.slots).length > 0) {
+    return true;
+  }
+  return isBaseActive;
+}
+
+function getResolvedDaySchedule(store, targetDate) {
+  const iso = toISODate(targetDate);
+  const dow = targetDate.getDay();
+  const ov = store.schedule.overrides[iso];
+
+  if (!isDateSchoolDay(store, targetDate)) {
+    return { isFreeDay: true, lessons: [], breaks: [] };
+  }
+
+  const dayPlan = store.schedule.timetable[String(dow)] || [];
+  const defaultRoom = store.profile.defaultRoom || "";
+  const lessons = [];
+
+  for (let i = 0; i < store.schedule.slots.length; i++) {
+    const slotDef = store.schedule.slots[i];
+    const slotNum = slotDef.slot;
+    const subjId = dayPlan[i] || null;
+    const subj = getSubjectById(store, subjId);
+    const slotOv = ov && ov.slots ? ov.slots[String(slotNum)] : null;
+
+    if (slotOv && slotOv.cancelled) continue;
+
+    if (slotOv && (slotOv.subject || slotOv.subjectId)) {
+      const ovSubj = slotOv.subjectId ? getSubjectById(store, slotOv.subjectId) : null;
+      lessons.push({
+        slot: slotNum,
+        start: slotOv.start || slotDef.start,
+        end: slotOv.end || slotDef.end,
+        subject: slotOv.subject || ovSubj?.name || subj?.name || "—",
+        teacher: slotOv.teacher || ovSubj?.teacher || subj?.teacher || "",
+        color: "#FF375F",
+        room: slotOv.room || defaultRoom,
+        isOverride: true
+      });
+    } else if (subj) {
+      lessons.push({
+        slot: slotNum,
+        start: slotDef.start,
+        end: slotDef.end,
+        subject: subj.name,
+        teacher: subj.teacher || "",
+        color: subj.color || "#38BDF8",
+        room: defaultRoom,
+        isOverride: false
+      });
+    }
+  }
+
+  const breaks = (store.schedule.breaks || []).map(b => ({ ...b }));
+  return {
+    isFreeDay: lessons.length === 0,
+    lessons,
+    breaks
+  };
+}
+
+function findNextSchoolDate(store, startDate, includeStartDate = false) {
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  if (!includeStartDate) cursor.setDate(cursor.getDate() + 1);
+  for (let guard = 0; guard < 30; guard++) {
+    const resolved = getResolvedDaySchedule(store, cursor);
+    if (!resolved.isFreeDay && resolved.lessons.length > 0) {
+      return { date: cursor, resolved };
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return { date: cursor, resolved: { isFreeDay: true, lessons: [], breaks: [] } };
+}
+
+function getDateByNavigationOffset(store, now, offset) {
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (offset === 0) return base;
+  const dir = offset > 0 ? 1 : -1;
+  let rem = Math.abs(offset);
+  const cursor = new Date(base);
+  for (let guard = 0; guard < 365 && rem > 0; guard++) {
+    cursor.setDate(cursor.getDate() + dir);
+    if (isDateSchoolDay(store, cursor)) rem--;
+  }
+  return cursor;
+}
+
+function evaluateScheduleState(store, now, targetDate, isViewingToday) {
+  const resolved = getResolvedDaySchedule(store, targetDate);
+  const { lessons, breaks, isFreeDay } = resolved;
+
+  if (!isViewingToday) {
+    if (isFreeDay || lessons.length === 0) {
+      return {
+        mode: "day_off",
+        lesson: null,
+        nextLesson: null,
+        activeBreak: null,
+        targetTime: null,
+        progress: 0,
+        lessons,
+        breaks
+      };
+    }
+    return {
+      mode: "preview",
+      lesson: lessons[0],
+      nextLesson: lessons[1] || null,
+      activeBreak: null,
+      targetTime: null,
+      progress: 0,
+      lessons,
+      breaks
+    };
+  }
+
+  if (isFreeDay || lessons.length === 0) {
+    return {
+      mode: "day_off",
+      lesson: null,
+      nextLesson: null,
+      activeBreak: null,
+      targetTime: null,
+      progress: 0,
+      lessons: [],
+      breaks: []
+    };
+  }
+
+  for (let i = 0; i < lessons.length; i++) {
+    const les = lessons[i];
+    const a = dateAtHHMM(now, les.start);
+    const b = dateAtHHMM(now, les.end);
+    if (now >= a && now < b) {
+      return {
+        mode: "in_lesson",
+        lesson: les,
+        nextLesson: lessons[i + 1] || null,
+        activeBreak: null,
+        targetTime: b,
+        progress: Math.max(0, Math.min(1, (now - a) / (b - a))),
+        lessons,
+        breaks
+      };
+    }
+  }
+
+  for (const brk of breaks) {
+    const bStart = dateAtHHMM(now, brk.start);
+    const bEnd = dateAtHHMM(now, brk.end);
+    if (now >= bStart && now < bEnd) {
+      const nextLes = lessons.find(l => dateAtHHMM(now, l.start) >= bEnd) || null;
+      return {
+        mode: "break",
+        lesson: nextLes,
+        nextLesson: nextLes,
+        activeBreak: brk,
+        targetTime: bEnd,
+        progress: Math.max(0, Math.min(1, (now - bStart) / (bEnd - bStart))),
+        lessons,
+        breaks
+      };
+    }
+  }
+
+  for (let i = 0; i < lessons.length; i++) {
+    const les = lessons[i];
+    const a = dateAtHHMM(now, les.start);
+    if (now < a) {
+      return {
+        mode: "before_first",
+        lesson: les,
+        nextLesson: lessons[i + 1] || null,
+        activeBreak: null,
+        targetTime: a,
+        progress: 0,
+        lessons,
+        breaks
+      };
+    }
+  }
+
+  return {
+    mode: "after_lessons",
+    lesson: null,
+    nextLesson: null,
+    activeBreak: null,
+    targetTime: null,
+    progress: 1,
+    lessons,
+    breaks
+  };
+}
+
+function shouldUseNightMode(store, now, state, isViewingToday) {
+  if (!isViewingToday) return false;
+  const hr = now.getHours();
+  const morningEnd = store.settings.morningEndHour ?? 7;
+
+  if (hr < morningEnd) return true;
+
+  if (store.settings.nightModeTrigger === "fixed_hour") {
+    return hr >= (store.settings.nightStartHour ?? 21);
+  }
+  if (state.mode === "after_lessons") return true;
+  if (state.mode === "day_off" && hr >= 20) return true;
+  return false;
+}
+
+function computeNextRefreshDate(store, now, state, isNight) {
+  if (isNight) {
+    const morningEnd = store.settings.morningEndHour ?? 7;
+    const wake = new Date(now.getFullYear(), now.getMonth(), now.getDate(), morningEnd, 0, 0, 0);
+    if (now >= wake) wake.setDate(wake.getDate() + 1);
+    return wake;
+  }
+  if (state.targetTime && state.targetTime > now) {
+    return state.targetTime;
+  }
+  const in15 = new Date(now.getTime() + 15 * 60 * 1000);
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 1, 0, 0);
+  return in15 < midnight ? in15 : midnight;
+}
+
+// ============================================================================
+// 9. TASK MANAGER & 10. EXAM MANAGER
+// ============================================================================
+
+function getActiveTasks(store) {
+  return (store.tasks || [])
+    .filter(tk => !tk.done)
+    .map(tk => {
+      const d = parseISODate(tk.dateISO);
+      const { h, m } = parseHHMM(tk.dueTime, 23, 59);
+      d.setHours(h, m, 0, 0);
+      return { ...tk, dueTimestamp: d.getTime() };
+    })
+    .sort((a, b) => a.dueTimestamp - b.dueTimestamp);
+}
+
+function getExamSummary(store, now) {
+  const todayISO = toISODate(now);
+  const all = [...(store.exams || [])].sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+  const graded = all.filter(e => e.grade !== "" && e.grade !== null && !isNaN(Number(e.grade)));
+  const avg = graded.length > 0
+    ? (graded.reduce((sum, e) => sum + Number(e.grade), 0) / graded.length).toFixed(1)
+    : null;
+  const upcoming = all.filter(e => (e.grade === "" || e.grade === null) && e.dateISO >= todayISO);
+  return {
+    all,
+    graded,
+    avg,
+    upcoming,
+    nextExam: upcoming[0] || null,
+    lastGraded: graded[graded.length - 1] || null
+  };
+}
+
+// ============================================================================
+// 10b. WEEKLY STATS ENGINE (weekend recap, load, streak, free windows)
+// ============================================================================
+
+function toMinutes(hhmm) {
+  const p = parseHHMM(hhmm, 0, 0);
+  return p.h * 60 + p.m;
+}
+
+function minutesToHHMM(mins) {
+  const m = ((Math.round(mins) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+function getWeekRange(now, weekStartsOn = WEEK_STARTS_ON) {
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = (day.getDay() - weekStartsOn + 7) % 7;
+  const start = new Date(day);
+  start.setDate(day.getDate() - diff);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  end.setHours(23, 59, 59, 999);
+  return { start, end, startISO: toISODate(start), endISO: toISODate(end) };
+}
+
+function getWeekdayIndex(date, weekStartsOn = WEEK_STARTS_ON) {
+  return (date.getDay() - weekStartsOn + 7) % 7;
+}
+
+function getWeekNumber(date) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+}
+
+function formatWeekRangeLabel(range, lang) {
+  const dict = I18N[lang] || I18N.uk;
+  const a = range.start;
+  const b = range.end;
+  if (a.getMonth() === b.getMonth()) {
+    return `${a.getDate()}–${b.getDate()} ${dict.monthsShort[a.getMonth()]}`;
+  }
+  return `${a.getDate()} ${dict.monthsShort[a.getMonth()]} – ${b.getDate()} ${dict.monthsShort[b.getMonth()]}`;
+}
+
+function getTaskDoneISO(task) {
+  if (!task || !task.done) return null;
+  if (typeof task.doneAt === "string" && /^\d{4}-\d{2}-\d{2}/.test(task.doneAt)) {
+    return task.doneAt.slice(0, 10);
+  }
+  return task.dateISO || null;
+}
+
+function getStreak(store, now) {
+  const doneByDay = {};
+  for (const task of store.tasks || []) {
+    const iso = getTaskDoneISO(task);
+    if (iso) doneByDay[iso] = (doneByDay[iso] || 0) + 1;
+  }
+  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!doneByDay[toISODate(cursor)]) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  for (let guard = 0; guard < 90; guard++) {
+    if (doneByDay[toISODate(cursor)]) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+function computeFreeWindows(lessons, breaks, minMinutes = 15) {
+  const busy = [];
+  for (const lesson of lessons || []) {
+    const start = toMinutes(lesson.start);
+    const end = toMinutes(lesson.end);
+    if (end > start) busy.push({ start, end });
+  }
+  for (const brk of breaks || []) {
+    const start = toMinutes(brk.start);
+    const end = toMinutes(brk.end);
+    if (end > start) busy.push({ start, end });
+  }
+  busy.sort((a, b) => a.start - b.start);
+  const merged = [];
+  for (const interval of busy) {
+    const last = merged[merged.length - 1];
+    if (last && interval.start <= last.end) {
+      last.end = Math.max(last.end, interval.end);
+    } else {
+      merged.push({ ...interval });
+    }
+  }
+  const windows = [];
+  for (let i = 0; i < merged.length - 1; i++) {
+    const gapStart = merged[i].end;
+    const gapEnd = merged[i + 1].start;
+    if (gapEnd - gapStart >= minMinutes) {
+      windows.push({
+        start: minutesToHHMM(gapStart),
+        end: minutesToHHMM(gapEnd),
+        minutes: gapEnd - gapStart
+      });
+    }
+  }
+  return windows;
+}
+
+function getLoadLabel(percent, lang) {
+  if (percent < 35) return t(lang, "statsLoadLight");
+  if (percent < 65) return t(lang, "statsLoadBalanced");
+  if (percent < 85) return t(lang, "statsLoadHeavy");
+  return t(lang, "statsLoadIntense");
+}
+
+function getLoadColor(percent, C) {
+  if (percent >= 85) return C.danger;
+  if (percent >= 65) return C.warning;
+  return C.success;
+}
+
+function getMomentumLabel(stats, lang) {
+  if (stats.momentum > 0) return t(lang, "statsMomentumUp", stats.momentum);
+  if (stats.momentum < 0) return t(lang, "statsMomentumDown", Math.abs(stats.momentum));
+  return t(lang, "statsMomentumSame");
+}
+
+function getWeekMotivation(stats, lang) {
+  if (stats.loadPercent >= 85 || stats.completionRate >= 0.85) return t(lang, "statsMotivationHigh");
+  if (stats.loadPercent >= 45 || stats.completionRate >= 0.5) return t(lang, "statsMotivationMid");
+  return t(lang, "statsMotivationLow");
+}
+
+function shouldShowWeekendRecap(store, now) {
+  const mode = store.settings.weekendStats || "auto";
+  if (mode === "off") return false;
+  if (mode === "always") return true;
+  const dow = now.getDay();
+  return dow === 0 || dow === 6;
+}
+
+function computeWeekStats(store, now) {
+  const lang = store.settings.language;
+  const range = getWeekRange(now);
+  const todayISO = toISODate(now);
+  const allTasks = store.tasks || [];
+  const allExams = store.exams || [];
+
+  const doneByDay = {};
+  const dueByDay = {};
+  for (const task of allTasks) {
+    if (task.dateISO) dueByDay[task.dateISO] = (dueByDay[task.dateISO] || 0) + 1;
+    const doneISO = getTaskDoneISO(task);
+    if (doneISO) doneByDay[doneISO] = (doneByDay[doneISO] || 0) + 1;
+  }
+
+  const days = [];
+  let lessonsTotal = 0;
+  let minutesTotal = 0;
+  let schoolDays = 0;
+  let freeDays = 0;
+  let busiestDay = null;
+  const subjectCount = {};
+
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(range.start);
+    date.setDate(range.start.getDate() + i);
+    const iso = toISODate(date);
+    const resolved = getResolvedDaySchedule(store, date);
+    const lessons = resolved.lessons || [];
+    const minutes = lessons.reduce((sum, lesson) => {
+      const start = toMinutes(lesson.start);
+      const end = toMinutes(lesson.end);
+      return sum + Math.max(0, end - start);
+    }, 0);
+
+    lessonsTotal += lessons.length;
+    minutesTotal += minutes;
+    if (lessons.length > 0) schoolDays++; else freeDays++;
+    if (lessons.length > 0 && (!busiestDay || lessons.length > busiestDay.lessons.length)) {
+      busiestDay = { date, iso, lessons };
+    }
+    for (const lesson of lessons) {
+      subjectCount[lesson.subject] = (subjectCount[lesson.subject] || 0) + 1;
+    }
+
+    days.push({
+      date,
+      iso,
+      dow: date.getDay(),
+      label: I18N[lang].weekdaysShort[date.getDay()],
+      lessons: lessons.length,
+      minutes,
+      tasksDone: doneByDay[iso] || 0,
+      tasksDue: dueByDay[iso] || 0,
+      isToday: iso === todayISO,
+      isWeekend: date.getDay() === 0 || date.getDay() === 6
+    });
+  }
+
+  const weekTasks = allTasks.filter(task => task.dateISO >= range.startISO && task.dateISO <= range.endISO);
+  const doneThisWeek = allTasks.filter(task => {
+    const doneISO = getTaskDoneISO(task);
+    return doneISO && doneISO >= range.startISO && doneISO <= range.endISO;
+  });
+  const remainingWeek = weekTasks.filter(task => !task.done);
+  const overdue = allTasks.filter(task => !task.done && task.dateISO < todayISO);
+  const completedDue = weekTasks.filter(task => task.done).length;
+  const completionRate = weekTasks.length > 0
+    ? completedDue / weekTasks.length
+    : (doneThisWeek.length > 0 ? 1 : 0);
+
+  const taskGoal = store.settings.weeklyTaskGoal || 10;
+  const goalRate = Math.min(1, doneThisWeek.length / Math.max(1, taskGoal));
+
+  const lastWeekStart = new Date(range.start);
+  lastWeekStart.setDate(lastWeekStart.getDate() - 7);
+  const lastWeekEnd = new Date(range.start);
+  lastWeekEnd.setDate(lastWeekEnd.getDate() - 1);
+  const lastWeekDone = allTasks.filter(task => {
+    const doneISO = getTaskDoneISO(task);
+    return doneISO && doneISO >= toISODate(lastWeekStart) && doneISO <= toISODate(lastWeekEnd);
+  }).length;
+  const momentum = doneThisWeek.length - lastWeekDone;
+
+  const weekExams = allExams.filter(exam => exam.dateISO >= range.startISO && exam.dateISO <= range.endISO);
+  const gradedWeek = weekExams.filter(exam => exam.grade !== "" && exam.grade !== null && !isNaN(Number(exam.grade)));
+  const weekAvg = gradedWeek.length > 0
+    ? (gradedWeek.reduce((sum, exam) => sum + Number(exam.grade), 0) / gradedWeek.length).toFixed(1)
+    : null;
+  const upcomingExams = allExams
+    .filter(exam => (exam.grade === "" || exam.grade === null) && exam.dateISO >= todayISO)
+    .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+
+  const targetHours = store.settings.weeklyStudyGoalHours || 30;
+  const loadPercent = Math.min(100, Math.round((minutesTotal / Math.max(1, targetHours * 60)) * 100));
+
+  let topSubject = null;
+  let topSubjectCount = 0;
+  for (const [name, count] of Object.entries(subjectCount)) {
+    if (count > topSubjectCount) {
+      topSubject = name;
+      topSubjectCount = count;
+    }
+  }
+
+  const nextStart = new Date(range.start);
+  nextStart.setDate(nextStart.getDate() + 7);
+  const nextEnd = new Date(nextStart);
+  nextEnd.setDate(nextEnd.getDate() + 6);
+  let nextLessons = 0;
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(nextStart);
+    date.setDate(nextStart.getDate() + i);
+    nextLessons += getResolvedDaySchedule(store, date).lessons.length;
+  }
+  const nextExamsCount = allExams.filter(exam => exam.dateISO >= toISODate(nextStart) && exam.dateISO <= toISODate(nextEnd)).length;
+
+  const todayResolved = getResolvedDaySchedule(store, now);
+  const freeWindows = computeFreeWindows(todayResolved.lessons, todayResolved.breaks);
+  const weekProgress = Math.max(0, Math.min(1, (now.getTime() - range.start.getTime()) / (range.end.getTime() - range.start.getTime())));
+
+  return {
+    range,
+    days,
+    lessonsTotal,
+    minutesTotal,
+    hours: minutesTotal / 60,
+    schoolDays,
+    freeDays,
+    busiestDay,
+    topSubject,
+    topSubjectCount,
+    weekTasks,
+    doneThisWeek,
+    remainingWeek,
+    overdue,
+    completedDue,
+    completionRate,
+    taskGoal,
+    goalRate,
+    lastWeekDone,
+    momentum,
+    weekExams,
+    gradedWeek,
+    weekAvg,
+    upcomingExams,
+    nextExam: upcomingExams[0] || null,
+    loadPercent,
+    loadLabel: getLoadLabel(loadPercent, lang),
+    targetHours,
+    nextLessons,
+    nextExamsCount,
+    freeWindows,
+    streak: getStreak(store, now),
+    weekProgress,
+    weekNumber: getWeekNumber(now),
+    motivation: null
+  };
+}
+
+function getWeekHeat(store, now) {
+  return computeWeekStats(store, now).days;
+}
+
+// ============================================================================
+// 11. WIDGET COMPONENTS (Apple HIG Native Primitives)
+// ============================================================================
+
+function getSFSymbolImage(candidates, weight = "semibold") {
+  const list = Array.isArray(candidates) ? candidates : [candidates];
+  for (const name of list) {
+    try {
+      const sym = SFSymbol.named(name);
+      if (sym) {
+        if (weight === "bold" && typeof sym.applyBoldWeight === "function") sym.applyBoldWeight();
+        else if (weight === "medium" && typeof sym.applyMediumWeight === "function") sym.applyMediumWeight();
+        else if (typeof sym.applySemiboldWeight === "function") sym.applySemiboldWeight();
+        return sym.image;
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
+function addSymbol(parent, candidates, size, color, weight = "semibold") {
+  const imgData = getSFSymbolImage(candidates, weight);
+  if (!imgData) return null;
+  const img = parent.addImage(imgData);
+  img.imageSize = new Size(size, size);
+  img.tintColor = color;
+  return img;
+}
+
+function ctxFillEllipse(ctx, rect, color) {
+  ctx.setFillColor(color);
+  if (typeof ctx.fillEllipse === "function") {
+    ctx.fillEllipse(rect);
+  } else {
+    const path = new Path();
+    path.addEllipse(rect);
+    ctx.addPath(path);
+    ctx.fillPath();
+  }
+}
+
+function drawProgressBar(width, height, ratio, fgColor, bgColor) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(width, height);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+
+  const r = height / 2;
+  const track = new Path();
+  track.addRoundedRect(new Rect(0, 0, width, height), r, r);
+  ctx.addPath(track);
+  ctx.setFillColor(bgColor);
+  ctx.fillPath();
+
+  const clamped = Math.max(0, Math.min(1, ratio || 0));
+  if (clamped > 0) {
+    const fillW = Math.max(height, Math.round(width * clamped));
+    const fill = new Path();
+    fill.addRoundedRect(new Rect(0, 0, fillW, height), r, r);
+    ctx.addPath(fill);
+    ctx.setFillColor(fgColor);
+    ctx.fillPath();
+  }
+
+  return ctx.getImage();
+}
+
+function drawRing(size, ratio, fgColor, trackColor, opts = {}) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(size, size);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+
+  const thickness = opts.thickness || Math.max(2.4, size * 0.075);
+  const dotCount = opts.dotCount || 46;
+  const radius = size / 2 - thickness / 2 - 1;
+  const cx = size / 2;
+  const cy = size / 2;
+  const clamped = Math.max(0, Math.min(1, ratio || 0));
+
+  for (let i = 0; i < dotCount; i++) {
+    const angle = (i / dotCount) * Math.PI * 2 - Math.PI / 2;
+    const x = cx + Math.cos(angle) * radius - thickness / 2;
+    const y = cy + Math.sin(angle) * radius - thickness / 2;
+    const active = (i + 0.5) / dotCount <= clamped;
+    ctxFillEllipse(ctx, new Rect(x, y, thickness, thickness), active ? fgColor : trackColor);
+  }
+
+  if (opts.label !== undefined && opts.label !== null && opts.label !== "") {
+    const labelSize = opts.labelSize || Math.max(9, size * 0.26);
+    ctx.setFont(opts.labelFont || Font.boldSystemFont(labelSize));
+    ctx.setTextColor(opts.labelColor || fgColor);
+    ctx.setTextAlignedCenter();
+    const labelH = labelSize * 1.15;
+    const offset = opts.sublabel ? labelH * 0.34 : 0;
+    ctx.drawTextInRect(String(opts.label), new Rect(0, cy - labelH / 2 - offset, size, labelH));
+    if (opts.sublabel) {
+      const subSize = opts.subLabelSize || Math.max(7, size * 0.13);
+      ctx.setFont(opts.subLabelFont || Font.mediumSystemFont(subSize));
+      ctx.setTextColor(opts.subLabelColor || trackColor);
+      ctx.setTextAlignedCenter();
+      ctx.drawTextInRect(String(opts.sublabel), new Rect(0, cy + labelH * 0.22, size, labelH * 0.7));
+    }
+  }
+
+  return ctx.getImage();
+}
+
+function drawSegmentedBar(width, height, ratio, C, segments = 12) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(width, height);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+
+  const gap = Math.max(1, width * 0.008);
+  const segW = Math.max(1, (width - gap * (segments - 1)) / segments);
+  const clamped = Math.max(0, Math.min(1, ratio || 0));
+  const filled = Math.round(clamped * segments);
+
+  for (let i = 0; i < segments; i++) {
+    const path = new Path();
+    path.addRoundedRect(new Rect(i * (segW + gap), 0, segW, height), height / 2, height / 2);
+    ctx.addPath(path);
+    let color = C.trackBg;
+    if (i < filled) {
+      if (i < segments * 0.55) color = C.success;
+      else if (i < segments * 0.8) color = C.warning;
+      else color = C.danger;
+    }
+    ctx.setFillColor(color);
+    ctx.fillPath();
+  }
+
+  return ctx.getImage();
+}
+
+function drawHeatStrip(width, height, days, C, opts = {}) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(width, height);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+
+  const count = Math.max(1, days.length);
+  const gap = Math.max(2, width * 0.018);
+  const barW = Math.max(3, (width - gap * (count - 1)) / count);
+  const maxLessons = Math.max(1, ...days.map(day => day.lessons));
+  const labelH = opts.labels === false ? 0 : Math.max(9, height * 0.24);
+  const barAreaH = Math.max(6, height - labelH - 3);
+
+  days.forEach((day, index) => {
+    const barH = Math.max(3, Math.round((day.lessons / maxLessons) * barAreaH));
+    const x = index * (barW + gap);
+    const y = barAreaH - barH;
+    const path = new Path();
+    path.addRoundedRect(new Rect(x, y, barW, barH), Math.min(barW / 2, 3), Math.min(barW / 2, 3));
+    ctx.addPath(path);
+    let color = day.lessons === 0 ? C.trackBg : C.accent;
+    if (day.isWeekend && day.lessons > 0) color = new Color(C.nightHex, 0.72);
+    if (day.isToday) color = C.accent;
+    ctx.setFillColor(color);
+    ctx.fillPath();
+
+    if (day.tasksDone > 0) {
+      ctxFillEllipse(ctx, new Rect(x + barW / 2 - 1.4, Math.max(0, y - 4.5), 2.8, 2.8), C.success);
+    }
+
+    if (labelH > 0) {
+      ctx.setFont(Font.mediumSystemFont(Math.max(7, labelH * 0.62)));
+      ctx.setTextColor(day.isToday ? C.accent : C.textMuted);
+      ctx.setTextAlignedCenter();
+      ctx.drawTextInRect(day.label || "", new Rect(x, height - labelH, barW, labelH));
+    }
+  });
+
+  return ctx.getImage();
+}
+
+function drawAuroraBackground(width, height, C) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(width, height);
+  ctx.opaque = true;
+  ctx.respectScreenScale = true;
+
+  ctx.setFillColor(new Color(C.bg1));
+  ctx.fillRect(new Rect(0, 0, width, height));
+
+  const blobs = [
+    { x: 0.14, y: 0.08, r: 0.58, hex: C.glowHex, alpha: C.isLight ? 0.20 : 0.26 },
+    { x: 0.88, y: 0.18, r: 0.52, hex: C.accentHex, alpha: C.isLight ? 0.13 : 0.20 },
+    { x: 0.52, y: 1.02, r: 0.66, hex: C.nightHex, alpha: C.isLight ? 0.10 : 0.18 }
+  ];
+
+  for (const blob of blobs) {
+    for (let layer = 4; layer >= 1; layer--) {
+      const radius = Math.min(width, height) * blob.r * (layer / 4);
+      const x = width * blob.x - radius / 2;
+      const y = height * blob.y - radius / 2;
+      ctxFillEllipse(
+        ctx,
+        new Rect(x, y, radius, radius),
+        new Color(blob.hex, blob.alpha * (0.24 + (4 - layer) * 0.15))
+      );
+    }
+  }
+
+  const dotColor = C.isLight ? new Color("#0F2A2A", 0.045) : new Color("#FFFFFF", 0.035);
+  const step = Math.max(9, width / 16);
+  for (let x = step / 2; x < width; x += step) {
+    for (let y = step / 2; y < height; y += step) {
+      ctxFillEllipse(ctx, new Rect(x, y, 1.15, 1.15), dotColor);
+    }
+  }
+
+  return ctx.getImage();
+}
+
+function addTimerPill(parent, targetDate, font, textColor, width, height) {
+  const box = parent.addStack();
+  box.size = new Size(width, height);
+  box.centerAlignContent();
+  const dt = box.addDate(targetDate);
+  dt.applyTimerStyle();
+  dt.font = font;
+  dt.textColor = textColor;
+  dt.centerAlignText();
+  dt.lineLimit = 1;
+  return dt;
+}
+
+function bindAction(stack, label, actionId) {
+  if (typeof stack.setAction === "function") {
+    stack.setAction(label, { id: actionId });
+  }
+  try {
+    stack.url = `${URLScheme.forRunningScript()}?action=${encodeURIComponent(actionId)}`;
+  } catch (e) {}
+}
+
+function addNavButton(parent, C, symbolNames, label, actionId, w = 24, h = 22) {
+  const btn = parent.addStack();
+  btn.size = new Size(w, h);
+  btn.cornerRadius = Math.min(w, h) / 2;
+  btn.backgroundColor = C.cardAlt;
+  btn.borderWidth = 0.8;
+  btn.borderColor = C.border;
+  btn.centerAlignContent();
+  btn.addSpacer();
+  addSymbol(btn, symbolNames, Math.max(8, Math.min(11, w * 0.42)), C.textSecondary, "bold");
+  btn.addSpacer();
+  bindAction(btn, label, actionId);
+}
+
+function getWidgetContentWidth(family) {
+  let screenWidth = 393;
+  try {
+    if (typeof Device !== "undefined" && typeof Device.screenSize === "function") {
+      screenWidth = Device.screenSize().width || 393;
+    }
+  } catch (e) {}
+  if (family === "small") return Math.round(screenWidth * 0.402) - 20;
+  if (family === "medium") return Math.round(screenWidth * 0.86) - 20;
+  if (family === "accessoryRectangular") return 156;
+  return Math.round(screenWidth * 0.86) - 26;
+}
+
+function getWidgetSize(family) {
+  let screenWidth = 393;
+  try {
+    if (typeof Device !== "undefined" && typeof Device.screenSize === "function") {
+      screenWidth = Device.screenSize().width || 393;
+    }
+  } catch (e) {}
+  if (family === "small") {
+    const side = Math.round(screenWidth * 0.402);
+    return new Size(side, side);
+  }
+  if (family === "medium") {
+    return new Size(Math.round(screenWidth * 0.86), Math.round(screenWidth * 0.40));
+  }
+  if (family === "accessoryRectangular") {
+    return new Size(172, 76);
+  }
+  return new Size(Math.round(screenWidth * 0.86), Math.round(screenWidth * 0.86 * 1.04));
+}
+
+function applyWidgetSurface(w, C, bgImage, family = "large") {
+  if (bgImage) {
+    w.backgroundImage = bgImage;
+    return;
+  }
+  try {
+    const size = getWidgetSize(family);
+    w.backgroundImage = drawAuroraBackground(size.width, size.height, C);
+  } catch (e) {
+    const grad = new LinearGradient();
+    grad.colors = [new Color(C.bg1), new Color(C.bg2)];
+    grad.locations = [0, 1];
+    grad.startPoint = new Point(0, 0);
+    grad.endPoint = new Point(1, 1);
+    w.backgroundGradient = grad;
+  }
+}
+
+function addGlassCard(parent, C, opts = {}) {
+  const card = parent.addStack();
+  card.layoutVertically();
+  card.setPadding(
+    opts.paddingTop ?? 9,
+    opts.paddingRight ?? 9,
+    opts.paddingBottom ?? 9,
+    opts.paddingLeft ?? 9
+  );
+  card.cornerRadius = opts.radius ?? 14;
+  card.backgroundColor = opts.backgroundColor || C.card;
+  card.borderWidth = opts.borderWidth ?? 0.8;
+  card.borderColor = opts.borderColor || C.border;
+  return card;
+}
+
+function addPill(parent, C, text, color, hex, opts = {}) {
+  const pill = parent.addStack();
+  pill.centerAlignContent();
+  pill.setPadding(opts.padV ?? 2, opts.padH ?? 6, opts.padV ?? 2, opts.padH ?? 6);
+  pill.cornerRadius = opts.radius ?? 7;
+  pill.backgroundColor = opts.backgroundColor || new Color(hex || C.accentHex, C.isLight ? 0.13 : 0.20);
+  if (opts.dot) {
+    const dot = pill.addStack();
+    dot.size = new Size(4, 4);
+    dot.cornerRadius = 2;
+    dot.backgroundColor = color;
+    pill.addSpacer(3);
+  }
+  const txt = pill.addText(text);
+  txt.font = opts.font || Font.boldSystemFont(8.5);
+  txt.textColor = color;
+  txt.lineLimit = 1;
+  txt.minimumScaleFactor = 0.7;
+  return pill;
+}
+
+function addStatTile(parent, C, opts = {}) {
+  const tile = parent.addStack();
+  tile.layoutVertically();
+  tile.setPadding(6, 7, 6, 7);
+  tile.cornerRadius = opts.radius ?? 11;
+  tile.backgroundColor = opts.backgroundColor || C.cardAlt;
+  tile.borderWidth = opts.borderWidth ?? 0.6;
+  tile.borderColor = opts.borderColor || C.border;
+  if (opts.width) tile.size = new Size(opts.width, 0);
+
+  const top = tile.addStack();
+  top.centerAlignContent();
+  if (opts.icon) {
+    addSymbol(top, opts.icon, opts.iconSize || 8.5, opts.color || C.accent, "bold");
+    top.addSpacer(3);
+  }
+  const label = top.addText(opts.label || "");
+  label.font = Font.semiboldSystemFont(opts.labelSize || 8);
+  label.textColor = C.textMuted;
+  label.lineLimit = 1;
+  label.minimumScaleFactor = 0.7;
+
+  tile.addSpacer(3);
+  const value = tile.addText(String(opts.value === undefined ? "—" : opts.value));
+  value.font = Font.boldSystemFont(opts.valueSize || 15);
+  value.textColor = opts.color || C.textPrimary;
+  value.lineLimit = 1;
+  value.minimumScaleFactor = 0.68;
+
+  if (opts.sub) {
+    tile.addSpacer(1);
+    const sub = tile.addText(opts.sub);
+    sub.font = Font.mediumSystemFont(opts.subSize || 7.5);
+    sub.textColor = C.textMuted;
+    sub.lineLimit = 1;
+    sub.minimumScaleFactor = 0.7;
+  }
+  return tile;
+}
+
+function addMetricRow(parent, C, opts = {}) {
+  const row = parent.addStack();
+  row.centerAlignContent();
+  if (opts.width) row.size = new Size(opts.width, 0);
+  if (opts.icon) {
+    addSymbol(row, opts.icon, opts.iconSize || 9, opts.color || C.accent, "bold");
+    row.addSpacer(4);
+  }
+  const label = row.addText(opts.label || "");
+  label.font = Font.mediumSystemFont(opts.labelSize || 8.5);
+  label.textColor = C.textMuted;
+  label.lineLimit = 1;
+  label.minimumScaleFactor = 0.7;
+  if (opts.width) row.addSpacer();
+  else row.addSpacer(6);
+  const value = row.addText(opts.value || "");
+  value.font = Font.boldSystemFont(opts.valueSize || 10);
+  value.textColor = opts.color || C.textPrimary;
+  value.lineLimit = 1;
+  value.minimumScaleFactor = 0.7;
+  return row;
+}
+
+function addHeaderBlock(parent, C, lang, opts = {}) {
+  const block = parent.addStack();
+  block.layoutVertically();
+
+  const row1 = block.addStack();
+  row1.centerAlignContent();
+  const titleBtn = row1.addStack();
+  titleBtn.centerAlignContent();
+  bindAction(titleBtn, t(lang, "returnToToday"), "today");
+  if (opts.night) {
+    addSymbol(titleBtn, ["moon.stars.fill", "moon.fill"], opts.titleSize ? 11 : 10, C.night, "bold");
+    titleBtn.addSpacer(4);
+  }
+  const title = titleBtn.addText(opts.title || "");
+  title.font = Font.boldSystemFont(opts.titleSize || 13);
+  title.textColor = C.textPrimary;
+  title.lineLimit = 1;
+  title.minimumScaleFactor = 0.72;
+  if (opts.subtitle) {
+    const sub = titleBtn.addText(` · ${opts.subtitle}`);
+    sub.font = Font.semiboldSystemFont((opts.titleSize || 13) - 2.5);
+    sub.textColor = opts.subtitleColor || C.textMuted;
+    sub.lineLimit = 1;
+    sub.minimumScaleFactor = 0.68;
+  }
+  row1.addSpacer();
+  const navSize = opts.navSize || 22;
+  addNavButton(row1, C, "chevron.left", t(lang, "back"), "prev", navSize, navSize - 2);
+  row1.addSpacer(3);
+  addNavButton(row1, C, "chevron.right", t(lang, "next"), "next", navSize, navSize - 2);
+
+  block.addSpacer(opts.gap ?? 3);
+  const row2 = block.addStack();
+  row2.centerAlignContent();
+  const date = row2.addText(opts.date || "");
+  date.font = Font.semiboldSystemFont(opts.dateSize || 9.5);
+  date.textColor = C.textSecondary;
+  date.lineLimit = 1;
+  date.minimumScaleFactor = 0.72;
+
+  if (opts.badge) {
+    row2.addSpacer(5);
+    addPill(row2, C, opts.badge.text, opts.badge.color, opts.badge.hex, {
+      padV: 1.5,
+      padH: 5,
+      font: Font.boldSystemFont(8)
+    });
+  }
+
+  if (opts.hasTimer && opts.targetTime) {
+    row2.addSpacer(3);
+    const timerPill = row2.addStack();
+    timerPill.setPadding(1, 4, 1, 4);
+    timerPill.cornerRadius = 5;
+    timerPill.backgroundColor = new Color(opts.badge ? opts.badge.hex : C.accentHex, C.isLight ? 0.14 : 0.22);
+    addTimerPill(timerPill, opts.targetTime, Font.boldSystemFont(8), opts.badge ? opts.badge.color : C.accent, 30, 11);
+  }
+
+  row2.addSpacer();
+
+  if (opts.streak > 0) {
+    addSymbol(row2, ["flame.fill"], 9, C.warning, "bold");
+    row2.addSpacer(2);
+    const streak = row2.addText(`${opts.streak}`);
+    streak.font = Font.boldSystemFont(8.5);
+    streak.textColor = C.warning;
+    row2.addSpacer(5);
+  }
+
+  if (opts.showBattery) {
+    addSymbol(row2, ["bolt.fill"], 8.5, C.success, "bold");
+    row2.addSpacer(2);
+    const battery = row2.addText(`${opts.battery}%`);
+    battery.font = Font.boldSystemFont(8.5);
+    battery.textColor = C.success;
+  }
+
+  return block;
+}
+
+function addFooterBar(parent, C, lang, opts = {}) {
+  const row = parent.addStack();
+  row.centerAlignContent();
+  if (opts.icon) {
+    addSymbol(row, opts.icon, opts.iconSize || 9, opts.color || C.textMuted, "bold");
+    row.addSpacer(4);
+  }
+  const text = row.addText(opts.text || "");
+  text.font = Font.mediumSystemFont(opts.size || 8.5);
+  text.textColor = opts.color || C.textMuted;
+  text.lineLimit = 1;
+  text.minimumScaleFactor = 0.7;
+  row.addSpacer();
+  if (opts.right) {
+    const right = row.addText(opts.right);
+    right.font = Font.semiboldSystemFont(opts.size || 8.5);
+    right.textColor = opts.rightColor || C.textSecondary;
+    right.lineLimit = 1;
+    right.minimumScaleFactor = 0.7;
+  }
+  bindAction(row, t(lang, "statsOpen"), "recap");
+  return row;
+}
+
+function getStatusBadgeInfo(state, targetDate, isViewingToday, lang, use12h, C) {
+  if (!isViewingToday) {
+    return {
+      hex: C.accentHex,
+      color: C.accent,
+      text: formatDayMonth(toISODate(targetDate), lang),
+      hasTimer: false
+    };
+  }
+  if (state.mode === "in_lesson" && state.lesson) {
+    return {
+      hex: C.successHex,
+      color: C.success,
+      text: t(lang, "badgeNow", formatTimeDisplay(state.lesson.end, use12h)),
+      hasTimer: Boolean(state.targetTime)
+    };
+  }
+  if (state.mode === "break" && state.activeBreak) {
+    return {
+      hex: C.warningHex,
+      color: C.warning,
+      text: t(lang, "badgeBreak", formatTimeDisplay(state.activeBreak.end, use12h)),
+      hasTimer: Boolean(state.targetTime)
+    };
+  }
+  if (state.mode === "before_first" && state.lesson) {
+    return {
+      hex: C.accentHex,
+      color: C.accent,
+      text: t(lang, "badgeBefore", formatTimeDisplay(state.lesson.start, use12h)),
+      hasTimer: Boolean(state.targetTime)
+    };
+  }
+  if (state.mode === "day_off") {
+    return {
+      hex: C.nightHex,
+      color: C.night,
+      text: t(lang, "badgeDayOff"),
+      hasTimer: false
+    };
+  }
+  return {
+    hex: C.nightHex,
+    color: C.night,
+    text: t(lang, "badgeDone"),
+    hasTimer: false
+  };
+}
+
+// ============================================================================
+// 12. WIDGET RENDERER (Aurora Glass, Weekend Recap, Lock Screen)
+// ============================================================================
+
+function getDisplayContext(store, now, targetDate, state, isNight) {
+  const lang = store.settings.language;
+  let date = targetDate;
+  let lessons = state.lessons || [];
+  let breaks = state.breaks || [];
+  let isNextDay = false;
+
+  if (isNight) {
+    const isMorning = now.getHours() < (store.settings.morningEndHour ?? 7);
+    const nextInfo = findNextSchoolDate(store, now, isMorning);
+    date = nextInfo.date;
+    lessons = nextInfo.resolved.lessons;
+    breaks = nextInfo.resolved.breaks;
+    isNextDay = true;
+  }
+
+  return {
+    date,
+    lessons,
+    breaks,
+    isNextDay,
+    iso: toISODate(date),
+    dayFull: I18N[lang].weekdaysFull[date.getDay()],
+    dayShort: I18N[lang].weekdaysShort[date.getDay()]
+  };
+}
+
+function getLessonColor(lesson, C) {
+  return new Color(adaptSubjectColorHex(lesson ? lesson.color : "#38BDF8", C.isLight));
+}
+
+function getMinutesUntil(target, now) {
+  if (!target) return 0;
+  return Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 60000));
+}
+
+function getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C) {
+  const lang = store.settings.language;
+  if (isNight) {
+    return { hex: C.nightHex, color: C.night, text: t(lang, "badgeNight"), hasTimer: false };
+  }
+  return getStatusBadgeInfo(state, targetDate, isViewingToday, lang, store.settings.use12Hour, C);
+}
+
+function getMinuteUnit(lang) {
+  return lang === "es" ? "min" : "хв";
+}
+
+function getNextDeadlineInfo(tasks, upcoming, lang) {
+  if (tasks[0]) {
+    return {
+      icon: ["pin.fill", "checkmark.circle"],
+      color: "warning",
+      text: `${formatDayMonth(tasks[0].dateISO, lang)} · ${tasks[0].title}`
+    };
+  }
+  if (upcoming[0]) {
+    return {
+      icon: ["graduationcap.fill", "book.fill"],
+      color: "accent",
+      text: `${formatDayMonth(upcoming[0].dateISO, lang)} · ${upcoming[0].subject}`
+    };
+  }
+  return { icon: ["calendar"], color: "muted", text: t(lang, "statsNoData") };
+}
+
+function addTasksCard(parent, C, lang, tasks, use12h, opts = {}) {
+  const card = addGlassCard(parent, C, {
+    radius: opts.radius || 12,
+    paddingTop: opts.padding || 7,
+    paddingBottom: opts.padding || 7,
+    paddingLeft: opts.padding || 7,
+    paddingRight: opts.padding || 7
+  });
+
+  const head = card.addStack();
+  head.centerAlignContent();
+  addSymbol(head, ["checklist", "pin.fill"], opts.headSize || 9, C.warning, "bold");
+  head.addSpacer(4);
+  const title = head.addText(`${t(lang, "statsTasks")} (${tasks.length})`);
+  title.font = Font.boldSystemFont(opts.headSize || 9);
+  title.textColor = C.textPrimary;
+  title.lineLimit = 1;
+  head.addSpacer();
+  if (tasks.length > 0) {
+    const live = head.addText(`${tasks.length}`);
+    live.font = Font.boldSystemFont(opts.headSize || 9);
+    live.textColor = C.warning;
+  }
+
+  card.addSpacer(opts.gap || 4);
+
+  if (!tasks.length) {
+    const empty = card.addText(t(lang, "noActiveTasks"));
+    empty.font = Font.mediumSystemFont(opts.emptySize || 8);
+    empty.textColor = C.textMuted;
+    empty.lineLimit = 1;
+    return card;
+  }
+
+  const visible = tasks.slice(0, opts.max || 2);
+  visible.forEach((task, index) => {
+    const row = card.addStack();
+    row.layoutHorizontally();
+    row.centerAlignContent();
+    row.setPadding(opts.rowPadV || 3, 5, opts.rowPadV || 3, 5);
+    row.cornerRadius = 7;
+    row.backgroundColor = index === 0 ? new Color(C.warningHex, C.isLight ? 0.10 : 0.14) : C.cardAlt;
+    if (index === 0) {
+      row.borderWidth = 0.6;
+      row.borderColor = new Color(C.warningHex, 0.42);
+    }
+
+    const info = row.addStack();
+    info.layoutVertically();
+    const taskTitle = info.addText(task.title);
+    taskTitle.font = Font.semiboldSystemFont(opts.titleSize || 9);
+    taskTitle.textColor = C.textPrimary;
+    taskTitle.lineLimit = 1;
+    taskTitle.minimumScaleFactor = 0.68;
+    info.addSpacer(1);
+    const meta = info.addText(
+      `${formatDayMonth(task.dateISO, lang)} · ${formatTimeDisplay(task.dueTime, use12h)}${task.subject ? ` · ${task.subject}` : ""}`
+    );
+    meta.font = Font.regularSystemFont(opts.subSize || 7);
+    meta.textColor = index === 0 ? C.warning : C.textMuted;
+    meta.lineLimit = 1;
+    meta.minimumScaleFactor = 0.68;
+
+    row.addSpacer();
+
+    const check = row.addStack();
+    const checkSize = opts.checkSize || 17;
+    check.size = new Size(checkSize, checkSize);
+    check.cornerRadius = checkSize / 2;
+    check.backgroundColor = new Color(C.successHex, C.isLight ? 0.14 : 0.22);
+    check.centerAlignContent();
+    addSymbol(check, ["checkmark"], opts.checkIcon || 8, C.success, "bold");
+    bindAction(check, t(lang, "statsQuickDone"), `done:${task.id}`);
+
+    if (index < visible.length - 1) card.addSpacer(opts.rowGap || 3);
+  });
+
+  return card;
+}
+
+function addExamsCard(parent, C, lang, upcoming, avg, lastGraded, opts = {}) {
+  const card = addGlassCard(parent, C, {
+    radius: opts.radius || 12,
+    paddingTop: opts.padding || 7,
+    paddingBottom: opts.padding || 7,
+    paddingLeft: opts.padding || 7,
+    paddingRight: opts.padding || 7
+  });
+
+  const head = card.addStack();
+  head.centerAlignContent();
+  addSymbol(head, ["graduationcap.fill", "book.fill"], opts.headSize || 9, C.accent, "bold");
+  head.addSpacer(4);
+  const title = head.addText(`${t(lang, "statsExams")} (${upcoming.length})`);
+  title.font = Font.boldSystemFont(opts.headSize || 9);
+  title.textColor = C.textPrimary;
+  title.lineLimit = 1;
+  head.addSpacer();
+  if (avg) {
+    addPill(head, C, t(lang, "avgGradeShort", avg), C.success, C.successHex, {
+      padV: 1,
+      padH: 4,
+      font: Font.boldSystemFont(7)
+    });
+  }
+
+  card.addSpacer(opts.gap || 4);
+
+  if (!upcoming.length) {
+    const empty = card.addText(lastGraded ? t(lang, "lastGradeInfo", lastGraded.subject, lastGraded.grade) : t(lang, "noUpcomingExams"));
+    empty.font = Font.mediumSystemFont(opts.emptySize || 8);
+    empty.textColor = C.textMuted;
+    empty.lineLimit = 1;
+    empty.minimumScaleFactor = 0.7;
+    return card;
+  }
+
+  const visible = upcoming.slice(0, opts.max || 1);
+  visible.forEach((exam, index) => {
+    const row = card.addStack();
+    row.centerAlignContent();
+    row.setPadding(opts.rowPadV || 3, 5, opts.rowPadV || 3, 5);
+    row.cornerRadius = 7;
+    row.backgroundColor = C.cardAlt;
+    if (index === 0) {
+      row.borderWidth = 0.5;
+      row.borderColor = new Color(C.accentHex, 0.38);
+    }
+    const subject = row.addText(exam.subject);
+    subject.font = Font.semiboldSystemFont(opts.titleSize || 8.5);
+    subject.textColor = C.textPrimary;
+    subject.lineLimit = 1;
+    subject.minimumScaleFactor = 0.68;
+    row.addSpacer(4);
+    const date = row.addText(formatDayMonth(exam.dateISO, lang));
+    date.font = Font.boldSystemFont(opts.dateSize || 8);
+    date.textColor = index === 0 ? C.accent : C.textMuted;
+    if (index < visible.length - 1) card.addSpacer(3);
+  });
+
+  return card;
+}
+
+function addTimelineCard(parent, C, lang, lessons, breaks, state, isNight, isViewingToday, use12h, opts = {}) {
+  const card = addGlassCard(parent, C, {
+    radius: opts.radius || 13,
+    paddingTop: opts.padding || 8,
+    paddingBottom: opts.padding || 8,
+    paddingLeft: opts.padding || 8,
+    paddingRight: opts.padding || 8
+  });
+
+  const head = card.addStack();
+  head.centerAlignContent();
+  addSymbol(head, ["clock.fill", "calendar"], opts.headSize || 9, C.accent, "bold");
+  head.addSpacer(4);
+  const title = head.addText(t(lang, "statsLessons"));
+  title.font = Font.boldSystemFont(opts.headSize || 9);
+  title.textColor = C.textPrimary;
+  title.lineLimit = 1;
+  head.addSpacer();
+  const count = head.addText(`${lessons.length}`);
+  count.font = Font.boldSystemFont(opts.headSize || 9);
+  count.textColor = C.accent;
+
+  card.addSpacer(opts.gap || 4);
+
+  if (!lessons.length) {
+    const empty = card.addText(t(lang, "freeDayTitle"));
+    empty.font = Font.semiboldSystemFont(opts.rowSize || 9);
+    empty.textColor = C.textMuted;
+    empty.lineLimit = 1;
+    return card;
+  }
+
+  const max = opts.max || 6;
+  const visible = lessons.slice(0, max);
+
+  visible.forEach((lesson, index) => {
+    const sCol = getLessonColor(lesson, C);
+    const isNow = !isNight && isViewingToday && state.mode === "in_lesson" && state.lesson && state.lesson.slot === lesson.slot;
+    const row = card.addStack();
+    row.centerAlignContent();
+    row.setPadding(opts.rowPadV || 2.5, 5, opts.rowPadV || 2.5, 5);
+    row.cornerRadius = 7;
+    if (isNow) {
+      row.backgroundColor = new Color(sCol.hex, C.isLight ? 0.16 : 0.24);
+      row.borderWidth = 0.8;
+      row.borderColor = new Color(sCol.hex, 0.75);
+    }
+
+    const dot = row.addStack();
+    dot.size = new Size(4.5, 4.5);
+    dot.cornerRadius = 2.25;
+    dot.backgroundColor = sCol;
+    row.addSpacer(4);
+
+    const num = row.addText(`${lesson.slot}`);
+    num.font = Font.boldSystemFont(opts.rowSize || 8.5);
+    num.textColor = sCol;
+    row.addSpacer(4);
+
+    const time = row.addText(formatTimeDisplay(lesson.start, use12h));
+    time.font = Font.mediumSystemFont(opts.timeSize || 8);
+    time.textColor = C.textMuted;
+    time.lineLimit = 1;
+    row.addSpacer(4);
+
+    const subject = row.addText(lesson.subject);
+    subject.font = isNow ? Font.boldSystemFont(opts.rowSize || 8.5) : Font.semiboldSystemFont(opts.rowSize || 8.5);
+    subject.textColor = C.textPrimary;
+    subject.lineLimit = 1;
+    subject.minimumScaleFactor = 0.62;
+    row.addSpacer();
+
+    if (isNow) {
+      const live = row.addText("●");
+      live.font = Font.boldSystemFont(6);
+      live.textColor = sCol;
+    }
+
+    if (index < visible.length - 1) card.addSpacer(opts.rowGap || 2);
+
+    const brk = (breaks || []).find(item => item.afterSlot === lesson.slot);
+    if (brk && opts.showBreaks !== false) {
+      card.addSpacer(2);
+      const breakRow = card.addStack();
+      breakRow.centerAlignContent();
+      breakRow.setPadding(1.5, 5, 1.5, 5);
+      breakRow.cornerRadius = 6;
+      breakRow.backgroundColor = new Color(C.warningHex, C.isLight ? 0.10 : 0.14);
+      addSymbol(breakRow, ["cup.and.saucer.fill", "pause.circle.fill"], 7.5, C.warning, "bold");
+      breakRow.addSpacer(4);
+      const label = breakRow.addText(brk.label || t(lang, "statsBreak"));
+      label.font = Font.semiboldSystemFont(7.5);
+      label.textColor = C.warning;
+      label.lineLimit = 1;
+      breakRow.addSpacer();
+      const timeRange = breakRow.addText(`${formatTimeDisplay(brk.start, false)}–${formatTimeDisplay(brk.end, false)}`);
+      timeRange.font = Font.mediumSystemFont(7);
+      timeRange.textColor = C.warning;
+    }
+  });
+
+  if (opts.showMore !== false && lessons.length > max) {
+    card.addSpacer(2);
+    const more = card.addText(`+${lessons.length - max}`);
+    more.font = Font.mediumSystemFont(7.5);
+    more.textColor = C.textMuted;
+  }
+
+  return card;
+}
+
+function addNextDayCard(parent, C, lang, store, fromDate, use12h, opts = {}) {
+  const info = findNextSchoolDate(store, fromDate, false);
+  const lessons = info.resolved.lessons;
+  const first = lessons[0] || null;
+
+  const card = addGlassCard(parent, C, {
+    radius: opts.radius || 12,
+    paddingTop: opts.padding || 6,
+    paddingBottom: opts.padding || 6,
+    paddingLeft: opts.padding || 8,
+    paddingRight: opts.padding || 8
+  });
+
+  const head = card.addStack();
+  head.centerAlignContent();
+  addSymbol(head, ["calendar"], opts.headSize || 8.5, C.night, "bold");
+  head.addSpacer(3);
+  const title = head.addText(
+    `${I18N[lang].weekdaysShort[info.date.getDay()]}${first ? ` · ${formatTimeDisplay(first.start, use12h)}` : ""}`
+  );
+  title.font = Font.boldSystemFont(opts.headSize || 8.5);
+  title.textColor = C.night;
+  title.lineLimit = 1;
+
+  card.addSpacer(3);
+
+  if (first) {
+    const subject = card.addText(first.subject);
+    subject.font = Font.boldSystemFont(opts.titleSize || 9.5);
+    subject.textColor = C.textPrimary;
+    subject.lineLimit = 1;
+    subject.minimumScaleFactor = 0.7;
+    card.addSpacer(1);
+    const rest = lessons.slice(1, 3).map(lesson => lesson.subject).join(" · ") || t(lang, "statsNextLesson");
+    const sub = card.addText(rest);
+    sub.font = Font.mediumSystemFont(opts.subSize || 7);
+    sub.textColor = C.textMuted;
+    sub.lineLimit = 1;
+  } else {
+    const empty = card.addText(t(lang, "freeDaySubtitle"));
+    empty.font = Font.mediumSystemFont(opts.subSize || 8);
+    empty.textColor = C.textMuted;
+    empty.lineLimit = 2;
+  }
+
+  return card;
+}
+
+// ---------------------------------------------------------------------------
+// Weekend recap renderers
+// ---------------------------------------------------------------------------
+
+function renderWeekendRecapSmall(store, now, C, bgImage) {
+  const w = new ListWidget();
+  w.setPadding(10, 10, 10, 10);
+  w.url = URLScheme.forRunningScript();
+  applyWidgetSurface(w, C, bgImage, "small");
+
+  const lang = store.settings.language;
+  const stats = computeWeekStats(store, now);
+  const contentW = getWidgetContentWidth("small");
+
+  const header = w.addStack();
+  header.centerAlignContent();
+  addSymbol(header, ["chart.bar.fill", "chart.bar.xaxis"], 9, C.accent, "bold");
+  header.addSpacer(3);
+  const title = header.addText(t(lang, "statsWeekNumber", stats.weekNumber));
+  title.font = Font.boldSystemFont(9.5);
+  title.textColor = C.textPrimary;
+  title.lineLimit = 1;
+  header.addSpacer();
+  addPill(header, C, t(lang, "statsWeekendBadge"), C.night, C.nightHex, {
+    padV: 1,
+    padH: 4,
+    font: Font.boldSystemFont(6)
+  });
+
+  w.addSpacer(4);
+
+  const hero = w.addStack();
+  hero.layoutHorizontally();
+  hero.centerAlignContent();
+
+  const ring = hero.addImage(drawRing(48, stats.goalRate, C.accent, C.trackBg, {
+    label: `${stats.doneThisWeek.length}`,
+    sublabel: `/${stats.taskGoal}`,
+    labelColor: C.textPrimary,
+    subLabelColor: C.textMuted,
+    thickness: 3.8,
+    labelSize: 15,
+    subLabelSize: 7
+  }));
+  ring.imageSize = new Size(48, 48);
+  hero.addSpacer(7);
+
+  const info = hero.addStack();
+  info.layoutVertically();
+  const cap = info.addText(t(lang, "statsTasksDone"));
+  cap.font = Font.semiboldSystemFont(7);
+  cap.textColor = C.textMuted;
+  cap.lineLimit = 1;
+  info.addSpacer(1);
+  const big = info.addText(`${stats.doneThisWeek.length}/${stats.taskGoal}`);
+  big.font = Font.boldSystemFont(15);
+  big.textColor = C.textPrimary;
+  big.lineLimit = 1;
+  info.addSpacer(1);
+  const streakText = info.addText(stats.streak > 0 ? `🔥 ${stats.streak}` : stats.loadLabel);
+  streakText.font = Font.mediumSystemFont(7);
+  streakText.textColor = stats.streak > 0 ? C.warning : C.textMuted;
+  streakText.lineLimit = 1;
+
+  w.addSpacer(4);
+
+  const row = w.addStack();
+  row.layoutHorizontally();
+  row.centerAlignContent();
+  const half = Math.floor((contentW - 4) / 2);
+  addStatTile(row, C, {
+    width: half,
+    icon: ["graduationcap.fill"],
+    label: t(lang, "statsExams"),
+    value: `${stats.weekExams.length}`,
+    sub: stats.weekAvg ? `${t(lang, "statsAvg")} ${stats.weekAvg}` : t(lang, "statsNoGrades"),
+    color: C.accent,
+    valueSize: 10.5,
+    labelSize: 6,
+    subSize: 5.5
+  });
+  row.addSpacer(4);
+  addStatTile(row, C, {
+    width: half,
+    icon: ["clock.fill"],
+    label: t(lang, "statsLessons"),
+    value: `${stats.lessonsTotal}`,
+    sub: `${stats.hours.toFixed(1)} ${lang === "es" ? "h" : "год"}`,
+    color: C.night,
+    valueSize: 10.5,
+    labelSize: 6,
+    subSize: 5.5
+  });
+
+  w.addSpacer();
+
+  const loadRow = w.addStack();
+  loadRow.centerAlignContent();
+  const loadText = loadRow.addText(`${t(lang, "statsLoad")} ${stats.loadPercent}%`);
+  loadText.font = Font.boldSystemFont(7);
+  loadText.textColor = getLoadColor(stats.loadPercent, C);
+  loadText.lineLimit = 1;
+  loadRow.addSpacer();
+  const loadLabel = loadRow.addText(stats.loadLabel);
+  loadLabel.font = Font.mediumSystemFont(7);
+  loadLabel.textColor = C.textMuted;
+
+  w.addSpacer(2);
+  const bar = w.addImage(drawSegmentedBar(contentW, 3.5, stats.loadPercent / 100, C, 10));
+  bar.imageSize = new Size(contentW, 3.5);
+  bindAction(w, t(lang, "statsOpen"), "recap");
+
+  return w;
+}
+
+function renderWeekendRecapMedium(store, now, C, bgImage) {
+  const w = new ListWidget();
+  w.setPadding(9, 10, 9, 10);
+  w.url = URLScheme.forRunningScript();
+  applyWidgetSurface(w, C, bgImage, "medium");
+
+  const lang = store.settings.language;
+  const stats = computeWeekStats(store, now);
+  const contentW = getWidgetContentWidth("medium");
+
+  const header = w.addStack();
+  header.centerAlignContent();
+  addSymbol(header, ["chart.bar.fill", "chart.bar.xaxis"], 10, C.accent, "bold");
+  header.addSpacer(4);
+  const title = header.addText(`${t(lang, "statsWeekRecap")} · ${t(lang, "statsWeekNumber", stats.weekNumber)}`);
+  title.font = Font.boldSystemFont(10.5);
+  title.textColor = C.textPrimary;
+  title.lineLimit = 1;
+  header.addSpacer();
+  addPill(header, C, t(lang, "statsWeekendBadge"), C.night, C.nightHex, {
+    padV: 1,
+    padH: 4,
+    font: Font.boldSystemFont(7)
+  });
+  header.addSpacer(4);
+  addNavButton(header, C, "chevron.left", t(lang, "back"), "prev", 19, 17);
+  header.addSpacer(2);
+  addNavButton(header, C, "chevron.right", t(lang, "next"), "next", 19, 17);
+
+  w.addSpacer(4);
+
+  const body = w.addStack();
+  body.layoutHorizontally();
+  body.centerAlignContent();
+
+  const ring = body.addImage(drawRing(52, stats.goalRate, C.accent, C.trackBg, {
+    label: `${stats.doneThisWeek.length}`,
+    sublabel: `/${stats.taskGoal}`,
+    labelColor: C.textPrimary,
+    subLabelColor: C.textMuted,
+    thickness: 4,
+    labelSize: 15,
+    subLabelSize: 7.5
+  }));
+  ring.imageSize = new Size(52, 52);
+  body.addSpacer(8);
+
+  const info = body.addStack();
+  info.layoutVertically();
+  info.size = new Size(150, 0);
+  addMetricRow(info, C, {
+    icon: ["checkmark.circle.fill"],
+    label: t(lang, "statsTasksDone"),
+    value: `${stats.doneThisWeek.length}`,
+    color: C.success,
+    labelSize: 8,
+    valueSize: 9.5,
+    width: 150
+  });
+  info.addSpacer(2);
+  addMetricRow(info, C, {
+    icon: ["graduationcap.fill"],
+    label: t(lang, "statsExams"),
+    value: `${stats.weekExams.length}${stats.weekAvg ? ` · ${stats.weekAvg}` : ""}`,
+    color: C.accent,
+    labelSize: 8,
+    valueSize: 9.5,
+    width: 150
+  });
+  info.addSpacer(2);
+  addMetricRow(info, C, {
+    icon: ["clock.fill"],
+    label: t(lang, "statsLessons"),
+    value: `${stats.lessonsTotal} · ${stats.hours.toFixed(1)} ${lang === "es" ? "h" : "год"}`,
+    color: C.night,
+    labelSize: 8,
+    valueSize: 9.5,
+    width: 150
+  });
+
+  body.addSpacer(8);
+
+  const loadBox = body.addStack();
+  loadBox.layoutVertically();
+  const percent = loadBox.addText(`${stats.loadPercent}%`);
+  percent.font = Font.boldSystemFont(16);
+  percent.textColor = getLoadColor(stats.loadPercent, C);
+  percent.lineLimit = 1;
+  const loadLabel = loadBox.addText(stats.loadLabel);
+  loadLabel.font = Font.mediumSystemFont(7);
+  loadLabel.textColor = C.textMuted;
+  loadLabel.lineLimit = 1;
+  loadBox.addSpacer(2);
+  const loadBar = loadBox.addImage(drawSegmentedBar(52, 4, stats.loadPercent / 100, C, 8));
+  loadBar.imageSize = new Size(52, 4);
+
+  w.addSpacer(4);
+
+  const heat = w.addImage(drawHeatStrip(contentW, 26, stats.days, C));
+  heat.imageSize = new Size(contentW, 26);
+
+  w.addSpacer();
+
+  addFooterBar(w, C, lang, {
+    icon: ["calendar"],
+    text: t(lang, "statsNextWeekValue", stats.nextLessons, stats.nextExamsCount),
+    color: C.night,
+    size: 8,
+    right: t(lang, "statsRecapHint")
+  });
+
+  return w;
+}
+
+function renderWeekendRecapLarge(store, now, C, bgImage) {
+  const w = new ListWidget();
+  w.setPadding(12, 12, 12, 12);
+  w.url = URLScheme.forRunningScript();
+  applyWidgetSurface(w, C, bgImage, "large");
+
+  const lang = store.settings.language;
+  const stats = computeWeekStats(store, now);
+  const contentW = getWidgetContentWidth("large");
+  const groupName = store.profile.group || t(lang, "defaultPlannerTitle");
+  const bat = Device.batteryLevel() >= 0 ? Math.round(Device.batteryLevel() * 100) : 100;
+  const loadColor = getLoadColor(stats.loadPercent, C);
+
+  const header = w.addStack();
+  header.layoutVertically();
+  const row1 = header.addStack();
+  row1.centerAlignContent();
+  const titleBtn = row1.addStack();
+  titleBtn.centerAlignContent();
+  bindAction(titleBtn, t(lang, "statsOpen"), "recap");
+  addSymbol(titleBtn, ["chart.bar.fill", "chart.bar.xaxis"], 11, C.accent, "bold");
+  titleBtn.addSpacer(4);
+  const title = titleBtn.addText(t(lang, "statsWeekRecap"));
+  title.font = Font.boldSystemFont(13);
+  title.textColor = C.textPrimary;
+  title.lineLimit = 1;
+  const week = titleBtn.addText(` · ${t(lang, "statsWeekNumber", stats.weekNumber)}`);
+  week.font = Font.semiboldSystemFont(9.5);
+  week.textColor = C.accent;
+  week.lineLimit = 1;
+  row1.addSpacer();
+  addNavButton(row1, C, "chevron.left", t(lang, "back"), "prev", 22, 20);
+  row1.addSpacer(3);
+  addNavButton(row1, C, "chevron.right", t(lang, "next"), "next", 22, 20);
+
+  header.addSpacer(2);
+  const row2 = header.addStack();
+  row2.centerAlignContent();
+  const date = row2.addText(`${formatWeekRangeLabel(stats.range, lang)} · ${groupName}`);
+  date.font = Font.semiboldSystemFont(9);
+  date.textColor = C.textMuted;
+  date.lineLimit = 1;
+  row2.addSpacer(5);
+  addPill(row2, C, t(lang, "statsWeekendBadge"), C.night, C.nightHex, {
+    padV: 1.5,
+    padH: 5,
+    font: Font.boldSystemFont(7.5)
+  });
+  row2.addSpacer();
+  if (store.settings.showBattery) {
+    addSymbol(row2, ["bolt.fill"], 8.5, C.success, "bold");
+    row2.addSpacer(2);
+    const battery = row2.addText(`${bat}%`);
+    battery.font = Font.boldSystemFont(8.5);
+    battery.textColor = C.success;
+  }
+
+  w.addSpacer(6);
+
+  const hero = addGlassCard(w, C, {
+    radius: 16,
+    paddingTop: 7,
+    paddingBottom: 7,
+    paddingLeft: 10,
+    paddingRight: 10
+  });
+  hero.layoutHorizontally();
+  hero.centerAlignContent();
+
+  const ring = hero.addImage(drawRing(66, stats.goalRate, C.accent, C.trackBg, {
+    label: `${stats.doneThisWeek.length}`,
+    sublabel: `/${stats.taskGoal}`,
+    labelColor: C.textPrimary,
+    subLabelColor: C.textMuted,
+    thickness: 4.6,
+    labelSize: 18,
+    subLabelSize: 8.5
+  }));
+  ring.imageSize = new Size(66, 66);
+  hero.addSpacer(10);
+
+  const heroInfo = hero.addStack();
+  heroInfo.layoutVertically();
+  const heroInfoW = Math.max(120, contentW - 20 - 66 - 10);
+  heroInfo.size = new Size(heroInfoW, 0);
+  addMetricRow(heroInfo, C, {
+    icon: ["checkmark.circle.fill"],
+    label: t(lang, "statsTasksDone"),
+    value: `${stats.doneThisWeek.length}`,
+    color: C.success,
+    width: heroInfoW
+  });
+  heroInfo.addSpacer(4);
+  addMetricRow(heroInfo, C, {
+    icon: ["graduationcap.fill"],
+    label: t(lang, "statsExamsWeek"),
+    value: `${stats.weekExams.length}${stats.weekAvg ? ` · ${stats.weekAvg}` : ""}`,
+    color: C.accent,
+    width: heroInfoW
+  });
+  heroInfo.addSpacer(4);
+  addMetricRow(heroInfo, C, {
+    icon: ["clock.fill"],
+    label: t(lang, "statsLessons"),
+    value: `${stats.lessonsTotal} · ${stats.hours.toFixed(1)} ${lang === "es" ? "h" : "год"}`,
+    color: C.night,
+    width: heroInfoW
+  });
+  heroInfo.addSpacer(4);
+  const momentum = heroInfo.addText(getMomentumLabel(stats, lang));
+  momentum.font = Font.mediumSystemFont(7.5);
+  momentum.textColor = stats.momentum >= 0 ? C.success : C.warning;
+  momentum.lineLimit = 1;
+
+  w.addSpacer(5);
+
+  const loadCard = addGlassCard(w, C, {
+    radius: 13,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingLeft: 9,
+    paddingRight: 9
+  });
+  const loadHead = loadCard.addStack();
+  loadHead.centerAlignContent();
+  addSymbol(loadHead, ["bolt.fill"], 9, loadColor, "bold");
+  loadHead.addSpacer(4);
+  const loadTitle = loadHead.addText(t(lang, "statsWeekLoad"));
+  loadTitle.font = Font.boldSystemFont(9);
+  loadTitle.textColor = C.textPrimary;
+  loadTitle.lineLimit = 1;
+  loadHead.addSpacer();
+  const loadPct = loadHead.addText(`${stats.loadPercent}%`);
+  loadPct.font = Font.boldSystemFont(10);
+  loadPct.textColor = loadColor;
+  loadHead.addSpacer(4);
+  const loadLabel = loadHead.addText(stats.loadLabel);
+  loadLabel.font = Font.mediumSystemFont(8);
+  loadLabel.textColor = C.textMuted;
+
+  loadCard.addSpacer(4);
+  const bar = loadCard.addImage(drawSegmentedBar(contentW - 18, 6, stats.loadPercent / 100, C));
+  bar.imageSize = new Size(contentW - 18, 6);
+  loadCard.addSpacer(3);
+
+  const loadSub = loadCard.addStack();
+  loadSub.centerAlignContent();
+  const busiest = stats.busiestDay
+    ? `${t(lang, "statsBusiest")}: ${I18N[lang].weekdaysShort[stats.busiestDay.date.getDay()]} (${stats.busiestDay.lessons.length})`
+    : t(lang, "statsEmptyWeek");
+  const busiestText = loadSub.addText(busiest);
+  busiestText.font = Font.mediumSystemFont(7.5);
+  busiestText.textColor = C.textMuted;
+  busiestText.lineLimit = 1;
+  loadSub.addSpacer();
+  const streakText = loadSub.addText(`${t(lang, "statsStreak")}: ${stats.streak}`);
+  streakText.font = Font.boldSystemFont(7.5);
+  streakText.textColor = C.warning;
+
+  w.addSpacer(5);
+
+  const heatCard = addGlassCard(w, C, {
+    radius: 13,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingLeft: 9,
+    paddingRight: 9
+  });
+  const heatHead = heatCard.addStack();
+  heatHead.centerAlignContent();
+  addSymbol(heatHead, ["chart.bar.xaxis", "chart.bar.fill"], 8.5, C.accent, "bold");
+  heatHead.addSpacer(4);
+  const heatTitle = heatHead.addText(t(lang, "statsHeat"));
+  heatTitle.font = Font.boldSystemFont(8.5);
+  heatTitle.textColor = C.textPrimary;
+  heatTitle.lineLimit = 1;
+  heatHead.addSpacer();
+  const heatSub = heatHead.addText(`${stats.schoolDays} ${t(lang, "statsDays")} · ${stats.freeDays} ${t(lang, "statsFreeDays").toLowerCase()}`);
+  heatSub.font = Font.mediumSystemFont(7.5);
+  heatSub.textColor = C.textMuted;
+  heatCard.addSpacer(3);
+  const heat = heatCard.addImage(drawHeatStrip(contentW - 18, 28, stats.days, C));
+  heat.imageSize = new Size(contentW - 18, 28);
+
+  w.addSpacer(5);
+
+  const bottom = w.addStack();
+  bottom.layoutHorizontally();
+  const halfW = Math.floor((contentW - 6) / 2);
+  const left = bottom.addStack();
+  left.layoutVertically();
+  left.size = new Size(halfW, 0);
+  const right = bottom.addStack();
+  right.layoutVertically();
+  right.size = new Size(halfW, 0);
+
+  const nextCard = addGlassCard(left, C, {
+    radius: 12,
+    paddingTop: 5,
+    paddingBottom: 5,
+    paddingLeft: 8,
+    paddingRight: 8
+  });
+  const nextHead = nextCard.addStack();
+  nextHead.centerAlignContent();
+  addSymbol(nextHead, ["calendar"], 8.5, C.night, "bold");
+  nextHead.addSpacer(3);
+  const nextTitle = nextHead.addText(t(lang, "statsNextWeek"));
+  nextTitle.font = Font.boldSystemFont(8.5);
+  nextTitle.textColor = C.night;
+  nextTitle.lineLimit = 1;
+  nextCard.addSpacer(3);
+  const nextValue = nextCard.addText(t(lang, "statsNextWeekValue", stats.nextLessons, stats.nextExamsCount));
+  nextValue.font = Font.boldSystemFont(11);
+  nextValue.textColor = C.textPrimary;
+  nextValue.lineLimit = 1;
+  nextCard.addSpacer(2);
+  const nextSchool = findNextSchoolDate(store, stats.range.end, false);
+  const nextFirst = nextSchool.resolved.lessons[0] || null;
+  const nextSub = nextCard.addText(nextFirst ? `${I18N[lang].weekdaysShort[nextSchool.date.getDay()]} · ${nextFirst.subject}` : t(lang, "statsNoSchedule"));
+  nextSub.font = Font.mediumSystemFont(7.5);
+  nextSub.textColor = C.textMuted;
+  nextSub.lineLimit = 1;
+
+  const focusCard = addGlassCard(right, C, {
+    radius: 12,
+    paddingTop: 5,
+    paddingBottom: 5,
+    paddingLeft: 8,
+    paddingRight: 8
+  });
+  const focusHead = focusCard.addStack();
+  focusHead.centerAlignContent();
+  addSymbol(focusHead, ["target", "scope"], 8.5, C.warning, "bold");
+  focusHead.addSpacer(3);
+  const focusTitle = focusHead.addText(t(lang, "statsFocus"));
+  focusTitle.font = Font.boldSystemFont(8.5);
+  focusTitle.textColor = C.warning;
+  focusTitle.lineLimit = 1;
+  focusCard.addSpacer(3);
+  const focusValue = focusCard.addText(stats.topSubject || t(lang, "statsNoData"));
+  focusValue.font = Font.boldSystemFont(10);
+  focusValue.textColor = C.textPrimary;
+  focusValue.lineLimit = 1;
+  focusValue.minimumScaleFactor = 0.7;
+  focusCard.addSpacer(2);
+  const focusText = focusCard.addText(getWeekMotivation(stats, lang));
+  focusText.font = Font.mediumSystemFont(7);
+  focusText.textColor = C.textMuted;
+  focusText.lineLimit = 2;
+
+  w.addSpacer();
+  addFooterBar(w, C, lang, {
+    icon: ["chart.bar.fill"],
+    text: t(lang, "statsRecapHint"),
+    color: C.accent,
+    size: 8.5,
+    right: stats.momentum !== 0 ? getMomentumLabel(stats, lang) : "",
+    rightColor: stats.momentum >= 0 ? C.success : C.warning
+  });
+
+  return w;
+}
+
+// ---------------------------------------------------------------------------
+// Lock screen widgets
+// ---------------------------------------------------------------------------
+
+function renderLockScreenWidget(store, now, state, isNight, family, C) {
+  const w = new ListWidget();
+  const lang = store.settings.language;
+  const use12h = store.settings.use12Hour;
+  const isRecap = shouldShowWeekendRecap(store, now);
+  const stats = computeWeekStats(store, now);
+  const display = getDisplayContext(store, now, now, state, isNight);
+  const nextInfo = findNextSchoolDate(store, now, isNight && now.getHours() < (store.settings.morningEndHour ?? 7));
+  const nextFirst = nextInfo.resolved.lessons[0] || null;
+  const nextDayShort = I18N[lang].weekdaysShort[nextInfo.date.getDay()];
+
+  if (family === "accessoryInline") {
+    let line = "";
+    if (isRecap) {
+      line = `${t(lang, "statsWeekNumber", stats.weekNumber)} · ${stats.doneThisWeek.length}/${stats.taskGoal} · ${t(lang, "statsExamsShort", stats.weekExams.length)}`;
+    } else if (!isNight && state.mode === "in_lesson" && state.lesson) {
+      line = `${state.lesson.subject} · ${formatTimeDisplay(state.lesson.end, use12h)}`;
+    } else if (!isNight && state.mode === "break" && state.activeBreak) {
+      line = `${t(lang, "breakTitle")} · ${formatTimeDisplay(state.activeBreak.end, use12h)}`;
+    } else if (!isNight && state.mode === "before_first" && state.lesson) {
+      line = `${formatTimeDisplay(state.lesson.start, use12h)} · ${state.lesson.subject}`;
+    } else if (nextFirst) {
+      line = `${nextDayShort} ${formatTimeDisplay(nextFirst.start, use12h)} · ${nextFirst.subject}`;
+    } else {
+      line = store.profile.group || t(lang, "defaultPlannerTitle");
+    }
+    const text = w.addText(line);
+    text.font = Font.semiboldSystemFont(12);
+    return w;
+  }
+
+  if (family === "accessoryCircular") {
+    w.addAccessoryWidgetBackground = true;
+    const stack = w.addStack();
+    stack.layoutVertically();
+    stack.centerAlignContent();
+
+    const white = Color.white();
+    if (isRecap) {
+      const ring = stack.addImage(drawRing(52, stats.goalRate, white, new Color("#FFFFFF", 0.24), {
+        label: `${stats.doneThisWeek.length}`,
+        sublabel: `/${stats.taskGoal}`,
+        labelColor: white,
+        subLabelColor: new Color("#FFFFFF", 0.72),
+        thickness: 4,
+        labelSize: 15,
+        subLabelSize: 7
+      }));
+      ring.imageSize = new Size(52, 52);
+      return w;
+    }
+
+    const active = !isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime;
+    const topLabel = !isNight && state.mode === "in_lesson" && state.lesson
+      ? formatTimeDisplay(state.lesson.end, false)
+      : (!isNight && state.mode === "break" && state.activeBreak
+        ? formatTimeDisplay(state.activeBreak.end, false)
+        : nextDayShort);
+
+    const ringRatio = active ? state.progress : (state.mode === "before_first" ? 0 : 1);
+    const ring = stack.addImage(drawRing(52, ringRatio, white, new Color("#FFFFFF", 0.24), {
+      label: active ? `${getMinutesUntil(state.targetTime, now)}` : (nextFirst ? formatTimeDisplay(nextFirst.start, false) : "—"),
+      sublabel: active ? getMinuteUnit(lang) : topLabel,
+      labelColor: white,
+      subLabelColor: new Color("#FFFFFF", 0.72),
+      thickness: 4,
+      labelSize: 15,
+      subLabelSize: 7
+    }));
+    ring.imageSize = new Size(52, 52);
+    return w;
+  }
+
+  // accessoryRectangular
+  w.addAccessoryWidgetBackground = true;
+  w.setPadding(2, 2, 2, 2);
+
+  const card = w.addStack();
+  card.layoutVertically();
+  card.setPadding(7, 9, 7, 9);
+  card.cornerRadius = 16;
+  card.backgroundColor = new Color("#000000", 0.58);
+  card.borderWidth = 0.6;
+  card.borderColor = new Color("#FFFFFF", 0.18);
+
+  const white = Color.white();
+  const subWhite = new Color("#FFFFFF", 0.82);
+
+  if (isRecap) {
+    const head = card.addStack();
+    head.centerAlignContent();
+    addSymbol(head, ["chart.bar.fill"], 10, new Color(C.accentHex), "bold");
+    head.addSpacer(4);
+    const title = head.addText(`${t(lang, "statsWeekNumber", stats.weekNumber)}`);
+    title.font = Font.boldSystemFont(13);
+    title.textColor = white;
+    title.lineLimit = 1;
+    head.addSpacer();
+    const badge = head.addText(t(lang, "statsWeekendBadge"));
+    badge.font = Font.boldSystemFont(7);
+    badge.textColor = new Color(C.accentHex);
+
+    card.addSpacer(3);
+
+    const main = card.addStack();
+    main.centerAlignContent();
+    const done = main.addText(`${stats.doneThisWeek.length}/${stats.taskGoal}`);
+    done.font = Font.boldSystemFont(17);
+    done.textColor = white;
+    main.addSpacer(5);
+    const doneLabel = main.addText(t(lang, "statsTasksDone"));
+    doneLabel.font = Font.mediumSystemFont(8);
+    doneLabel.textColor = subWhite;
+    main.addSpacer();
+    const load = main.addText(`${stats.loadPercent}%`);
+    load.font = Font.boldSystemFont(12);
+    load.textColor = new Color(C.accentHex);
+
+    card.addSpacer(3);
+    const sub = card.addText(
+      `${t(lang, "statsExamsShort", stats.weekExams.length)} · ${t(lang, "statsLessonsShort", stats.lessonsTotal)} · ${stats.loadLabel}`
+    );
+    sub.font = Font.mediumSystemFont(8);
+    sub.textColor = subWhite;
+    sub.lineLimit = 1;
+
+    card.addSpacer(3);
+    const bar = card.addImage(drawSegmentedBar(140, 3.5, stats.loadPercent / 100, C, 10));
+    bar.imageSize = new Size(140, 3.5);
+    return w;
+  }
+
+  const activeLesson = isNight ? nextFirst : state.lesson;
+  if (activeLesson) {
+    const sCol = getLessonColor(activeLesson, C);
+    const title = card.addText(activeLesson.subject);
+    title.font = Font.boldSystemFont(14.5);
+    title.textColor = white;
+    title.lineLimit = 1;
+    title.minimumScaleFactor = 0.72;
+
+    card.addSpacer(3);
+
+    const row = card.addStack();
+    row.centerAlignContent();
+    const timeText = isNight
+      ? `${nextDayShort} · ${formatTimeDisplay(activeLesson.start, use12h)}`
+      : (state.mode === "in_lesson"
+        ? `${t(lang, "statsUntil", formatTimeDisplay(activeLesson.end, use12h))}`
+        : (state.mode === "break"
+          ? `${t(lang, "statsBreak")} · ${formatTimeDisplay(activeLesson.start, use12h)}`
+          : `${formatTimeDisplay(activeLesson.start, use12h)}–${formatTimeDisplay(activeLesson.end, use12h)}`));
+    const time = row.addText(timeText);
+    time.font = Font.semiboldSystemFont(11);
+    time.textColor = subWhite;
+    time.lineLimit = 1;
+    row.addSpacer();
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
+      const timer = row.addStack();
+      timer.setPadding(1, 4, 1, 4);
+      timer.cornerRadius = 5;
+      timer.backgroundColor = new Color("#FFFFFF", 0.18);
+      addTimerPill(timer, state.targetTime, Font.boldSystemFont(10), white, 38, 13);
+    } else if (activeLesson.room) {
+      const room = row.addText(t(lang, "roomShort", activeLesson.room));
+      room.font = Font.mediumSystemFont(9);
+      room.textColor = subWhite;
+    }
+
+    card.addSpacer(4);
+    const bar = card.addImage(drawProgressBar(140, 3, !isNight && (state.mode === "in_lesson" || state.mode === "break") ? state.progress : 1, sCol, new Color("#FFFFFF", 0.22)));
+    bar.imageSize = new Size(140, 3);
+  } else {
+    const title = card.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+    title.font = Font.boldSystemFont(14);
+    title.textColor = white;
+    title.lineLimit = 1;
+
+    card.addSpacer(3);
+    const sub = card.addText(nextFirst ? `${nextDayShort} · ${formatTimeDisplay(nextFirst.start, use12h)} · ${nextFirst.subject}` : t(lang, "freeDaySubtitle"));
+    sub.font = Font.semiboldSystemFont(10.5);
+    sub.textColor = subWhite;
+    sub.lineLimit = 1;
+    sub.minimumScaleFactor = 0.72;
+
+    card.addSpacer(3);
+    const statsLine = card.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsExamsShort", stats.weekExams.length)}`);
+    statsLine.font = Font.mediumSystemFont(8);
+    statsLine.textColor = subWhite;
+    statsLine.lineLimit = 1;
+  }
+
+  return w;
+}
+
+// ---------------------------------------------------------------------------
+// Home screen widgets
+// ---------------------------------------------------------------------------
+
+function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage) {
+  const w = new ListWidget();
+  w.setPadding(10, 10, 10, 10);
+  w.url = URLScheme.forRunningScript();
+  applyWidgetSurface(w, C, bgImage, "small");
+
+  const lang = store.settings.language;
+  const use12h = store.settings.use12Hour;
+  const tasks = getActiveTasks(store);
+  const examSummary = getExamSummary(store, now);
+  const stats = computeWeekStats(store, now);
+  const groupName = store.profile.group || t(lang, "defaultPlannerTitle");
+  const display = getDisplayContext(store, now, targetDate, state, isNight);
+  const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
+  const contentW = getWidgetContentWidth("small");
+
+  const header = w.addStack();
+  header.centerAlignContent();
+  const titleBtn = header.addStack();
+  titleBtn.centerAlignContent();
+  bindAction(titleBtn, t(lang, "returnToToday"), "today");
+  if (isNight) {
+    addSymbol(titleBtn, ["moon.stars.fill", "moon.fill"], 9.5, C.night, "bold");
+    titleBtn.addSpacer(3);
+  }
+  const group = titleBtn.addText(groupName);
+  group.font = Font.boldSystemFont(10);
+  group.textColor = C.textPrimary;
+  group.lineLimit = 1;
+  group.minimumScaleFactor = 0.7;
+  header.addSpacer();
+  const date = header.addText(`${display.dayShort} · ${formatDayMonth(display.iso, lang)}`);
+  date.font = Font.semiboldSystemFont(8);
+  date.textColor = C.textMuted;
+  date.lineLimit = 1;
+
+  w.addSpacer(4);
+
+  const hero = addGlassCard(w, C, {
+    radius: 13,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingLeft: 8,
+    paddingRight: 8
+  });
+  hero.layoutHorizontally();
+  hero.centerAlignContent();
+
+  const heroInfo = hero.addStack();
+  heroInfo.layoutVertically();
+  const activeLesson = isNight ? display.lessons[0] : state.lesson;
+
+  if (activeLesson) {
+    const sCol = getLessonColor(activeLesson, C);
+    const top = heroInfo.addStack();
+    top.centerAlignContent();
+    const dot = top.addStack();
+    dot.size = new Size(4, 4);
+    dot.cornerRadius = 2;
+    dot.backgroundColor = sCol;
+    top.addSpacer(3);
+    const meta = top.addText(
+      isNight
+        ? t(lang, "startsAt", formatTimeDisplay(activeLesson.start, use12h))
+        : (state.mode === "break" ? t(lang, "breakNext", activeLesson.slot) : `#${activeLesson.slot} · ${formatTimeDisplay(activeLesson.start, use12h)}`)
+    );
+    meta.font = Font.boldSystemFont(7.5);
+    meta.textColor = sCol;
+    meta.lineLimit = 1;
+    meta.minimumScaleFactor = 0.7;
+
+    heroInfo.addSpacer(2);
+    const subject = heroInfo.addText(activeLesson.subject);
+    subject.font = Font.boldSystemFont(11.5);
+    subject.textColor = C.textPrimary;
+    subject.lineLimit = 1;
+    subject.minimumScaleFactor = 0.68;
+    heroInfo.addSpacer(2);
+    const subText = state.mode === "in_lesson"
+      ? t(lang, "statsUntil", formatTimeDisplay(activeLesson.end, use12h))
+      : (state.mode === "break"
+        ? t(lang, "statsBreak")
+        : (activeLesson.room ? t(lang, "roomShort", activeLesson.room) : formatShortDate(display.date, lang)));
+    const sub = heroInfo.addText(subText);
+    sub.font = Font.regularSystemFont(8);
+    sub.textColor = C.textMuted;
+    sub.lineLimit = 1;
+
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break")) {
+      heroInfo.addSpacer(3);
+      const bar = heroInfo.addImage(drawProgressBar(62, 2.8, state.progress, sCol, C.trackBg));
+      bar.imageSize = new Size(62, 2.8);
+    }
+
+    hero.addSpacer(5);
+    let ringLabel = `${stats.doneThisWeek.length}`;
+    let ringSub = `/${stats.taskGoal}`;
+    let ringRatio = stats.goalRate;
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
+      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
+      ringSub = getMinuteUnit(lang);
+      ringRatio = state.progress;
+    } else if (!isNight && state.mode === "before_first" && state.targetTime) {
+      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
+      ringSub = getMinuteUnit(lang);
+      ringRatio = 0;
+    }
+    const ring = hero.addImage(drawRing(38, ringRatio, sCol, C.trackBg, {
+      label: ringLabel,
+      sublabel: ringSub,
+      labelColor: C.textPrimary,
+      subLabelColor: C.textMuted,
+      thickness: 3.2,
+      labelSize: 11,
+      subLabelSize: 6
+    }));
+    ring.imageSize = new Size(38, 38);
+  } else {
+    const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+    title.font = Font.boldSystemFont(11.5);
+    title.textColor = C.night;
+    title.lineLimit = 1;
+    heroInfo.addSpacer(2);
+    const next = display.lessons[0] || null;
+    const sub = heroInfo.addText(next ? `${display.dayShort}: ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
+    sub.font = Font.boldSystemFont(9.5);
+    sub.textColor = C.textPrimary;
+    sub.lineLimit = 2;
+    sub.minimumScaleFactor = 0.68;
+    heroInfo.addSpacer(2);
+    const hint = heroInfo.addText(stats.streak > 0 ? `${t(lang, "statsStreak")}: ${stats.streak}` : t(lang, "statsKeepGoing"));
+    hint.font = Font.mediumSystemFont(7.5);
+    hint.textColor = C.textMuted;
+    hint.lineLimit = 1;
+
+    hero.addSpacer(5);
+    const ring = hero.addImage(drawRing(38, stats.goalRate, C.accent, C.trackBg, {
+      label: `${stats.doneThisWeek.length}`,
+      sublabel: `/${stats.taskGoal}`,
+      labelColor: C.textPrimary,
+      subLabelColor: C.textMuted,
+      thickness: 3.2,
+      labelSize: 11,
+      subLabelSize: 6
+    }));
+    ring.imageSize = new Size(38, 38);
+  }
+
+  w.addSpacer(4);
+
+  const mini = w.addStack();
+  mini.layoutHorizontally();
+  mini.centerAlignContent();
+  const miniW = Math.floor((contentW - 6) / 3);
+  addStatTile(mini, C, {
+    width: miniW,
+    label: t(lang, "statsTasks"),
+    value: `${stats.doneThisWeek.length}`,
+    sub: t(lang, "statsDone"),
+    color: C.success,
+    valueSize: 11,
+    labelSize: 6.5,
+    subSize: 5.5
+  });
+  mini.addSpacer(3);
+  addStatTile(mini, C, {
+    width: miniW,
+    label: t(lang, "statsExams"),
+    value: `${stats.weekExams.length}`,
+    sub: stats.weekAvg ? `${stats.weekAvg}` : "—",
+    color: C.accent,
+    valueSize: 11,
+    labelSize: 6.5,
+    subSize: 5.5
+  });
+  mini.addSpacer(3);
+  addStatTile(mini, C, {
+    width: miniW,
+    label: t(lang, "statsLoad"),
+    value: `${stats.loadPercent}%`,
+    sub: stats.loadLabel,
+    color: getLoadColor(stats.loadPercent, C),
+    valueSize: 11,
+    labelSize: 6.5,
+    subSize: 5.5
+  });
+
+  w.addSpacer();
+
+  const deadline = getNextDeadlineInfo(tasks, examSummary.upcoming, lang);
+  const deadlineColor = deadline.color === "warning" ? C.warning : (deadline.color === "accent" ? C.accent : C.textMuted);
+  addFooterBar(w, C, lang, {
+    icon: deadline.icon,
+    text: deadline.text,
+    color: deadlineColor,
+    size: 8,
+    right: stats.streak > 0 ? `🔥 ${stats.streak}` : ""
+  });
+
+  return w;
+}
+
+function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage) {
+  const w = new ListWidget();
+  w.setPadding(9, 10, 9, 10);
+  w.url = URLScheme.forRunningScript();
+  applyWidgetSurface(w, C, bgImage, "medium");
+
+  const lang = store.settings.language;
+  const use12h = store.settings.use12Hour;
+  const tasks = getActiveTasks(store);
+  const examSummary = getExamSummary(store, now);
+  const stats = computeWeekStats(store, now);
+  const groupName = store.profile.group || t(lang, "defaultPlannerTitle");
+  const bat = Device.batteryLevel() >= 0 ? Math.round(Device.batteryLevel() * 100) : 100;
+  const display = getDisplayContext(store, now, targetDate, state, isNight);
+  const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
+  const contentW = getWidgetContentWidth("medium");
+
+  addHeaderBlock(w, C, lang, {
+    title: groupName,
+    subtitle: display.dayFull,
+    date: formatShortDate(display.date, lang),
+    badge,
+    hasTimer: badge.hasTimer,
+    targetTime: state.targetTime,
+    night: isNight,
+    showBattery: store.settings.showBattery,
+    battery: bat,
+    streak: stats.streak,
+    titleSize: 11,
+    navSize: 17,
+    dateSize: 8,
+    gap: 1
+  });
+
+  w.addSpacer(2);
+
+  const hero = addGlassCard(w, C, {
+    radius: 12,
+    paddingTop: 4,
+    paddingBottom: 4,
+    paddingLeft: 9,
+    paddingRight: 9
+  });
+  hero.layoutHorizontally();
+  hero.centerAlignContent();
+
+  const heroInfo = hero.addStack();
+  heroInfo.layoutVertically();
+  const activeLesson = isNight ? display.lessons[0] : state.lesson;
+
+  if (activeLesson) {
+    const sCol = getLessonColor(activeLesson, C);
+    const meta = heroInfo.addStack();
+    meta.centerAlignContent();
+    const dot = meta.addStack();
+    dot.size = new Size(4, 4);
+    dot.cornerRadius = 2;
+    dot.backgroundColor = sCol;
+    meta.addSpacer(3);
+    const metaText = meta.addText(
+      isNight
+        ? t(lang, "startsAt", formatTimeDisplay(activeLesson.start, use12h))
+        : (state.mode === "break" ? t(lang, "breakNext", activeLesson.slot) : `#${activeLesson.slot} · ${formatTimeDisplay(activeLesson.start, use12h)}–${formatTimeDisplay(activeLesson.end, use12h)}`)
+    );
+    metaText.font = Font.boldSystemFont(8);
+    metaText.textColor = sCol;
+    metaText.lineLimit = 1;
+    metaText.minimumScaleFactor = 0.7;
+
+    heroInfo.addSpacer(2);
+    const subject = heroInfo.addText(activeLesson.subject);
+    subject.font = Font.boldSystemFont(12);
+    subject.textColor = C.textPrimary;
+    subject.lineLimit = 1;
+    subject.minimumScaleFactor = 0.7;
+
+    heroInfo.addSpacer(1);
+    const subText = state.mode === "in_lesson"
+      ? t(lang, "statsUntil", formatTimeDisplay(activeLesson.end, use12h))
+      : (state.mode === "break"
+        ? t(lang, "statsBreak")
+        : [activeLesson.room ? t(lang, "roomShort", activeLesson.room) : "", activeLesson.teacher].filter(Boolean).join(" · ") || formatShortDate(display.date, lang));
+    const sub = heroInfo.addText(subText);
+    sub.font = Font.regularSystemFont(8);
+    sub.textColor = C.textMuted;
+    sub.lineLimit = 1;
+
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break")) {
+      heroInfo.addSpacer(2);
+      const bar = heroInfo.addImage(drawProgressBar(96, 2.6, state.progress, sCol, C.trackBg));
+      bar.imageSize = new Size(96, 2.6);
+    }
+
+    hero.addSpacer(6);
+    let ringLabel = `${stats.doneThisWeek.length}`;
+    let ringSub = `/${stats.taskGoal}`;
+    let ringRatio = stats.goalRate;
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
+      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
+      ringSub = getMinuteUnit(lang);
+      ringRatio = state.progress;
+    }
+    const ring = hero.addImage(drawRing(36, ringRatio, sCol, C.trackBg, {
+      label: ringLabel,
+      sublabel: ringSub,
+      labelColor: C.textPrimary,
+      subLabelColor: C.textMuted,
+      thickness: 3.2,
+      labelSize: 11,
+      subLabelSize: 5.5
+    }));
+    ring.imageSize = new Size(36, 36);
+  } else {
+    const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+    title.font = Font.boldSystemFont(11);
+    title.textColor = C.night;
+    title.lineLimit = 1;
+    heroInfo.addSpacer(2);
+    const next = display.lessons[0] || null;
+    const sub = heroInfo.addText(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
+    sub.font = Font.boldSystemFont(10);
+    sub.textColor = C.textPrimary;
+    sub.lineLimit = 1;
+    sub.minimumScaleFactor = 0.68;
+    heroInfo.addSpacer(2);
+    const hint = heroInfo.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsLoadShort")} ${stats.loadPercent}%`);
+    hint.font = Font.mediumSystemFont(7.5);
+    hint.textColor = C.textMuted;
+    hint.lineLimit = 1;
+
+    hero.addSpacer(6);
+    const ring = hero.addImage(drawRing(36, stats.goalRate, C.accent, C.trackBg, {
+      label: `${stats.doneThisWeek.length}`,
+      sublabel: `/${stats.taskGoal}`,
+      labelColor: C.textPrimary,
+      subLabelColor: C.textMuted,
+      thickness: 3.2,
+      labelSize: 11,
+      subLabelSize: 5.5
+    }));
+    ring.imageSize = new Size(36, 36);
+  }
+
+  w.addSpacer(2);
+
+  const bottom = w.addStack();
+  bottom.layoutHorizontally();
+  const leftW = Math.floor((contentW - 6) * 0.53);
+  const rightW = contentW - 6 - leftW;
+  const left = bottom.addStack();
+  left.layoutVertically();
+  left.size = new Size(leftW, 0);
+  const right = bottom.addStack();
+  right.layoutVertically();
+  right.size = new Size(rightW, 0);
+
+  addTimelineCard(left, C, lang, display.lessons, display.breaks, state, isNight, isViewingToday, use12h, {
+    radius: 11,
+    padding: 5,
+    headSize: 7.5,
+    rowSize: 8,
+    timeSize: 7,
+    rowPadV: 1,
+    rowGap: 1,
+    gap: 2,
+    max: 2,
+    showBreaks: false,
+    showMore: false
+  });
+
+  bottom.addSpacer(6);
+
+  const rightStack = right;
+  if (tasks.length > 0) {
+    addTasksCard(rightStack, C, lang, tasks, use12h, {
+      radius: 11,
+      padding: 6,
+      headSize: 8,
+      titleSize: 8.5,
+      subSize: 6.5,
+      checkSize: 15,
+      checkIcon: 7,
+      max: 1,
+      gap: 3,
+      rowGap: 2
+    });
+  } else {
+    addExamsCard(rightStack, C, lang, examSummary.upcoming, examSummary.avg, examSummary.lastGraded, {
+      radius: 11,
+      padding: 6,
+      headSize: 8,
+      titleSize: 8,
+      dateSize: 7.5,
+      max: 2,
+      gap: 3
+    });
+  }
+
+  w.addSpacer();
+
+  const freeWindow = stats.freeWindows[0];
+  const footerText = freeWindow
+    ? `${t(lang, "statsFreeWindow")}: ${formatTimeDisplay(freeWindow.start, use12h)}–${formatTimeDisplay(freeWindow.end, use12h)}`
+    : (tasks[0] ? `${formatDayMonth(tasks[0].dateISO, lang)} · ${tasks[0].title}` : t(lang, "statsRecapHint"));
+  addFooterBar(w, C, lang, {
+    icon: freeWindow ? ["clock.badge.checkmark", "clock"] : ["pin.fill", "calendar"],
+    text: footerText,
+    color: freeWindow ? C.night : C.warning,
+    size: 7.5,
+    right: `${stats.loadPercent}%`
+  });
+
+  return w;
+}
+
+function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage) {
+  const w = new ListWidget();
+  w.setPadding(12, 12, 12, 12);
+  w.url = URLScheme.forRunningScript();
+  applyWidgetSurface(w, C, bgImage, "large");
+
+  const lang = store.settings.language;
+  const use12h = store.settings.use12Hour;
+  const tasks = getActiveTasks(store);
+  const examSummary = getExamSummary(store, now);
+  const stats = computeWeekStats(store, now);
+  const groupName = store.profile.group || t(lang, "defaultPlannerTitle");
+  const bat = Device.batteryLevel() >= 0 ? Math.round(Device.batteryLevel() * 100) : 100;
+  const display = getDisplayContext(store, now, targetDate, state, isNight);
+  const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
+  const contentW = getWidgetContentWidth("large");
+
+  addHeaderBlock(w, C, lang, {
+    title: groupName,
+    subtitle: display.dayFull,
+    date: formatShortDate(display.date, lang),
+    badge,
+    hasTimer: badge.hasTimer,
+    targetTime: state.targetTime,
+    night: isNight,
+    showBattery: store.settings.showBattery,
+    battery: bat,
+    streak: stats.streak,
+    titleSize: 13,
+    navSize: 22,
+    dateSize: 9.5,
+    gap: 3
+  });
+
+  w.addSpacer(5);
+
+  const hero = addGlassCard(w, C, {
+    radius: 16,
+    paddingTop: 9,
+    paddingBottom: 9,
+    paddingLeft: 11,
+    paddingRight: 11
+  });
+  hero.layoutHorizontally();
+  hero.centerAlignContent();
+
+  const heroInfo = hero.addStack();
+  heroInfo.layoutVertically();
+  const activeLesson = isNight ? display.lessons[0] : state.lesson;
+
+  if (activeLesson) {
+    const sCol = getLessonColor(activeLesson, C);
+    const meta = heroInfo.addStack();
+    meta.centerAlignContent();
+    const dot = meta.addStack();
+    dot.size = new Size(4.5, 4.5);
+    dot.cornerRadius = 2.25;
+    dot.backgroundColor = sCol;
+    meta.addSpacer(4);
+    const metaText = meta.addText(
+      isNight
+        ? t(lang, "startsAt", formatTimeDisplay(activeLesson.start, use12h))
+        : (state.mode === "break"
+          ? t(lang, "breakNext", activeLesson.slot)
+          : `#${activeLesson.slot} · ${formatTimeDisplay(activeLesson.start, use12h)}–${formatTimeDisplay(activeLesson.end, use12h)}`)
+    );
+    metaText.font = Font.boldSystemFont(9);
+    metaText.textColor = sCol;
+    metaText.lineLimit = 1;
+    metaText.minimumScaleFactor = 0.7;
+    meta.addSpacer();
+    if (activeLesson.room) {
+      const room = meta.addText(t(lang, "roomShort", activeLesson.room));
+      room.font = Font.semiboldSystemFont(8.5);
+      room.textColor = C.textSecondary;
+    }
+
+    heroInfo.addSpacer(3);
+    const subject = heroInfo.addText(activeLesson.subject);
+    subject.font = Font.boldSystemFont(15);
+    subject.textColor = C.textPrimary;
+    subject.lineLimit = 1;
+    subject.minimumScaleFactor = 0.7;
+
+    heroInfo.addSpacer(2);
+    const subText = activeLesson.teacher || formatShortDate(display.date, lang);
+    const sub = heroInfo.addText(subText);
+    sub.font = Font.regularSystemFont(8.5);
+    sub.textColor = C.textMuted;
+    sub.lineLimit = 1;
+
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break")) {
+      heroInfo.addSpacer(5);
+      const bar = heroInfo.addImage(drawProgressBar(contentW * 0.52, 3.5, state.progress, sCol, C.trackBg));
+      bar.imageSize = new Size(contentW * 0.52, 3.5);
+    }
+
+    hero.addSpacer(8);
+    let ringLabel = `${stats.doneThisWeek.length}`;
+    let ringSub = `/${stats.taskGoal}`;
+    let ringRatio = stats.goalRate;
+    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
+      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
+      ringSub = getMinuteUnit(lang);
+      ringRatio = state.progress;
+    } else if (!isNight && state.mode === "before_first" && state.targetTime) {
+      ringLabel = `${getMinutesUntil(state.targetTime, now)}`;
+      ringSub = getMinuteUnit(lang);
+      ringRatio = 0;
+    }
+    const ring = hero.addImage(drawRing(56, ringRatio, sCol, C.trackBg, {
+      label: ringLabel,
+      sublabel: ringSub,
+      labelColor: C.textPrimary,
+      subLabelColor: C.textMuted,
+      thickness: 4,
+      labelSize: 17,
+      subLabelSize: 8
+    }));
+    ring.imageSize = new Size(56, 56);
+  } else {
+    const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+    title.font = Font.boldSystemFont(10);
+    title.textColor = C.night;
+    title.lineLimit = 1;
+    heroInfo.addSpacer(2);
+    const next = display.lessons[0] || null;
+    const main = heroInfo.addText(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
+    main.font = Font.boldSystemFont(14);
+    main.textColor = C.textPrimary;
+    main.lineLimit = 1;
+    main.minimumScaleFactor = 0.7;
+    heroInfo.addSpacer(2);
+    const hint = heroInfo.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsLoadShort")} ${stats.loadPercent}%`);
+    hint.font = Font.mediumSystemFont(8.5);
+    hint.textColor = C.textMuted;
+    hint.lineLimit = 1;
+
+    hero.addSpacer(8);
+    const ring = hero.addImage(drawRing(56, stats.goalRate, C.accent, C.trackBg, {
+      label: `${stats.doneThisWeek.length}`,
+      sublabel: `/${stats.taskGoal}`,
+      labelColor: C.textPrimary,
+      subLabelColor: C.textMuted,
+      thickness: 4,
+      labelSize: 17,
+      subLabelSize: 8
+    }));
+    ring.imageSize = new Size(56, 56);
+  }
+
+  w.addSpacer(5);
+
+  const statRow = w.addStack();
+  statRow.layoutHorizontally();
+  statRow.centerAlignContent();
+  const tileW = Math.floor((contentW - 12) / 3);
+  addStatTile(statRow, C, {
+    width: tileW,
+    icon: ["checkmark.circle.fill"],
+    label: t(lang, "statsTasks"),
+    value: t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal),
+    sub: t(lang, "statsDone"),
+    color: C.success,
+    valueSize: 14,
+    labelSize: 7.5,
+    subSize: 7
+  });
+  statRow.addSpacer(6);
+  addStatTile(statRow, C, {
+    width: tileW,
+    icon: ["graduationcap.fill"],
+    label: t(lang, "statsExams"),
+    value: `${stats.weekExams.length}`,
+    sub: stats.weekAvg ? `${t(lang, "statsAvg")} ${stats.weekAvg}` : t(lang, "statsNoGrades"),
+    color: C.accent,
+    valueSize: 14,
+    labelSize: 7.5,
+    subSize: 7
+  });
+  statRow.addSpacer(6);
+  addStatTile(statRow, C, {
+    width: tileW,
+    icon: ["bolt.fill"],
+    label: t(lang, "statsLoad"),
+    value: `${stats.loadPercent}%`,
+    sub: stats.loadLabel,
+    color: getLoadColor(stats.loadPercent, C),
+    valueSize: 14,
+    labelSize: 7.5,
+    subSize: 7
+  });
+
+  w.addSpacer(5);
+
+  const content = w.addStack();
+  content.layoutHorizontally();
+  const leftW = Math.floor((contentW - 8) * 0.55);
+  const rightW = contentW - 8 - leftW;
+  const leftCol = content.addStack();
+  leftCol.layoutVertically();
+  leftCol.size = new Size(leftW, 0);
+  const rightCol = content.addStack();
+  rightCol.layoutVertically();
+  rightCol.size = new Size(rightW, 0);
+
+  addTimelineCard(leftCol, C, lang, display.lessons, display.breaks, state, isNight, isViewingToday, use12h, {
+    radius: 13,
+    padding: 8,
+    headSize: 9,
+    rowSize: 8.5,
+    timeSize: 8,
+    rowPadV: 2.5,
+    rowGap: 2,
+    gap: 4,
+    max: 4,
+    showBreaks: true
+  });
+
+  content.addSpacer(8);
+
+  if (tasks.length > 0) {
+    addTasksCard(rightCol, C, lang, tasks, use12h, {
+      radius: 13,
+      padding: 6,
+      headSize: 9,
+      titleSize: 9,
+      subSize: 7,
+      checkSize: 17,
+      checkIcon: 8,
+      max: 2,
+      gap: 3,
+      rowGap: 2,
+      rowPadV: 2.5
+    });
+    rightCol.addSpacer(5);
+    addExamsCard(rightCol, C, lang, examSummary.upcoming, examSummary.avg, examSummary.lastGraded, {
+      radius: 13,
+      padding: 6,
+      headSize: 9,
+      titleSize: 8.5,
+      dateSize: 8,
+      max: 1,
+      gap: 3
+    });
+  } else {
+    addExamsCard(rightCol, C, lang, examSummary.upcoming, examSummary.avg, examSummary.lastGraded, {
+      radius: 13,
+      padding: 7,
+      headSize: 9,
+      titleSize: 8.5,
+      dateSize: 8,
+      max: 2,
+      gap: 4
+    });
+    rightCol.addSpacer(6);
+    addNextDayCard(rightCol, C, lang, store, display.date, use12h, {
+      radius: 13,
+      padding: 7,
+      headSize: 9,
+      titleSize: 9.5,
+      subSize: 7
+    });
+  }
+
+  w.addSpacer();
+
+  const freeWindow = stats.freeWindows[0];
+  const footerText = freeWindow
+    ? `${t(lang, "statsFreeWindow")}: ${formatTimeDisplay(freeWindow.start, use12h)}–${formatTimeDisplay(freeWindow.end, use12h)}`
+    : (stats.nextExam
+      ? `${t(lang, "statsNextExam")}: ${formatDayMonth(stats.nextExam.dateISO, lang)} · ${stats.nextExam.subject}`
+      : t(lang, "statsRecapHint"));
+  addFooterBar(w, C, lang, {
+    icon: freeWindow ? ["clock.badge.checkmark", "clock"] : ["graduationcap.fill", "calendar"],
+    text: footerText,
+    color: freeWindow ? C.night : C.accent,
+    size: 8.5,
+    right: stats.streak > 0 ? `🔥 ${stats.streak}` : `${stats.loadPercent}%`
+  });
+
+  return w;
+}
+
+
+function renderWidget(store, now, familyOverride = null) {
+  const family = familyOverride || (config.runsInWidget ? config.widgetFamily : store.settings.previewFamily) || "large";
+  const targetDate = getDateByNavigationOffset(store, now, store.calendar.offset);
+  const isViewingToday = toISODate(targetDate) === toISODate(now) && store.calendar.offset === 0;
+  const state = evaluateScheduleState(store, now, targetDate, isViewingToday);
+  const isNight = shouldUseNightMode(store, now, state, isViewingToday);
+  const C = getTheme(store.settings);
+  const bgImage = loadCustomBgImage(store.settings);
+
+  let widget;
+  if (String(family).startsWith("accessory")) {
+    widget = renderLockScreenWidget(store, now, state, isNight, family, C);
+  } else if (shouldShowWeekendRecap(store, now)) {
+    if (family === "small") {
+      widget = renderWeekendRecapSmall(store, now, C, bgImage);
+    } else if (family === "medium") {
+      widget = renderWeekendRecapMedium(store, now, C, bgImage);
+    } else {
+      widget = renderWeekendRecapLarge(store, now, C, bgImage);
+    }
+  } else if (family === "small") {
+    widget = renderSmallWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage);
+  } else if (family === "medium") {
+    widget = renderMediumWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage);
+  } else {
+    widget = renderLargeWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage);
+  }
+
+  widget.refreshAfterDate = computeNextRefreshDate(store, now, state, isNight);
+  return widget;
+}
+
+// ============================================================================
+// 13. SETUP WIZARD (7-Stage Interactive Onboarding)
+// ============================================================================
+
+async function promptTextInput(title, message, placeholder, initialValue, lang) {
+  const al = new Alert();
+  al.title = title;
+  if (message) al.message = message;
+  al.addTextField(placeholder || "", initialValue || "");
+  al.addAction(t(lang, "save"));
+  al.addCancelAction(t(lang, "cancel"));
+  const res = await al.presentAlert();
+  if (res === 0) return al.textFieldValue(0).trim();
+  return null;
+}
+
+async function editSubjectModal(store, existingSubj, lang) {
+  const draft = existingSubj
+    ? { ...existingSubj }
+    : { id: "subj_" + Date.now(), name: "", teacher: "", color: SUBJECT_COLOR_PRESETS[store.schedule.subjects.length % SUBJECT_COLOR_PRESETS.length].hex, note: "" };
+
+  const table = new UITable();
+  table.showSeparators = true;
+  let saved = false;
+
+  function render() {
+    table.removeAllRows();
+    const hdr = new UITableRow();
+    hdr.isHeader = true;
+    hdr.height = 46;
+    hdr.addText(existingSubj ? t(lang, "edit") : t(lang, "wizAddSubject"));
+    table.addRow(hdr);
+
+    const rows = [
+      {
+        title: t(lang, "wizSubjName"),
+        sub: draft.name || "—",
+        onTap: async () => {
+          const val = await promptTextInput(t(lang, "wizSubjName"), "", "", draft.name, lang);
+          if (val !== null) { draft.name = val; render(); table.reload(); }
+        }
+      },
+      {
+        title: t(lang, "wizSubjTeacher"),
+        sub: draft.teacher || "—",
+        onTap: async () => {
+          const val = await promptTextInput(t(lang, "wizSubjTeacher"), "", "", draft.teacher, lang);
+          if (val !== null) { draft.teacher = val; render(); table.reload(); }
+        }
+      },
+      {
+        title: t(lang, "wizSubjNote"),
+        sub: draft.note || "—",
+        onTap: async () => {
+          const val = await promptTextInput(t(lang, "wizSubjNote"), "", "", draft.note, lang);
+          if (val !== null) { draft.note = val; render(); table.reload(); }
+        }
+      },
+      {
+        title: t(lang, "wizSubjColor"),
+        sub: draft.color,
+        onTap: async () => {
+          const al = new Alert();
+          al.title = t(lang, "wizSubjColor");
+          SUBJECT_COLOR_PRESETS.forEach(p => al.addAction(`${t(lang, "colors")[p.key]} (${p.hex})`));
+          al.addCancelAction(t(lang, "cancel"));
+          const idx = await al.presentSheet();
+          if (idx >= 0) {
+            draft.color = SUBJECT_COLOR_PRESETS[idx].hex;
+            render();
+            table.reload();
+          }
+        }
+      }
+    ];
+
+    for (const rDef of rows) {
+      const r = new UITableRow();
+      r.height = 48;
+      r.dismissOnSelect = false;
+      const cell = r.addText(rDef.title, rDef.sub);
+      cell.titleFont = Font.semiboldSystemFont(14);
+      cell.subtitleFont = Font.regularSystemFont(12);
+      cell.subtitleColor = Color.gray();
+      r.onSelect = rDef.onTap;
+      table.addRow(r);
+    }
+
+    const saveRow = new UITableRow();
+    saveRow.height = 48;
+    saveRow.dismissOnSelect = true;
+    const sc = saveRow.addText(t(lang, "save"));
+    sc.titleFont = Font.boldSystemFont(15);
+    sc.titleColor = new Color("#30D158");
+    saveRow.onSelect = () => { saved = true; };
+    table.addRow(saveRow);
+  }
+
+  render();
+  await table.present(false);
+
+  if (saved) {
+    if (!draft.name.trim()) {
+      const err = new Alert();
+      err.title = t(lang, "wizSubjRequired");
+      err.addAction(t(lang, "ok"));
+      await err.presentAlert();
+      return false;
+    }
+    if (existingSubj) {
+      Object.assign(existingSubj, draft);
+    } else {
+      store.schedule.subjects.push(draft);
+    }
+    saveStore(store);
+    return true;
+  }
+  return false;
+}
+
+async function editDayTimetableModal(store, dow, lang) {
+  const dayKey = String(dow);
+  if (!Array.isArray(store.schedule.timetable[dayKey])) {
+    store.schedule.timetable[dayKey] = [];
+  }
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function render() {
+    table.removeAllRows();
+    const hdr = new UITableRow();
+    hdr.isHeader = true;
+    hdr.height = 46;
+    hdr.addText(I18N[lang].weekdaysFull[dow], t(lang, "wizTimetableSub"));
+    table.addRow(hdr);
+
+    store.schedule.slots.forEach((slotDef, idx) => {
+      const assignedId = store.schedule.timetable[dayKey][idx] || null;
+      const subj = getSubjectById(store, assignedId);
+      const r = new UITableRow();
+      r.height = 48;
+      r.dismissOnSelect = false;
+      const c = r.addText(
+        `#${slotDef.slot} (${slotDef.start}–${slotDef.end})`,
+        subj ? `${subj.name}${subj.teacher ? ` · ${subj.teacher}` : ""}` : t(lang, "wizEmptySlot")
+      );
+      c.titleFont = Font.semiboldSystemFont(13.5);
+      c.subtitleFont = Font.regularSystemFont(12);
+      c.subtitleColor = subj ? new Color("#0A84FF") : Color.gray();
+
+      r.onSelect = async () => {
+        const al = new Alert();
+        al.title = `#${slotDef.slot} · ${I18N[lang].weekdaysFull[dow]}`;
+        al.addAction(t(lang, "wizEmptySlot"));
+        store.schedule.subjects.forEach(s => al.addAction(s.name));
+        al.addCancelAction(t(lang, "cancel"));
+        const choice = await al.presentSheet();
+        if (choice === 0) {
+          store.schedule.timetable[dayKey][idx] = null;
+          saveStore(store);
+          render();
+          table.reload();
+        } else if (choice > 0) {
+          store.schedule.timetable[dayKey][idx] = store.schedule.subjects[choice - 1].id;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(r);
+    });
+
+    const activeSorted = [...store.schedule.activeDays].sort((a, b) => a - b);
+    const pos = activeSorted.indexOf(dow);
+    if (pos > 0) {
+      const prevDow = activeSorted[pos - 1];
+      const copyRow = new UITableRow();
+      copyRow.height = 44;
+      copyRow.dismissOnSelect = false;
+      const copyCell = copyRow.addText(`${t(lang, "wizCopyPrevDay")} (${I18N[lang].weekdaysFull[prevDow]})`);
+      copyCell.titleFont = Font.semiboldSystemFont(13.5);
+      copyCell.titleColor = new Color("#0A84FF");
+      copyRow.onSelect = () => {
+        store.schedule.timetable[dayKey] = [...(store.schedule.timetable[String(prevDow)] || [])];
+        saveStore(store);
+        render();
+        table.reload();
+      };
+      table.addRow(copyRow);
+    }
+
+    const clearRow = new UITableRow();
+    clearRow.height = 42;
+    clearRow.dismissOnSelect = false;
+    const clc = clearRow.addText(t(lang, "wizClearDay"));
+    clc.titleFont = Font.regularSystemFont(13.5);
+    clc.titleColor = new Color("#FF453A");
+    clearRow.onSelect = () => {
+      store.schedule.timetable[dayKey] = [];
+      saveStore(store);
+      render();
+      table.reload();
+    };
+    table.addRow(clearRow);
+
+    const doneRow = new UITableRow();
+    doneRow.height = 48;
+    doneRow.dismissOnSelect = true;
+    const dc = doneRow.addText(t(lang, "done"));
+    dc.titleFont = Font.boldSystemFont(15);
+    dc.titleColor = new Color("#30D158");
+    table.addRow(doneRow);
+  }
+
+  render();
+  await table.present(false);
+}
+
+async function runSetupWizard(store) {
+  let step = 1;
+  const TOTAL_STEPS = 7;
+  let completed = false;
+
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function addNavFooter(canGoBack, nextLabel, allowSkip = false) {
+    const nextRow = new UITableRow();
+    nextRow.height = 50;
+    nextRow.dismissOnSelect = step === TOTAL_STEPS;
+    const nc = nextRow.addText(nextLabel);
+    nc.titleFont = Font.boldSystemFont(15.5);
+    nc.titleColor = new Color("#30D158");
+    nextRow.onSelect = async () => {
+      if (step === 3 && store.schedule.activeDays.length === 0) {
+        const err = new Alert();
+        err.title = t(store.settings.language, "wizDaysError");
+        err.addAction(t(store.settings.language, "ok"));
+        await err.presentAlert();
+        return;
+      }
+      if (step < TOTAL_STEPS) {
+        step++;
+        saveStore(store);
+        renderStep();
+        table.reload();
+      } else {
+        store.isConfigured = true;
+        saveStore(store);
+        completed = true;
+      }
+    };
+    table.addRow(nextRow);
+
+    if (allowSkip && step < TOTAL_STEPS) {
+      const skipRow = new UITableRow();
+      skipRow.height = 40;
+      skipRow.dismissOnSelect = false;
+      const sc = skipRow.addText(t(store.settings.language, "skip"));
+      sc.titleFont = Font.regularSystemFont(13.5);
+      sc.titleColor = Color.gray();
+      skipRow.onSelect = () => {
+        step++;
+        renderStep();
+        table.reload();
+      };
+      table.addRow(skipRow);
+    }
+
+    if (canGoBack) {
+      const backRow = new UITableRow();
+      backRow.height = 42;
+      backRow.dismissOnSelect = false;
+      const bc = backRow.addText(`← ${t(store.settings.language, "back")}`);
+      bc.titleFont = Font.mediumSystemFont(14);
+      bc.titleColor = new Color("#0A84FF");
+      backRow.onSelect = () => {
+        step--;
+        renderStep();
+        table.reload();
+      };
+      table.addRow(backRow);
+    }
+  }
+
+  function renderStep() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+
+    if (step === 1) {
+      const h = new UITableRow();
+      h.isHeader = true;
+      h.height = 68;
+      h.addText(t(lang, "wizWelcomeTitle"), t(lang, "wizWelcomeDesc"));
+      table.addRow(h);
+
+      const subH = new UITableRow();
+      subH.height = 34;
+      subH.backgroundColor = new Color("#1C1C1E");
+      const shc = subH.addText(`  ${t(lang, "wizChooseLang").toUpperCase()}`);
+      shc.titleFont = Font.boldSystemFont(11);
+      shc.titleColor = Color.gray();
+      table.addRow(subH);
+
+      for (const code of ["uk", "es"]) {
+        const r = new UITableRow();
+        r.height = 48;
+        r.dismissOnSelect = false;
+        const selected = lang === code;
+        const c = r.addText(`${selected ? "● " : "○ "}${I18N[code].langName}`);
+        c.titleFont = selected ? Font.boldSystemFont(15) : Font.regularSystemFont(15);
+        c.titleColor = selected ? new Color("#0A84FF") : Color.white();
+        r.onSelect = () => {
+          store.settings.language = code;
+          saveStore(store);
+          renderStep();
+          table.reload();
+        };
+        table.addRow(r);
+      }
+
+      addNavFooter(false, t(lang, "wizStartBtn"), false);
+      return;
+    }
+
+    if (step === 2) {
+      const h = new UITableRow();
+      h.isHeader = true;
+      h.height = 54;
+      h.addText(`${t(lang, "wizStepOf", 2, TOTAL_STEPS)} · ${t(lang, "wizStudyTitle")}`, t(lang, "wizStudySub"));
+      table.addRow(h);
+
+      const fields = [
+        {
+          label: t(lang, "wizInstitution"),
+          val: store.profile.institution || "—",
+          tap: async () => {
+            const v = await promptTextInput(t(lang, "wizInstitution"), "", t(lang, "wizInstitutionPh"), store.profile.institution, lang);
+            if (v !== null) { store.profile.institution = v; renderStep(); table.reload(); }
+          }
+        },
+        {
+          label: t(lang, "wizCourse"),
+          val: store.profile.course || "—",
+          tap: async () => {
+            const v = await promptTextInput(t(lang, "wizCourse"), "", t(lang, "wizCoursePh"), store.profile.course, lang);
+            if (v !== null) { store.profile.course = v; renderStep(); table.reload(); }
+          }
+        },
+        {
+          label: t(lang, "wizGroup"),
+          val: store.profile.group || "—",
+          tap: async () => {
+            const v = await promptTextInput(t(lang, "wizGroup"), "", t(lang, "wizGroupPh"), store.profile.group, lang);
+            if (v !== null) { store.profile.group = v; renderStep(); table.reload(); }
+          }
+        },
+        {
+          label: t(lang, "wizDefaultRoom"),
+          val: store.profile.defaultRoom || "—",
+          tap: async () => {
+            const v = await promptTextInput(t(lang, "wizDefaultRoom"), "", t(lang, "wizDefaultRoomPh"), store.profile.defaultRoom, lang);
+            if (v !== null) { store.profile.defaultRoom = v; renderStep(); table.reload(); }
+          }
+        },
+        {
+          label: t(lang, "wizSlotsCount"),
+          val: `${store.schedule.slots.length}`,
+          tap: async () => {
+            const al = new Alert();
+            al.title = t(lang, "wizSlotsCount");
+            for (let n = 1; n <= 10; n++) al.addAction(`${n}`);
+            al.addCancelAction(t(lang, "cancel"));
+            const idx = await al.presentSheet();
+            if (idx >= 0) {
+              const count = idx + 1;
+              while (store.schedule.slots.length < count) {
+                const prev = store.schedule.slots[store.schedule.slots.length - 1];
+                store.schedule.slots.push({
+                  slot: store.schedule.slots.length + 1,
+                  start: prev ? prev.end : "08:30",
+                  end: prev ? prev.end : "09:15"
+                });
+              }
+              if (store.schedule.slots.length > count) {
+                store.schedule.slots = store.schedule.slots.slice(0, count);
+              }
+              renderStep();
+              table.reload();
+            }
+          }
+        }
+      ];
+
+      for (const f of fields) {
+        const r = new UITableRow();
+        r.height = 48;
+        r.dismissOnSelect = false;
+        const c = r.addText(f.label, f.val);
+        c.titleFont = Font.semiboldSystemFont(14);
+        c.subtitleFont = Font.regularSystemFont(12);
+        c.subtitleColor = new Color("#0A84FF");
+        r.onSelect = f.tap;
+        table.addRow(r);
+      }
+
+      addNavFooter(true, t(lang, "next"), true);
+      return;
+    }
+
+    if (step === 3) {
+      const h = new UITableRow();
+      h.isHeader = true;
+      h.height = 54;
+      h.addText(`${t(lang, "wizStepOf", 3, TOTAL_STEPS)} · ${t(lang, "wizDaysTitle")}`, t(lang, "wizDaysSub"));
+      table.addRow(h);
+
+      const dayOrder = [1, 2, 3, 4, 5, 6, 0];
+      for (const dow of dayOrder) {
+        const isActive = store.schedule.activeDays.includes(dow);
+        const r = new UITableRow();
+        r.height = 46;
+        r.dismissOnSelect = false;
+        const c = r.addText(`${isActive ? "✓ " : "○ "}${I18N[lang].weekdaysFull[dow]}`);
+        c.titleFont = isActive ? Font.boldSystemFont(14.5) : Font.regularSystemFont(14.5);
+        c.titleColor = isActive ? new Color("#30D158") : Color.gray();
+        r.onSelect = () => {
+          if (isActive) {
+            store.schedule.activeDays = store.schedule.activeDays.filter(d => d !== dow);
+          } else {
+            store.schedule.activeDays = [...store.schedule.activeDays, dow].sort((a, b) => a - b);
+          }
+          renderStep();
+          table.reload();
+        };
+        table.addRow(r);
+      }
+
+      addNavFooter(true, t(lang, "next"), false);
+      return;
+    }
+
+    if (step === 4) {
+      const h = new UITableRow();
+      h.isHeader = true;
+      h.height = 54;
+      h.addText(`${t(lang, "wizStepOf", 4, TOTAL_STEPS)} · ${t(lang, "wizTimesTitle")}`, t(lang, "wizTimesSub"));
+      table.addRow(h);
+
+      const autoRow = new UITableRow();
+      autoRow.height = 48;
+      autoRow.dismissOnSelect = false;
+      const ac = autoRow.addText(t(lang, "wizAutoGenTimes"), t(lang, "wizAutoGenDesc"));
+      ac.titleFont = Font.boldSystemFont(14);
+      ac.titleColor = new Color("#0A84FF");
+      ac.subtitleFont = Font.regularSystemFont(11.5);
+      ac.subtitleColor = Color.gray();
+      autoRow.onSelect = async () => {
+        const al = new Alert();
+        al.title = t(lang, "wizAutoGenTimes");
+        al.addTextField(t(lang, "wizFirstStart"), store.schedule.slots[0]?.start || "08:30");
+        al.addTextField(t(lang, "wizLessonDur"), "45");
+        al.addTextField(t(lang, "wizDefaultGap"), "10");
+        al.addAction(t(lang, "save"));
+        al.addCancelAction(t(lang, "cancel"));
+        if ((await al.presentAlert()) === 0) {
+          const startStr = al.textFieldValue(0).trim();
+          const dur = parseInt(al.textFieldValue(1), 10) || 45;
+          const gap = parseInt(al.textFieldValue(2), 10) || 0;
+          if (!isValidHHMM(startStr)) {
+            const err = new Alert();
+            err.title = t(lang, "invalidTime");
+            err.addAction(t(lang, "ok"));
+            await err.presentAlert();
+            return;
+          }
+          const { h: sh, m: sm } = parseHHMM(startStr, 8, 30);
+          let cursorMins = sh * 60 + sm;
+          store.schedule.slots.forEach(s => {
+            const endMins = cursorMins + dur;
+            s.start = `${String(Math.floor(cursorMins / 60) % 24).padStart(2, "0")}:${String(cursorMins % 60).padStart(2, "0")}`;
+            s.end = `${String(Math.floor(endMins / 60) % 24).padStart(2, "0")}:${String(endMins % 60).padStart(2, "0")}`;
+            const brk = store.schedule.breaks.find(b => b.afterSlot === s.slot);
+            if (brk) {
+              const bStart = parseHHMM(brk.start, 0, 0);
+              const bEnd = parseHHMM(brk.end, 0, 0);
+              const bDur = Math.max(5, (bEnd.h * 60 + bEnd.m) - (bStart.h * 60 + bStart.m));
+              brk.start = s.end;
+              const newBEnd = endMins + bDur;
+              brk.end = `${String(Math.floor(newBEnd / 60) % 24).padStart(2, "0")}:${String(newBEnd % 60).padStart(2, "0")}`;
+              cursorMins = newBEnd;
+            } else {
+              cursorMins = endMins + gap;
+            }
+          });
+          renderStep();
+          table.reload();
+        }
+      };
+      table.addRow(autoRow);
+
+      store.schedule.slots.forEach(slotDef => {
+        const r = new UITableRow();
+        r.height = 44;
+        r.dismissOnSelect = false;
+        const c = r.addText(`${t(lang, "wizEditSlotTime", slotDef.slot)}`, `${slotDef.start} – ${slotDef.end}`);
+        c.titleFont = Font.semiboldSystemFont(13.5);
+        c.subtitleFont = Font.mediumSystemFont(12);
+        c.subtitleColor = new Color("#30D158");
+        r.onSelect = async () => {
+          const al = new Alert();
+          al.title = t(lang, "wizEditSlotTime", slotDef.slot);
+          al.addTextField(t(lang, "wizStartTime"), slotDef.start);
+          al.addTextField(t(lang, "wizEndTime"), slotDef.end);
+          al.addAction(t(lang, "save"));
+          al.addCancelAction(t(lang, "cancel"));
+          if ((await al.presentAlert()) === 0) {
+            const s1 = al.textFieldValue(0).trim();
+            const s2 = al.textFieldValue(1).trim();
+            if (!isValidHHMM(s1) || !isValidHHMM(s2)) {
+              const err = new Alert();
+              err.title = t(lang, "invalidTime");
+              err.addAction(t(lang, "ok"));
+              await err.presentAlert();
+              return;
+            }
+            slotDef.start = normalizeHHMM(s1);
+            slotDef.end = normalizeHHMM(s2);
+            renderStep();
+            table.reload();
+          }
+        };
+        table.addRow(r);
+      });
+
+      store.schedule.breaks.forEach(brk => {
+        const br = new UITableRow();
+        br.height = 44;
+        br.dismissOnSelect = false;
+        const bc = br.addText(
+          `${t(lang, "breakTitle")} (${t(lang, "wizBreakAfter", brk.afterSlot)})`,
+          `${brk.start} – ${brk.end}${brk.label ? ` · ${brk.label}` : ""}`
+        );
+        bc.titleFont = Font.semiboldSystemFont(13);
+        bc.titleColor = new Color("#FF9F0A");
+        bc.subtitleFont = Font.regularSystemFont(11.5);
+        bc.subtitleColor = Color.gray();
+        br.onSelect = async () => {
+          const al = new Alert();
+          al.title = t(lang, "breakTitle");
+          al.addTextField(t(lang, "wizStartTime"), brk.start);
+          al.addTextField(t(lang, "wizEndTime"), brk.end);
+          al.addTextField(t(lang, "wizBreakName"), brk.label || "");
+          al.addAction(t(lang, "save"));
+          al.addDestructiveAction(t(lang, "wizRemoveBreak"));
+          al.addCancelAction(t(lang, "cancel"));
+          const res = await al.presentAlert();
+          if (res === 0) {
+            const b1 = al.textFieldValue(0).trim();
+            const b2 = al.textFieldValue(1).trim();
+            if (isValidHHMM(b1) && isValidHHMM(b2)) {
+              brk.start = normalizeHHMM(b1);
+              brk.end = normalizeHHMM(b2);
+              brk.label = al.textFieldValue(2).trim();
+            }
+            renderStep();
+            table.reload();
+          } else if (res === 1) {
+            store.schedule.breaks = store.schedule.breaks.filter(x => x.id !== brk.id);
+            renderStep();
+            table.reload();
+          }
+        };
+        table.addRow(br);
+      });
+
+      const addBrkRow = new UITableRow();
+      addBrkRow.height = 42;
+      addBrkRow.dismissOnSelect = false;
+      const abc = addBrkRow.addText(`+ ${t(lang, "wizAddBreak")}`);
+      abc.titleFont = Font.semiboldSystemFont(13.5);
+      abc.titleColor = new Color("#FF9F0A");
+      addBrkRow.onSelect = async () => {
+        const slotPick = new Alert();
+        slotPick.title = t(lang, "wizAddBreak");
+        store.schedule.slots.forEach(s => slotPick.addAction(t(lang, "wizBreakAfter", s.slot)));
+        slotPick.addCancelAction(t(lang, "cancel"));
+        const idx = await slotPick.presentSheet();
+        if (idx >= 0) {
+          const targetSlot = store.schedule.slots[idx];
+          store.schedule.breaks.push({
+            id: "brk_" + Date.now(),
+            afterSlot: targetSlot.slot,
+            start: targetSlot.end,
+            end: targetSlot.end,
+            label: ""
+          });
+          renderStep();
+          table.reload();
+        }
+      };
+      table.addRow(addBrkRow);
+
+      addNavFooter(true, t(lang, "next"), false);
+      return;
+    }
+
+    if (step === 5) {
+      const h = new UITableRow();
+      h.isHeader = true;
+      h.height = 54;
+      h.addText(`${t(lang, "wizStepOf", 5, TOTAL_STEPS)} · ${t(lang, "wizSubjectsTitle")}`, t(lang, "wizSubjectsSub"));
+      table.addRow(h);
+
+      const addRow = new UITableRow();
+      addRow.height = 46;
+      addRow.dismissOnSelect = false;
+      const ac = addRow.addText(`+ ${t(lang, "wizAddSubject")}`);
+      ac.titleFont = Font.boldSystemFont(14);
+      ac.titleColor = new Color("#0A84FF");
+      addRow.onSelect = async () => {
+        if (await editSubjectModal(store, null, lang)) {
+          renderStep();
+          table.reload();
+        }
+      };
+      table.addRow(addRow);
+
+      store.schedule.subjects.forEach(subj => {
+        const r = new UITableRow();
+        r.height = 46;
+        r.dismissOnSelect = false;
+        const c = r.addText(subj.name, subj.teacher || subj.color);
+        c.titleFont = Font.semiboldSystemFont(14);
+        c.titleColor = new Color(subj.color);
+        c.subtitleFont = Font.regularSystemFont(11.5);
+        c.subtitleColor = Color.gray();
+        r.onSelect = async () => {
+          const al = new Alert();
+          al.title = subj.name;
+          al.addAction(t(lang, "edit"));
+          al.addDestructiveAction(t(lang, "delete"));
+          al.addCancelAction(t(lang, "cancel"));
+          const res = await al.presentSheet();
+          if (res === 0) {
+            if (await editSubjectModal(store, subj, lang)) { renderStep(); table.reload(); }
+          } else if (res === 1) {
+            store.schedule.subjects = store.schedule.subjects.filter(x => x.id !== subj.id);
+            renderStep();
+            table.reload();
+          }
+        };
+        table.addRow(r);
+      });
+
+      addNavFooter(true, t(lang, "next"), true);
+      return;
+    }
+
+    if (step === 6) {
+      const h = new UITableRow();
+      h.isHeader = true;
+      h.height = 54;
+      h.addText(`${t(lang, "wizStepOf", 6, TOTAL_STEPS)} · ${t(lang, "wizTimetableTitle")}`, t(lang, "wizTimetableSub"));
+      table.addRow(h);
+
+      const activeSorted = [...store.schedule.activeDays].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b));
+      for (const dow of activeSorted) {
+        const assigned = (store.schedule.timetable[String(dow)] || []).filter(Boolean);
+        const r = new UITableRow();
+        r.height = 48;
+        r.dismissOnSelect = false;
+        const c = r.addText(I18N[lang].weekdaysFull[dow], t(lang, "lessonsCount", assigned.length));
+        c.titleFont = Font.semiboldSystemFont(14);
+        c.subtitleFont = Font.regularSystemFont(12);
+        c.subtitleColor = assigned.length > 0 ? new Color("#30D158") : Color.gray();
+        r.onSelect = async () => {
+          await editDayTimetableModal(store, dow, lang);
+          renderStep();
+          table.reload();
+        };
+        table.addRow(r);
+      }
+
+      addNavFooter(true, t(lang, "next"), true);
+      return;
+    }
+
+    if (step === 7) {
+      const h = new UITableRow();
+      h.isHeader = true;
+      h.height = 54;
+      h.addText(`${t(lang, "wizStepOf", 7, TOTAL_STEPS)} · ${t(lang, "wizSummaryTitle")}`, t(lang, "wizSummarySub"));
+      table.addRow(h);
+
+      const sumRow = new UITableRow();
+      sumRow.height = 56;
+      const sc = sumRow.addText(
+        store.profile.group || store.profile.course || t(lang, "defaultPlannerTitle"),
+        t(lang, "wizSummaryStats", store.schedule.activeDays.length, store.schedule.slots.length, store.schedule.subjects.length)
+      );
+      sc.titleFont = Font.boldSystemFont(15);
+      sc.subtitleFont = Font.regularSystemFont(12);
+      sc.subtitleColor = Color.gray();
+      table.addRow(sumRow);
+
+      addNavFooter(true, t(lang, "finish"), false);
+    }
+  }
+
+  renderStep();
+  await table.present(false);
+  return completed;
+}
+
+// ============================================================================
+// 14. SETTINGS MENU & MAIN APPLICATION ROUTER
+// ============================================================================
+
+async function pickSubjectForEvent(store, lang) {
+  const al = new Alert();
+  al.title = t(lang, "taskSubject");
+  al.addAction(t(lang, "taskNoSubject"));
+  store.schedule.subjects.forEach(s => al.addAction(s.name));
+  al.addCancelAction(t(lang, "cancel"));
+  const idx = await al.presentSheet();
+  if (idx < 0) return null;
+  if (idx === 0) return "";
+  return store.schedule.subjects[idx - 1].name;
+}
+
+async function openTaskDialog(store, existingTask, defaultDate, lang) {
+  let pickedDate;
+  try {
+    const dp = new DatePicker();
+    dp.initialDate = existingTask
+      ? dateAtHHMM(parseISODate(existingTask.dateISO), existingTask.dueTime)
+      : (defaultDate || new Date());
+    pickedDate = await dp.pickDateAndTime();
+  } catch (e) {
+    return false;
+  }
+  if (!pickedDate) return false;
+
+  const subj = await pickSubjectForEvent(store, lang);
+  if (subj === null) return false;
+
+  const hh = String(pickedDate.getHours()).padStart(2, "0");
+  const mm = String(pickedDate.getMinutes()).padStart(2, "0");
+  const dateISO = toISODate(pickedDate);
+
+  const al = new Alert();
+  al.title = existingTask ? t(lang, "editTask") : t(lang, "addTask");
+  al.message = `${formatFullDate(dateISO, lang)} · ${hh}:${mm}`;
+  al.addTextField(t(lang, "taskTitleField"), existingTask ? existingTask.title : "");
+  al.addAction(t(lang, "save"));
+  al.addCancelAction(t(lang, "cancel"));
+  if ((await al.presentAlert()) === 0 && al.textFieldValue(0).trim()) {
+    const payload = {
+      id: existingTask ? existingTask.id : "task_" + Date.now(),
+      title: al.textFieldValue(0).trim(),
+      subject: subj,
+      dateISO,
+      dueTime: `${hh}:${mm}`,
+      done: existingTask ? existingTask.done : false
+    };
+    if (existingTask) {
+      Object.assign(existingTask, payload);
+    } else {
+      store.tasks.push(payload);
+    }
+    saveStore(store);
+    return true;
+  }
+  return false;
+}
+
+async function openExamDialog(store, existingExam, defaultDate, lang) {
+  let pickedDate;
+  try {
+    const dp = new DatePicker();
+    dp.initialDate = existingExam ? parseISODate(existingExam.dateISO) : (defaultDate || new Date());
+    pickedDate = await dp.pickDate();
+  } catch (e) {
+    return false;
+  }
+  if (!pickedDate) return false;
+
+  let subjectName = "";
+  if (store.schedule.subjects.length > 0) {
+    const al = new Alert();
+    al.title = t(lang, "taskSubject");
+    store.schedule.subjects.forEach(s => al.addAction(s.name));
+    al.addAction("+");
+    al.addCancelAction(t(lang, "cancel"));
+    const idx = await al.presentSheet();
+    if (idx < 0) return false;
+    if (idx < store.schedule.subjects.length) {
+      subjectName = store.schedule.subjects[idx].name;
+    } else {
+      const custom = await promptTextInput(t(lang, "wizSubjName"), "", "", "", lang);
+      if (!custom) return false;
+      subjectName = custom;
+    }
+  } else {
+    const custom = await promptTextInput(t(lang, "wizSubjName"), "", "", existingExam?.subject || "", lang);
+    if (!custom) return false;
+    subjectName = custom;
+  }
+
+  const dateISO = toISODate(pickedDate);
+  const al = new Alert();
+  al.title = existingExam ? t(lang, "editExam") : t(lang, "addExam");
+  al.message = `${subjectName} · ${formatFullDate(dateISO, lang)}`;
+  al.addTextField(t(lang, "examTopic"), existingExam ? existingExam.topic : "");
+  al.addTextField(t(lang, "examGrade"), existingExam ? existingExam.grade : "");
+  al.addAction(t(lang, "save"));
+  al.addCancelAction(t(lang, "cancel"));
+
+  if ((await al.presentAlert()) === 0) {
+    const rawGrade = al.textFieldValue(1).trim().replace(",", ".");
+    if (rawGrade !== "") {
+      const num = Number(rawGrade);
+      if (isNaN(num) || num < 0 || num > 10) {
+        const err = new Alert();
+        err.title = t(lang, "invalidGrade");
+        err.addAction(t(lang, "ok"));
+        await err.presentAlert();
+        return false;
+      }
+    }
+    const payload = {
+      id: existingExam ? existingExam.id : "exam_" + Date.now(),
+      subject: subjectName,
+      dateISO,
+      topic: al.textFieldValue(0).trim(),
+      grade: rawGrade
+    };
+    if (existingExam) {
+      Object.assign(existingExam, payload);
+    } else {
+      store.exams.push(payload);
+    }
+    saveStore(store);
+    return true;
+  }
+  return false;
+}
+
+async function openProfileSection(store) {
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+
+    const h = new UITableRow();
+    h.isHeader = true;
+    h.height = 48;
+    h.addText(t(lang, "secProfile"), t(lang, "secProfileDesc"));
+    table.addRow(h);
+
+    const profileFields = [
+      { key: "institution", label: t(lang, "wizInstitution") },
+      { key: "course", label: t(lang, "wizCourse") },
+      { key: "group", label: t(lang, "wizGroup") },
+      { key: "defaultRoom", label: t(lang, "wizDefaultRoom") }
+    ];
+
+    for (const pf of profileFields) {
+      const r = new UITableRow();
+      r.height = 46;
+      r.dismissOnSelect = false;
+      const c = r.addText(pf.label, store.profile[pf.key] || "—");
+      c.titleFont = Font.semiboldSystemFont(14);
+      c.subtitleFont = Font.regularSystemFont(12);
+      c.subtitleColor = new Color("#0A84FF");
+      r.onSelect = async () => {
+        const val = await promptTextInput(pf.label, "", "", store.profile[pf.key], lang);
+        if (val !== null) {
+          store.profile[pf.key] = val;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(r);
+    }
+
+    const subHeader = new UITableRow();
+    subHeader.height = 32;
+    subHeader.backgroundColor = new Color("#1C1C1E");
+    const shc = subHeader.addText(`  ${t(lang, "wizSubjectsTitle").toUpperCase()} (${store.schedule.subjects.length})`);
+    shc.titleFont = Font.boldSystemFont(11);
+    shc.titleColor = Color.gray();
+    table.addRow(subHeader);
+
+    const addSubjRow = new UITableRow();
+    addSubjRow.height = 44;
+    addSubjRow.dismissOnSelect = false;
+    const asc = addSubjRow.addText(`+ ${t(lang, "wizAddSubject")}`);
+    asc.titleFont = Font.boldSystemFont(14);
+    asc.titleColor = new Color("#30D158");
+    addSubjRow.onSelect = async () => {
+      if (await editSubjectModal(store, null, lang)) { render(); table.reload(); }
+    };
+    table.addRow(addSubjRow);
+
+    store.schedule.subjects.forEach(subj => {
+      const r = new UITableRow();
+      r.height = 46;
+      r.dismissOnSelect = false;
+      const c = r.addText(subj.name, subj.teacher || "—");
+      c.titleFont = Font.semiboldSystemFont(14);
+      c.titleColor = new Color(subj.color);
+      c.subtitleFont = Font.regularSystemFont(11.5);
+      c.subtitleColor = Color.gray();
+      r.onSelect = async () => {
+        const al = new Alert();
+        al.title = subj.name;
+        al.addAction(t(lang, "edit"));
+        al.addDestructiveAction(t(lang, "delete"));
+        al.addCancelAction(t(lang, "cancel"));
+        const res = await al.presentSheet();
+        if (res === 0) {
+          if (await editSubjectModal(store, subj, lang)) { render(); table.reload(); }
+        } else if (res === 1) {
+          store.schedule.subjects = store.schedule.subjects.filter(x => x.id !== subj.id);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(r);
+    });
+  }
+
+  render();
+  await table.present(false);
+}
+
+async function openScheduleSection(store) {
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+
+    const h = new UITableRow();
+    h.isHeader = true;
+    h.height = 48;
+    h.addText(t(lang, "secSchedule"), t(lang, "secScheduleDesc"));
+    table.addRow(h);
+
+    const dayOrder = [1, 2, 3, 4, 5, 6, 0];
+    for (const dow of dayOrder) {
+      const active = store.schedule.activeDays.includes(dow);
+      const count = (store.schedule.timetable[String(dow)] || []).filter(Boolean).length;
+      const r = new UITableRow();
+      r.height = 46;
+      r.dismissOnSelect = false;
+      const c = r.addText(
+        I18N[lang].weekdaysFull[dow],
+        active ? t(lang, "lessonsCount", count) : t(lang, "badgeDayOff")
+      );
+      c.titleFont = Font.semiboldSystemFont(14);
+      c.subtitleFont = Font.regularSystemFont(11.5);
+      c.subtitleColor = active ? new Color("#30D158") : Color.gray();
+      r.onSelect = async () => {
+        if (!active) {
+          const al = new Alert();
+          al.title = I18N[lang].weekdaysFull[dow];
+          al.addAction(t(lang, "wizTimetableTitle"));
+          al.addCancelAction(t(lang, "cancel"));
+          if ((await al.presentSheet()) === 0) {
+            store.schedule.activeDays = [...store.schedule.activeDays, dow].sort();
+            saveStore(store);
+            await editDayTimetableModal(store, dow, lang);
+            render();
+            table.reload();
+          }
+        } else {
+          await editDayTimetableModal(store, dow, lang);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(r);
+    }
+
+    const exHeader = new UITableRow();
+    exHeader.height = 32;
+    exHeader.backgroundColor = new Color("#1C1C1E");
+    const ehc = exHeader.addText(`  ${t(lang, "exceptionsTitle").toUpperCase()}`);
+    ehc.titleFont = Font.boldSystemFont(11);
+    ehc.titleColor = Color.gray();
+    table.addRow(exHeader);
+
+    const addExRow = new UITableRow();
+    addExRow.height = 46;
+    addExRow.dismissOnSelect = false;
+    const aec = addExRow.addText(`+ ${t(lang, "addException")}`, t(lang, "exceptionsDesc"));
+    aec.titleFont = Font.boldSystemFont(14);
+    aec.titleColor = new Color("#FF9F0A");
+    aec.subtitleFont = Font.regularSystemFont(11);
+    aec.subtitleColor = Color.gray();
+    addExRow.onSelect = async () => {
+      let picked;
+      try {
+        const dp = new DatePicker();
+        picked = await dp.pickDate();
+      } catch (e) { return; }
+      if (!picked) return;
+
+      const iso = toISODate(picked);
+      const ov = store.schedule.overrides[iso] || { isDayOff: false, slots: {} };
+
+      const al = new Alert();
+      al.title = formatFullDate(iso, lang);
+      al.addAction(t(lang, "dayOffSwitch"));
+      store.schedule.slots.forEach(s => al.addAction(t(lang, "overrideSlot", s.slot)));
+      al.addDestructiveAction(t(lang, "resetDateOverride"));
+      al.addCancelAction(t(lang, "cancel"));
+
+      const choice = await al.presentSheet();
+      if (choice === 0) {
+        store.schedule.overrides[iso] = { isDayOff: true, slots: {} };
+        saveStore(store);
+        render();
+        table.reload();
+      } else if (choice > 0 && choice <= store.schedule.slots.length) {
+        const slotNum = store.schedule.slots[choice - 1].slot;
+        const subName = await promptTextInput(t(lang, "overrideSlot", slotNum), formatFullDate(iso, lang), t(lang, "wizSubjName"), "", lang);
+        if (subName) {
+          const roomName = await promptTextInput(t(lang, "wizDefaultRoom"), "", "", store.profile.defaultRoom, lang);
+          ov.isDayOff = false;
+          ov.slots[String(slotNum)] = { subject: subName, room: roomName || store.profile.defaultRoom };
+          store.schedule.overrides[iso] = ov;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      } else if (choice === store.schedule.slots.length + 1) {
+        delete store.schedule.overrides[iso];
+        saveStore(store);
+        render();
+        table.reload();
+      }
+    };
+    table.addRow(addExRow);
+
+    for (const [iso, ov] of Object.entries(store.schedule.overrides).sort((a, b) => a[0].localeCompare(b[0]))) {
+      const r = new UITableRow();
+      r.height = 44;
+      r.dismissOnSelect = false;
+      const desc = ov.isDayOff
+        ? t(lang, "badgeDayOff")
+        : Object.entries(ov.slots || {}).map(([k, v]) => `#${k}: ${v.subject}`).join(", ");
+      const c = r.addText(formatFullDate(iso, lang), desc);
+      c.titleFont = Font.semiboldSystemFont(13.5);
+      c.subtitleFont = Font.regularSystemFont(11.5);
+      c.subtitleColor = new Color("#FF9F0A");
+      r.onSelect = async () => {
+        const al = new Alert();
+        al.title = formatFullDate(iso, lang);
+        al.addDestructiveAction(t(lang, "delete"));
+        al.addCancelAction(t(lang, "cancel"));
+        if ((await al.presentSheet()) === 0) {
+          delete store.schedule.overrides[iso];
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(r);
+    }
+  }
+
+  render();
+  await table.present(false);
+}
+
+async function openTasksSection(store, now) {
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+    const active = getActiveTasks(store);
+    const completed = (store.tasks || []).filter(tk => tk.done);
+
+    const h = new UITableRow();
+    h.isHeader = true;
+    h.height = 48;
+    h.addText(`${t(lang, "tasksTitle")} (${active.length})`, t(lang, "secTasksDesc"));
+    table.addRow(h);
+
+    const addRow = new UITableRow();
+    addRow.height = 46;
+    addRow.dismissOnSelect = false;
+    const ac = addRow.addText(`+ ${t(lang, "addTask")}`);
+    ac.titleFont = Font.boldSystemFont(14);
+    ac.titleColor = new Color("#30D158");
+    addRow.onSelect = async () => {
+      if (await openTaskDialog(store, null, now, lang)) { render(); table.reload(); }
+    };
+    table.addRow(addRow);
+
+    for (const tk of active) {
+      const r = new UITableRow();
+      r.height = 50;
+      r.dismissOnSelect = false;
+      const c = r.addText(
+        tk.title,
+        `${formatFullDate(tk.dateISO, lang)} · ${formatTimeDisplay(tk.dueTime, store.settings.use12Hour)} (${diffDaysLabel(tk.dateISO, now, lang)})${tk.subject ? ` · ${tk.subject}` : ""}`
+      );
+      c.titleFont = Font.semiboldSystemFont(14);
+      c.subtitleFont = Font.regularSystemFont(11.5);
+      c.subtitleColor = Color.gray();
+      r.onSelect = async () => {
+        const al = new Alert();
+        al.title = tk.title;
+        al.addAction(t(lang, "markCompleted"));
+        al.addAction(t(lang, "edit"));
+        al.addDestructiveAction(t(lang, "delete"));
+        al.addCancelAction(t(lang, "cancel"));
+        const res = await al.presentSheet();
+        if (res === 0) {
+          const orig = store.tasks.find(x => x.id === tk.id);
+          if (orig) orig.done = true;
+          saveStore(store);
+          render();
+          table.reload();
+        } else if (res === 1) {
+          const orig = store.tasks.find(x => x.id === tk.id);
+          if (orig && (await openTaskDialog(store, orig, now, lang))) { render(); table.reload(); }
+        } else if (res === 2) {
+          store.tasks = store.tasks.filter(x => x.id !== tk.id);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(r);
+    }
+
+    if (completed.length > 0) {
+      const ch = new UITableRow();
+      ch.height = 32;
+      ch.backgroundColor = new Color("#1C1C1E");
+      const chc = ch.addText(`  ${t(lang, "taskCompletedList").toUpperCase()} (${completed.length})`);
+      chc.titleFont = Font.boldSystemFont(11);
+      chc.titleColor = Color.gray();
+      table.addRow(ch);
+
+      const clrRow = new UITableRow();
+      clrRow.height = 42;
+      clrRow.dismissOnSelect = false;
+      const clc = clrRow.addText(t(lang, "clearCompleted"));
+      clc.titleFont = Font.regularSystemFont(13.5);
+      clc.titleColor = new Color("#FF453A");
+      clrRow.onSelect = () => {
+        store.tasks = store.tasks.filter(tk => !tk.done);
+        saveStore(store);
+        render();
+        table.reload();
+      };
+      table.addRow(clrRow);
+    }
+  }
+
+  render();
+  await table.present(false);
+}
+
+async function openExamsSection(store, now) {
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+    const { all, avg } = getExamSummary(store, now);
+
+    const h = new UITableRow();
+    h.isHeader = true;
+    h.height = 48;
+    h.addText(
+      `${t(lang, "examsTitle")} (${all.length})${avg ? ` · ${t(lang, "avgGradeFull", avg)}` : ""}`,
+      t(lang, "secExamsDesc")
+    );
+    table.addRow(h);
+
+    const addRow = new UITableRow();
+    addRow.height = 46;
+    addRow.dismissOnSelect = false;
+    const ac = addRow.addText(`+ ${t(lang, "addExam")}`);
+    ac.titleFont = Font.boldSystemFont(14);
+    ac.titleColor = new Color("#0A84FF");
+    addRow.onSelect = async () => {
+      if (await openExamDialog(store, null, now, lang)) { render(); table.reload(); }
+    };
+    table.addRow(addRow);
+
+    for (const ex of all) {
+      const r = new UITableRow();
+      r.height = 50;
+      r.dismissOnSelect = false;
+      const gradeBadge = ex.grade !== "" ? ` · ${ex.grade}/10` : "";
+      const c = r.addText(
+        `${ex.subject}${gradeBadge}`,
+        `${formatFullDate(ex.dateISO, lang)} (${diffDaysLabel(ex.dateISO, now, lang)})${ex.topic ? ` · ${ex.topic}` : ""}`
+      );
+      c.titleFont = Font.semiboldSystemFont(14);
+      c.subtitleFont = Font.regularSystemFont(11.5);
+      c.subtitleColor = ex.grade !== "" ? new Color("#30D158") : Color.gray();
+      r.onSelect = async () => {
+        const al = new Alert();
+        al.title = ex.subject;
+        al.addAction(t(lang, "edit"));
+        al.addDestructiveAction(t(lang, "delete"));
+        al.addCancelAction(t(lang, "cancel"));
+        const res = await al.presentSheet();
+        if (res === 0) {
+          if (await openExamDialog(store, ex, now, lang)) { render(); table.reload(); }
+        } else if (res === 1) {
+          store.exams = store.exams.filter(x => x.id !== ex.id);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(r);
+    }
+  }
+
+  render();
+  await table.present(false);
+}
+
+async function openPersonalizationSection(store) {
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+    const s = store.settings;
+
+    const h = new UITableRow();
+    h.isHeader = true;
+    h.height = 48;
+    h.addText(t(lang, "secPersonalization"), t(lang, "secPersonalizationDesc"));
+    table.addRow(h);
+
+    const items = [
+      {
+        title: t(lang, "wizChooseLang"),
+        sub: I18N[lang].langName,
+        tap: () => {
+          s.language = s.language === "uk" ? "es" : "uk";
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: "Apple Theme",
+        sub: t(lang, "themes")[s.theme],
+        tap: async () => {
+          const keys = ["system", "aurora", "sunset", "mint", "paper", "light", "dark", "oled", "graphite"];
+          const al = new Alert();
+          al.title = "Theme";
+          keys.forEach(k => al.addAction(t(lang, "themes")[k]));
+          al.addCancelAction(t(lang, "cancel"));
+          const idx = await al.presentSheet();
+          if (idx >= 0) {
+            s.theme = keys[idx];
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "wizSubjColor"),
+        sub: t(lang, "accents")[s.accent],
+        tap: async () => {
+          const keys = Object.keys(ACCENTS);
+          const al = new Alert();
+          al.title = t(lang, "wizSubjColor");
+          keys.forEach(k => al.addAction(t(lang, "accents")[k]));
+          al.addCancelAction(t(lang, "cancel"));
+          const idx = await al.presentSheet();
+          if (idx >= 0) {
+            s.accent = keys[idx];
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "timeFormat"),
+        sub: s.use12Hour ? t(lang, "time12h") : t(lang, "time24h"),
+        tap: () => {
+          s.use12Hour = !s.use12Hour;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "showBattery"),
+        sub: s.showBattery ? t(lang, "yes") : t(lang, "no"),
+        tap: () => {
+          s.showBattery = !s.showBattery;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "nightModeRule"),
+        sub: s.nightModeTrigger === "fixed_hour" ? t(lang, "nightFixedHour") : t(lang, "nightAfterClasses"),
+        tap: () => {
+          s.nightModeTrigger = s.nightModeTrigger === "after_classes" ? "fixed_hour" : "after_classes";
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "statsWeekendMode"),
+        sub: t(lang, `statsWeekend${{ auto: "Auto", always: "Always", off: "Off" }[s.weekendStats] || "Auto"}`),
+        tap: () => {
+          const order = ["auto", "always", "off"];
+          const idx = order.indexOf(s.weekendStats);
+          s.weekendStats = order[(idx + 1) % order.length];
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "statsTaskGoal"),
+        sub: `${s.weeklyTaskGoal}`,
+        tap: async () => {
+          const raw = await promptTextInput(t(lang, "statsTaskGoal"), t(lang, "statsSetGoal"), "10", String(s.weeklyTaskGoal), lang);
+          const n = Number(raw);
+          if (Number.isFinite(n) && n >= 1 && n <= 100) {
+            s.weeklyTaskGoal = Math.round(n);
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "statsStudyGoal"),
+        sub: `${s.weeklyStudyGoalHours}`,
+        tap: async () => {
+          const raw = await promptTextInput(t(lang, "statsStudyGoal"), t(lang, "statsSetGoal"), "30", String(s.weeklyStudyGoalHours), lang);
+          const n = Number(raw);
+          if (Number.isFinite(n) && n >= 1 && n <= 80) {
+            s.weeklyStudyGoalHours = Math.round(n);
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "bgImageLabel"),
+        sub: s.useBgImage ? t(lang, "yes") : t(lang, "no"),
+        tap: async () => {
+          const al = new Alert();
+          al.title = t(lang, "bgImageLabel");
+          al.addAction(t(lang, "bgImageSet"));
+          if (s.useBgImage) al.addDestructiveAction(t(lang, "bgImageClear"));
+          al.addCancelAction(t(lang, "cancel"));
+          const res = await al.presentSheet();
+          if (res === 0) {
+            try {
+              const img = await Photos.fromLibrary();
+              if (img) {
+                fm.writeImage(BG_IMAGE_PATH, img);
+                s.useBgImage = true;
+                saveStore(store);
+                render();
+                table.reload();
+              }
+            } catch (e) {}
+          } else if (res === 1 && s.useBgImage) {
+            s.useBgImage = false;
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      }
+    ];
+
+    for (const it of items) {
+      const r = new UITableRow();
+      r.height = 48;
+      r.dismissOnSelect = false;
+      const c = r.addText(it.title, it.sub);
+      c.titleFont = Font.semiboldSystemFont(14);
+      c.subtitleFont = Font.regularSystemFont(12);
+      c.subtitleColor = new Color("#0A84FF");
+      r.onSelect = it.tap;
+      table.addRow(r);
+    }
+  }
+
+  render();
+  await table.present(false);
+}
+
+async function openDataSection(store, now, triggerWizardCallback) {
+  const table = new UITable();
+  table.showSeparators = true;
+  let shouldExitToWizard = false;
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+
+    const h = new UITableRow();
+    h.isHeader = true;
+    h.height = 48;
+    h.addText(t(lang, "secData"), t(lang, "secDataDesc"));
+    table.addRow(h);
+
+    const actions = [
+      {
+        title: t(lang, "exportClipboard"),
+        color: new Color("#0A84FF"),
+        tap: async () => {
+          Pasteboard.copyString(JSON.stringify(store, null, 2));
+          const al = new Alert();
+          al.title = t(lang, "exportedMsg");
+          al.addAction(t(lang, "ok"));
+          await al.presentAlert();
+        }
+      },
+      {
+        title: t(lang, "exportFile"),
+        color: new Color("#0A84FF"),
+        tap: async () => {
+          try {
+            if (typeof DocumentPicker !== "undefined" && typeof DocumentPicker.exportString === "function") {
+              await DocumentPicker.exportString(JSON.stringify(store, null, 2), "student-planner-export.json");
+            } else {
+              Pasteboard.copyString(JSON.stringify(store, null, 2));
+              const al = new Alert();
+              al.title = t(lang, "exportedMsg");
+              al.addAction(t(lang, "ok"));
+              await al.presentAlert();
+            }
+          } catch (e) {}
+        }
+      },
+      {
+        title: t(lang, "importClipboard"),
+        color: new Color("#30D158"),
+        tap: async () => {
+          try {
+            const raw = Pasteboard.pasteString();
+            const parsed = JSON.parse(raw);
+            const validated = validateAndSanitizeStore(parsed, toISODate(now));
+            validated.isConfigured = true;
+            Object.assign(store, validated);
+            saveStore(store);
+            const al = new Alert();
+            al.title = t(lang, "importedMsg");
+            al.addAction(t(lang, "ok"));
+            await al.presentAlert();
+            render();
+            table.reload();
+          } catch (e) {
+            const al = new Alert();
+            al.title = t(lang, "importErrorMsg");
+            al.addAction(t(lang, "ok"));
+            await al.presentAlert();
+          }
+        }
+      },
+      {
+        title: t(lang, "createBackup"),
+        color: Color.white(),
+        tap: async () => {
+          createManualBackup(store);
+          const al = new Alert();
+          al.title = t(lang, "backupCreatedMsg");
+          al.addAction(t(lang, "ok"));
+          await al.presentAlert();
+        }
+      },
+      {
+        title: t(lang, "restoreBackup"),
+        color: Color.white(),
+        tap: async () => {
+          if (!fm.fileExists(BACKUP_PATH)) {
+            const al = new Alert();
+            al.title = t(lang, "noBackupMsg");
+            al.addAction(t(lang, "ok"));
+            await al.presentAlert();
+            return;
+          }
+          try {
+            const parsed = JSON.parse(fm.readString(BACKUP_PATH));
+            const restored = validateAndSanitizeStore(parsed, toISODate(now));
+            restored.isConfigured = true;
+            Object.assign(store, restored);
+            saveStore(store);
+            const al = new Alert();
+            al.title = t(lang, "backupRestoredMsg");
+            al.addAction(t(lang, "ok"));
+            await al.presentAlert();
+            render();
+            table.reload();
+          } catch (e) {}
+        }
+      },
+      {
+        title: t(lang, "runDiagnostics"),
+        color: new Color("#FF9F0A"),
+        tap: async () => {
+          const report = runSelfDiagnostics();
+          const al = new Alert();
+          al.title = t(lang, "diagnosticsTitle");
+          al.message = report;
+          al.addAction(t(lang, "ok"));
+          await al.presentAlert();
+        }
+      },
+      {
+        title: t(lang, "rerunWizard"),
+        color: new Color("#5E5CE6"),
+        tap: () => {
+          shouldExitToWizard = true;
+        },
+        dismiss: true
+      },
+      {
+        title: t(lang, "factoryReset"),
+        color: new Color("#FF453A"),
+        tap: async () => {
+          const al = new Alert();
+          al.title = t(lang, "factoryReset");
+          al.message = t(lang, "factoryResetConfirm");
+          al.addDestructiveAction(t(lang, "confirm"));
+          al.addCancelAction(t(lang, "cancel"));
+          if ((await al.presentAlert()) === 0) {
+            const fresh = createEmptyStore(toISODate(now), store.settings.language);
+            Object.assign(store, fresh);
+            saveStore(store);
+            shouldExitToWizard = true;
+          }
+        },
+        dismiss: true
+      }
+    ];
+
+    for (const act of actions) {
+      const r = new UITableRow();
+      r.height = 46;
+      r.dismissOnSelect = Boolean(act.dismiss);
+      const c = r.addText(act.title);
+      c.titleFont = Font.semiboldSystemFont(14);
+      c.titleColor = act.color;
+      r.onSelect = act.tap;
+      table.addRow(r);
+    }
+  }
+
+  render();
+  await table.present(false);
+  if (shouldExitToWizard && typeof triggerWizardCallback === "function") {
+    await triggerWizardCallback();
+  }
+}
+
+function markTaskDone(store, taskId, now = new Date()) {
+  const task = (store.tasks || []).find(item => item.id === taskId);
+  if (!task) return { ok: false, reason: "not_found" };
+  if (task.done) return { ok: false, reason: "already", task };
+  task.done = true;
+  task.doneAt = toISODate(now);
+  saveStore(store);
+  return { ok: true, task };
+}
+
+async function openStatsSection(store, now) {
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+    const use12h = store.settings.use12Hour;
+    const stats = computeWeekStats(store, now);
+
+    const h = new UITableRow();
+    h.isHeader = true;
+    h.height = 56;
+    h.addText(
+      `${t(lang, "statsWeekRecap")} · ${t(lang, "statsWeekNumber", stats.weekNumber)}`,
+      `${formatWeekRangeLabel(stats.range, lang)} · ${stats.loadLabel}`
+    );
+    table.addRow(h);
+
+    const summary = [
+      [t(lang, "statsTasksDone"), t(lang, "statsOf", stats.doneThisWeek.length, stats.taskGoal)],
+      [t(lang, "statsCompletion"), `${Math.round(stats.completionRate * 100)}%`],
+      [t(lang, "statsExamsWeek"), `${stats.weekExams.length}${stats.weekAvg ? ` · ${t(lang, "statsAvg")} ${stats.weekAvg}` : ""}`],
+      [t(lang, "statsLessons"), `${stats.lessonsTotal} · ${stats.hours.toFixed(1)}`],
+      [t(lang, "statsLoad"), `${stats.loadPercent}% · ${stats.loadLabel}`],
+      [t(lang, "statsStreak"), `${stats.streak}`],
+      [t(lang, "statsBusiest"), stats.busiestDay ? `${I18N[lang].weekdaysFull[stats.busiestDay.date.getDay()]} · ${stats.busiestDay.lessons.length}` : "—"],
+      [t(lang, "statsTopSubject"), stats.topSubject || "—"],
+      [t(lang, "statsNextWeek"), t(lang, "statsNextWeekValue", stats.nextLessons, stats.nextExamsCount)]
+    ];
+    for (const [label, value] of summary) {
+      const r = new UITableRow();
+      r.height = 42;
+      const c = r.addText(label, String(value));
+      c.titleFont = Font.regularSystemFont(13.5);
+      c.subtitleFont = Font.semiboldSystemFont(13);
+      c.subtitleColor = new Color("#0A84FF");
+      table.addRow(r);
+    }
+
+    const actions = [
+      {
+        title: t(lang, "statsTaskGoal"),
+        sub: `${stats.taskGoal}`,
+        tap: async () => {
+          const raw = await promptTextInput(t(lang, "statsTaskGoal"), t(lang, "statsSetGoal"), "10", String(stats.taskGoal), lang);
+          const n = Number(raw);
+          if (Number.isFinite(n) && n >= 1 && n <= 100) {
+            store.settings.weeklyTaskGoal = Math.round(n);
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "statsStudyGoal"),
+        sub: `${store.settings.weeklyStudyGoalHours}`,
+        tap: async () => {
+          const raw = await promptTextInput(t(lang, "statsStudyGoal"), t(lang, "statsSetGoal"), "30", String(store.settings.weeklyStudyGoalHours), lang);
+          const n = Number(raw);
+          if (Number.isFinite(n) && n >= 1 && n <= 80) {
+            store.settings.weeklyStudyGoalHours = Math.round(n);
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "statsWeekendMode"),
+        sub: t(lang, `statsWeekend${{ auto: "Auto", always: "Always", off: "Off" }[store.settings.weekendStats] || "Auto"}`),
+        tap: () => {
+          const order = ["auto", "always", "off"];
+          const idx = order.indexOf(store.settings.weekendStats);
+          store.settings.weekendStats = order[(idx + 1) % order.length];
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      }
+    ];
+
+    for (const act of actions) {
+      const r = new UITableRow();
+      r.height = 46;
+      r.dismissOnSelect = false;
+      const c = r.addText(act.title, act.sub);
+      c.titleFont = Font.semiboldSystemFont(13.5);
+      c.subtitleFont = Font.regularSystemFont(12);
+      c.subtitleColor = new Color("#30D158");
+      r.onSelect = act.tap;
+      table.addRow(r);
+    }
+
+    const previewRow = new UITableRow();
+    previewRow.height = 44;
+    previewRow.dismissOnSelect = true;
+    const pc = previewRow.addText(t(lang, "statsOpen"));
+    pc.titleFont = Font.semiboldSystemFont(13.5);
+    pc.titleColor = new Color("#FF9F0A");
+    previewRow.onSelect = async () => {
+      const w = renderWidget(store, now, "large");
+      await w.presentLarge();
+    };
+    table.addRow(previewRow);
+  }
+
+  render();
+  await table.present(false);
+}
+
+async function openMainMenu(store, now) {
+  let openEditor = false;
+  let launchPreview = false;
+
+  const table = new UITable();
+  table.showSeparators = true;
+
+  function renderMain() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+    const targetDate = getDateByNavigationOffset(store, now, store.calendar.offset);
+    const activeTasks = getActiveTasks(store);
+    const { avg, upcoming } = getExamSummary(store, now);
+
+    const header = new UITableRow();
+    header.isHeader = true;
+    header.height = 54;
+    header.addText(
+      `${store.profile.group || t(lang, "defaultPlannerTitle")} · ${formatFullDate(toISODate(targetDate), lang)}`,
+      t(lang, "menuSubtitle")
+    );
+    table.addRow(header);
+
+    const calRow = new UITableRow();
+    calRow.height = 48;
+    calRow.dismissOnSelect = false;
+    const calCell = calRow.addText(t(lang, "secCalendarJump"), t(lang, "secCalendarJumpDesc"));
+    calCell.titleFont = Font.boldSystemFont(14);
+    calCell.titleColor = new Color("#30D158");
+    calCell.subtitleFont = Font.regularSystemFont(11.5);
+    calCell.subtitleColor = Color.gray();
+    calRow.onSelect = async () => {
+      try {
+        const dp = new DatePicker();
+        dp.initialDate = targetDate;
+        const picked = await dp.pickDate();
+        if (!picked) return;
+        const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const targetMid = new Date(picked.getFullYear(), picked.getMonth(), picked.getDate());
+        let steps = 0;
+        const cursor = new Date(todayMid);
+        const dir = targetMid >= todayMid ? 1 : -1;
+        for (let guard = 0; guard < 365; guard++) {
+          if ((dir === 1 && cursor >= targetMid) || (dir === -1 && cursor <= targetMid)) break;
+          cursor.setDate(cursor.getDate() + dir);
+          if (isDateSchoolDay(store, cursor)) steps += dir;
+        }
+        store.calendar.offset = steps;
+        saveStore(store);
+        renderMain();
+        table.reload();
+      } catch (e) {}
+    };
+    table.addRow(calRow);
+
+    if (store.calendar.offset !== 0) {
+      const resetRow = new UITableRow();
+      resetRow.height = 40;
+      resetRow.dismissOnSelect = false;
+      const rc = resetRow.addText(t(lang, "returnToToday"));
+      rc.titleFont = Font.semiboldSystemFont(13.5);
+      rc.titleColor = new Color("#0A84FF");
+      resetRow.onSelect = () => {
+        store.calendar.offset = 0;
+        saveStore(store);
+        renderMain();
+        table.reload();
+      };
+      table.addRow(resetRow);
+    }
+
+    const sections = [
+      {
+        title: t(lang, "secProfile"),
+        sub: t(lang, "secProfileDesc"),
+        tap: async () => { await openProfileSection(store); renderMain(); table.reload(); }
+      },
+      {
+        title: t(lang, "secSchedule"),
+        sub: t(lang, "secScheduleDesc"),
+        tap: async () => { await openScheduleSection(store); renderMain(); table.reload(); }
+      },
+      {
+        title: `${t(lang, "secTasks")} (${activeTasks.length})`,
+        sub: t(lang, "secTasksDesc"),
+        tap: async () => { await openTasksSection(store, now); renderMain(); table.reload(); }
+      },
+      {
+        title: `${t(lang, "secExams")} (${upcoming.length})${avg ? ` · ${t(lang, "avgGradeShort", avg)}` : ""}`,
+        sub: t(lang, "secExamsDesc"),
+        tap: async () => { await openExamsSection(store, now); renderMain(); table.reload(); }
+      },
+      {
+        title: t(lang, "statsTitle"),
+        sub: t(lang, "statsSubtitle"),
+        tap: async () => { await openStatsSection(store, now); renderMain(); table.reload(); }
+      },
+      {
+        title: t(lang, "secPersonalization"),
+        sub: t(lang, "secPersonalizationDesc"),
+        tap: async () => { await openPersonalizationSection(store); renderMain(); table.reload(); }
+      },
+      {
+        title: t(lang, "secData"),
+        sub: t(lang, "secDataDesc"),
+        tap: async () => {
+          await openDataSection(store, now, async () => {
+            await runSetupWizard(store);
+          });
+          renderMain();
+          table.reload();
+        }
+      }
+    ];
+
+    for (const sec of sections) {
+      const r = new UITableRow();
+      r.height = 50;
+      r.dismissOnSelect = false;
+      const c = r.addText(sec.title, sec.sub);
+      c.titleFont = Font.semiboldSystemFont(14.5);
+      c.subtitleFont = Font.regularSystemFont(11.5);
+      c.subtitleColor = Color.gray();
+      r.onSelect = sec.tap;
+      table.addRow(r);
+    }
+
+    const previewRow = new UITableRow();
+    previewRow.height = 44;
+    previewRow.dismissOnSelect = true;
+    const pc = previewRow.addText(t(lang, "previewLargeBtn"));
+    pc.titleFont = Font.semiboldSystemFont(14);
+    pc.titleColor = new Color("#FF9F0A");
+    previewRow.onSelect = () => { launchPreview = true; };
+    table.addRow(previewRow);
+
+    const closeRow = new UITableRow();
+    closeRow.height = 50;
+    closeRow.dismissOnSelect = true;
+    const closeCell = closeRow.addText(t(lang, "applyAndClose"));
+    closeCell.titleFont = Font.boldSystemFont(15.5);
+    closeCell.titleColor = new Color("#30D158");
+    table.addRow(closeRow);
+
+    const codeRow = new UITableRow();
+    codeRow.height = 40;
+    codeRow.dismissOnSelect = true;
+    const cdc = codeRow.addText(t(lang, "openCodeBtn"));
+    cdc.titleFont = Font.regularSystemFont(13);
+    cdc.titleColor = Color.gray();
+    codeRow.onSelect = () => { openEditor = true; };
+    table.addRow(codeRow);
+  }
+
+  renderMain();
+  await table.present(false);
+
+  if (launchPreview) {
+    const previewWidget = renderWidget(store, now, "large");
+    await previewWidget.presentLarge();
+    return;
+  }
+
+  const w = renderWidget(store, now);
+  Script.setWidget(w);
+  if (!openEditor) App.close();
+}
+
+// ============================================================================
+// BUILT-IN LOGIC DIAGNOSTICS & EDGE-CASE TEST SUITE
+// ============================================================================
+
+function runSelfDiagnostics() {
+  const results = [];
+  const assert = (label, cond) => results.push(`${cond ? "PASS" : "FAIL"} · ${label}`);
+
+  const mock = migrateFromLegacyV1({
+    tasks: [{ id: "t1", title: "Midnight Task", subject: "CCTV", dateISO: "2026-12-02", dueTime: "00:00", done: false }],
+    exams: [{ id: "e1", subject: "Domótica", dateISO: "2026-12-10", grade: "8.5" }, { id: "e2", subject: "CCTV", dateISO: "2026-12-12", grade: "9.5" }],
+    overrides: { "2026-12-03": { slots: { "1": { subject: "Taller Extra", room: "B-101" } } } }
+  }, "2026-12-01", new Date(2026, 11, 1, 12, 0));
+
+  const monBefore = new Date(2026, 10, 30, 10, 0, 0);
+  const st1 = evaluateScheduleState(mock, monBefore, monBefore, true);
+  assert("Mon 10:00 -> before_first (#1)", st1.mode === "before_first" && st1.lesson?.slot === 1);
+
+  const monDuring = new Date(2026, 10, 30, 15, 30, 0);
+  const st2 = evaluateScheduleState(mock, monDuring, monDuring, true);
+  assert("Mon 15:30 -> in_lesson (#1)", st2.mode === "in_lesson" && st2.lesson?.slot === 1);
+
+  const monBoundary = new Date(2026, 10, 30, 16, 5, 0);
+  const st3 = evaluateScheduleState(mock, monBoundary, monBoundary, true);
+  assert("Mon 16:05:00 -> boundary switches to #2", st3.mode === "in_lesson" && st3.lesson?.slot === 2);
+
+  const monBreak = new Date(2026, 10, 30, 18, 0, 0);
+  const st4 = evaluateScheduleState(mock, monBreak, monBreak, true);
+  assert("Mon 18:00 -> break before #4", st4.mode === "break" && st4.lesson?.slot === 4);
+
+  const tueNight = new Date(2026, 11, 1, 22, 0, 0);
+  const st5 = evaluateScheduleState(mock, tueNight, tueNight, true);
+  const night5 = shouldUseNightMode(mock, tueNight, st5, true);
+  const next5 = findNextSchoolDate(mock, tueNight, tueNight.getHours() < 7);
+  assert("Tue 22:00 -> night mode -> Wed", night5 && next5.date.getDay() === 3);
+
+  const wedMorning = new Date(2026, 11, 2, 6, 30, 0);
+  const st6 = evaluateScheduleState(mock, wedMorning, wedMorning, true);
+  const night6 = shouldUseNightMode(mock, wedMorning, st6, true);
+  const next6 = findNextSchoolDate(mock, wedMorning, wedMorning.getHours() < 7);
+  assert("Wed 06:30 -> night mode -> TODAY (Wed)", night6 && next6.date.getDay() === 3);
+
+  const sat = new Date(2026, 11, 5, 14, 0, 0);
+  const st7 = evaluateScheduleState(mock, sat, sat, true);
+  assert("Saturday -> day_off", st7.mode === "day_off");
+
+  const tasks = getActiveTasks(mock);
+  assert("Task 00:00 time preserved", tasks[0]?.dueTime === "00:00");
+
+  const thu = new Date(2026, 11, 3, 12, 0, 0);
+  const thuSched = getResolvedDaySchedule(mock, thu);
+  assert("Future date override preserved", thuSched.lessons[0]?.subject === "Taller Extra");
+
+  const exSum = getExamSummary(mock, tueNight);
+  assert("Exam GPA calculation (9.0)", exSum.avg === "9.0");
+
+  return results.join("\n");
+}
+
+// ============================================================================
+// MAIN APPLICATION ROUTER
+// ============================================================================
+
+async function main() {
+  const now = new Date();
+  const store = loadStore(now);
+
+  const actionId = args.widgetAction?.id || args.queryParameters?.action || null;
+  let openStatsAfter = false;
+  let taskToast = null;
+  if (actionId) {
+    if (actionId === "prev") {
+      store.calendar.offset -= 1;
+      saveStore(store);
+    } else if (actionId === "next") {
+      store.calendar.offset += 1;
+      saveStore(store);
+    } else if (actionId === "today") {
+      store.calendar.offset = 0;
+      saveStore(store);
+    } else if (actionId === "recap") {
+      openStatsAfter = true;
+    } else if (actionId.startsWith("done:")) {
+      const result = markTaskDone(store, actionId.slice(5), now);
+      if (!config.runsInWidget) {
+        const lang = store.settings.language;
+        const al = new Alert();
+        al.title = result.ok ? t(lang, "statsTaskCompleted") : (result.reason === "already" ? t(lang, "statsTaskAlreadyDone") : t(lang, "statsNoTasks"));
+        if (result.task) al.message = result.task.title;
+        al.addAction(t(lang, "ok"));
+        taskToast = al;
+      }
+    }
+  }
+
+  if (config.runsInWidget) {
+    const widget = renderWidget(store, now);
+    Script.setWidget(widget);
+    Script.complete();
+    return;
+  }
+
+  if (taskToast) {
+    try { await taskToast.presentAlert(); } catch (e) {}
+  }
+
+  if (!store.isConfigured) {
+    const done = await runSetupWizard(store);
+    if (!done) {
+      Script.complete();
+      return;
+    }
+  }
+
+  if (openStatsAfter) {
+    await openStatsSection(store, now);
+  }
+
+  await openMainMenu(store, now);
+  Script.complete();
+}
+
+await main();

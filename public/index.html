@@ -1,0 +1,1930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#2481cc">
+  <title>Student Planner</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #ffffff);
+      --page-bg: var(--tg-theme-secondary-bg-color, #f2f2f7);
+      --section-bg: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
+      --text: var(--tg-theme-text-color, #111111);
+      --hint: var(--tg-theme-hint-color, #8e8e93);
+      --link: var(--tg-theme-link-color, #2481cc);
+      --button: var(--tg-theme-button-color, #2481cc);
+      --button-text: var(--tg-theme-button-text-color, #ffffff);
+      --destructive: var(--tg-theme-destructive-text-color, #ff3b30);
+      --separator: var(--tg-theme-section-separator-color, rgba(128, 128, 128, 0.22));
+      --field-bg: var(--tg-theme-secondary-bg-color, #f2f2f7);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 28px rgba(0, 0, 0, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--page-bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      font-size: 16px;
+      line-height: 1.4;
+    }
+
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; touch-action: manipulation; }
+
+    .app {
+      width: 100%;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 14px 14px calc(132px + env(safe-area-inset-bottom));
+    }
+
+    .topbar { margin-bottom: 14px; }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      font-size: 19px;
+      background: linear-gradient(145deg, var(--button), #7c3aed);
+      color: #fff;
+      box-shadow: 0 6px 14px rgba(36, 129, 204, 0.28);
+      flex: 0 0 auto;
+    }
+
+    .brand-title { font-weight: 800; font-size: 17px; letter-spacing: -0.02em; }
+    .brand-sub { color: var(--hint); font-size: 12px; margin-top: 1px; }
+
+    .lang-switch {
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 11px;
+      background: var(--field-bg);
+      flex: 0 0 auto;
+    }
+
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      border-radius: 8px;
+      padding: 6px 7px;
+      font-size: 14px;
+      line-height: 1;
+      opacity: 0.55;
+      transition: opacity 0.15s ease, background 0.15s ease, transform 0.15s ease;
+    }
+
+    .lang-btn.active {
+      opacity: 1;
+      background: var(--section-bg);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+
+    .progress {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin: 14px 0 8px;
+    }
+
+    .progress span {
+      height: 5px;
+      border-radius: 99px;
+      background: var(--separator);
+      overflow: hidden;
+      transition: background 0.2s ease;
+    }
+
+    .progress span.done { background: var(--button); }
+
+    .steps-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--hint);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      text-transform: uppercase;
+    }
+
+    .steps-meta .step-name { color: var(--text); text-transform: none; font-size: 13px; }
+
+    .step { display: none; animation: rise 0.22s ease both; }
+    .step.active { display: block; }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    h1 {
+      font-size: 24px;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      margin: 16px 0 6px;
+    }
+
+    h2 { font-size: 15px; letter-spacing: -0.01em; margin: 0; }
+    .lead { color: var(--hint); font-size: 14px; margin: 0 0 14px; }
+    .hint { color: var(--hint); font-size: 12.5px; margin: 4px 0 0; }
+
+    .card {
+      background: var(--section-bg);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--separator);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .field { display: block; margin-bottom: 12px; }
+    .field:last-child { margin-bottom: 0; }
+    .field > span {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--hint);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .input {
+      width: 100%;
+      border: 1px solid var(--separator);
+      background: var(--field-bg);
+      border-radius: 11px;
+      padding: 12px;
+      font-size: 16px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      appearance: none;
+    }
+
+    .input:focus {
+      border-color: var(--button);
+      box-shadow: 0 0 0 3px rgba(36, 129, 204, 0.16);
+    }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid2 .field { margin-bottom: 0; }
+    @media (max-width: 380px) { .grid2 { grid-template-columns: 1fr; } }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+
+    .chip {
+      border: 1px solid var(--separator);
+      background: var(--field-bg);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 9px 12px;
+      min-width: 43px;
+      font-size: 13px;
+      font-weight: 700;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .chip:active { transform: scale(0.96); }
+    .chip.active { background: var(--button); border-color: var(--button); color: var(--button-text); }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .switch { position: relative; width: 50px; height: 30px; flex: 0 0 auto; }
+    .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; z-index: 2; }
+    .switch i {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: var(--separator);
+      transition: background 0.2s ease;
+    }
+    .switch i::after {
+      content: "";
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #fff;
+      top: 3px;
+      left: 3px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+      transition: transform 0.2s ease;
+    }
+    .switch input:checked + i { background: var(--button); }
+    .switch input:checked + i::after { transform: translateX(20px); }
+
+    .count-list { margin-top: 12px; display: grid; gap: 8px; }
+
+    .count-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--field-bg);
+      border-radius: 11px;
+      padding: 8px 8px 8px 12px;
+    }
+
+    .count-row .name { font-size: 14px; font-weight: 600; }
+    .num-input {
+      width: 76px;
+      text-align: center;
+      border: 1px solid var(--separator);
+      background: var(--section-bg);
+      border-radius: 9px;
+      padding: 8px;
+      font-size: 16px;
+      font-weight: 800;
+      outline: none;
+    }
+
+    .preview { margin-top: 10px; display: grid; gap: 2px; }
+
+    .preview-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 2px;
+      font-size: 13.5px;
+      border-bottom: 1px solid var(--separator);
+    }
+    .preview-row:last-child { border-bottom: 0; }
+    .preview-row .label { font-weight: 700; display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .preview-row .time { color: var(--hint); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+    .preview-row.break { color: var(--hint); font-size: 12.5px; }
+    .preview-row.break.long { color: var(--link); }
+    .preview-row .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--button); flex: 0 0 auto; }
+    .preview-row.break .dot { background: var(--separator); }
+    .preview-row.break.long .dot { background: var(--link); }
+
+    .subject-card {
+      border: 1px solid var(--separator);
+      border-radius: 14px;
+      padding: 11px;
+      margin-bottom: 9px;
+      background: var(--field-bg);
+    }
+    .subject-top { display: flex; align-items: center; gap: 9px; }
+    .color-input {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      overflow: hidden;
+      flex: 0 0 auto;
+      cursor: pointer;
+    }
+    .color-input::-webkit-color-swatch-wrapper { padding: 0; }
+    .color-input::-webkit-color-swatch { border: 2px solid var(--section-bg); border-radius: 9px; }
+    .subject-top .input { padding: 9px 10px; }
+    .subject-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .subject-sub .input { padding: 9px 10px; font-size: 14px; }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--separator);
+      background: var(--section-bg);
+      color: var(--destructive);
+      font-size: 18px;
+      line-height: 1;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-weight: 800;
+      font-size: 15px;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; pointer-events: none; }
+    .btn.primary { background: var(--button); color: var(--button-text); }
+    .btn.secondary { background: var(--field-bg); color: var(--link); border: 1px dashed var(--separator); }
+    .btn.ghost { background: transparent; color: var(--hint); }
+    .btn.block { display: block; width: 100%; }
+
+    .extra-row {
+      background: var(--field-bg);
+      border-radius: 12px;
+      padding: 10px;
+      margin-top: 9px;
+      display: flex;
+      gap: 9px;
+      align-items: flex-end;
+    }
+    .extra-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; }
+    .extra-fields label span {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--hint);
+      margin-bottom: 4px;
+    }
+    .extra-fields select, .extra-fields input {
+      width: 100%;
+      padding: 9px;
+      border-radius: 9px;
+      border: 1px solid var(--separator);
+      background: var(--section-bg);
+      font-size: 15px;
+      outline: none;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--field-bg);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 12px;
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      color: var(--hint);
+      border-radius: 9px;
+      padding: 9px;
+      font-weight: 800;
+      font-size: 13.5px;
+    }
+    .segmented button.active {
+      background: var(--section-bg);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+
+    .day-card {
+      background: var(--section-bg);
+      border: 1px solid var(--separator);
+      border-radius: 16px;
+      margin-bottom: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .day-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 13px;
+      background: var(--field-bg);
+      flex-wrap: wrap;
+    }
+    .day-head .name { font-weight: 800; font-size: 14.5px; }
+    .day-head .count { color: var(--hint); font-size: 12px; margin-left: 6px; font-weight: 600; }
+    .mini-btn {
+      border: 1px solid var(--separator);
+      background: var(--section-bg);
+      color: var(--link);
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .slot-row {
+      width: 100%;
+      border: 0;
+      border-top: 1px solid var(--separator);
+      background: transparent;
+      display: grid;
+      grid-template-columns: 24px 62px 1fr 14px;
+      gap: 8px;
+      align-items: center;
+      padding: 9px 12px;
+      text-align: left;
+    }
+    .slot-row:active { background: var(--field-bg); }
+    .slot-num {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--hint);
+      text-align: center;
+    }
+    .slot-time {
+      font-size: 11px;
+      color: var(--hint);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+      font-weight: 600;
+    }
+    .slot-subject {
+      font-size: 14px;
+      font-weight: 650;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .slot-subject i { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+    .slot-subject.free { color: var(--hint); font-weight: 500; font-style: italic; }
+    .slot-chevron { color: var(--hint); font-size: 16px; text-align: right; }
+
+    .empty-box {
+      text-align: center;
+      color: var(--hint);
+      font-size: 13.5px;
+      padding: 18px 10px;
+    }
+
+    .note {
+      color: var(--hint);
+      font-size: 12px;
+      text-align: center;
+      margin: 12px 2px 0;
+    }
+
+    .nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+      background: var(--page-bg);
+      background: color-mix(in srgb, var(--page-bg) 88%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--separator);
+    }
+    .nav-inner {
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .nav .btn.ghost { min-width: 88px; }
+    .nav .btn.primary { flex: 1; }
+
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.42);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+      padding: 0 8px;
+    }
+    .sheet-backdrop.show { opacity: 1; pointer-events: auto; }
+    .sheet {
+      width: 100%;
+      max-width: 560px;
+      max-height: 80vh;
+      overflow-y: auto;
+      background: var(--section-bg);
+      border-radius: 20px 20px 0 0;
+      padding: 14px 14px calc(18px + env(safe-area-inset-bottom));
+      transform: translateY(24px);
+      transition: transform 0.2s ease;
+    }
+    .sheet-backdrop.show .sheet { transform: translateY(0); }
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--separator);
+      margin: 0 auto 12px;
+    }
+    .sheet h3 { font-size: 16px; margin: 0 0 10px; }
+    .sheet-list { display: grid; gap: 6px; }
+    .sheet-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      border: 1px solid var(--separator);
+      background: var(--field-bg);
+      border-radius: 12px;
+      padding: 11px 12px;
+      text-align: left;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .sheet-option.heading { display: none; }
+    .sheet-option i { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+    .sheet-option .sub { color: var(--hint); font-size: 12px; font-weight: 500; margin-left: auto; }
+    .sheet-option.free { color: var(--hint); border-style: dashed; }
+    .sheet-option.selected { border-color: var(--button); }
+    .sheet-close { margin-top: 10px; }
+
+    .hidden { display: none !important; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="logo">📅</div>
+          <div>
+            <div class="brand-title">Student Planner</div>
+            <div class="brand-sub" data-i18n="appSubtitle">Your schedule in 2 minutes</div>
+          </div>
+        </div>
+        <div class="lang-switch" id="langSwitch" role="group" aria-label="Language">
+          <button class="lang-btn" data-lang="uk" type="button" title="Українська">🇺🇦</button>
+          <button class="lang-btn" data-lang="ru" type="button" title="Русский">🇷🇺</button>
+          <button class="lang-btn" data-lang="en" type="button" title="English">🇬🇧</button>
+        </div>
+      </div>
+      <div class="progress" id="progress">
+        <span class="done"></span><span></span><span></span><span></span>
+      </div>
+      <div class="steps-meta">
+        <span id="stepCounter">Step 1 of 4</span>
+        <span class="step-name" id="stepName">Basics</span>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="step active" data-step="1">
+        <h1 data-i18n="step1Title">Let's start with your class</h1>
+        <p class="lead" data-i18n="step1Sub">Tell us the group name and which days you study.</p>
+
+        <div class="card">
+          <label class="field">
+            <span data-i18n="groupLabel">Group / class name</span>
+            <input class="input" id="groupInput" type="text" autocomplete="off" placeholder="E.g. 10-A" data-i18n-ph="groupPh">
+          </label>
+          <label class="field">
+            <span data-i18n="roomLabel">Default room (optional)</span>
+            <input class="input" id="roomInput" type="text" autocomplete="off" placeholder="E.g. 204" data-i18n-ph="roomPh">
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 data-i18n="daysTitle">Study days</h2>
+              <p class="hint" data-i18n="daysHint">Tap the days when you have classes.</p>
+            </div>
+          </div>
+          <div class="chips" id="dayChips"></div>
+        </div>
+
+        <div class="card">
+          <div class="toggle-row">
+            <div>
+              <h2 data-i18n="sameCountTitle">Same number of classes every day?</h2>
+              <p class="hint" data-i18n="sameCountHint">Turn off to set a separate count for each day.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sameCounts" checked>
+              <i></i>
+            </label>
+          </div>
+          <div class="count-list" id="countArea"></div>
+        </div>
+
+        <div class="card">
+          <div class="toggle-row">
+            <div>
+              <h2 data-i18n="sameWeeksTitle">Same schedule every week?</h2>
+              <p class="hint" data-i18n="sameWeeksHint">Turn off for an alternating Week 1 / Week 2 schedule.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="sameWeeks" checked>
+              <i></i>
+            </label>
+          </div>
+          <p class="hint" id="weekModeHint" data-i18n="weekModeSame"></p>
+        </div>
+      </section>
+
+      <section class="step" data-step="2">
+        <h1 data-i18n="step2Title">When do lessons start?</h1>
+        <p class="lead" data-i18n="step2Sub">We'll calculate every bell automatically.</p>
+
+        <div class="card">
+          <label class="field">
+            <span data-i18n="startLabel">1st lesson starts</span>
+            <input class="input" id="startInput" type="time" value="08:30">
+          </label>
+          <div class="grid2">
+            <label class="field">
+              <span data-i18n="durationLabel">Lesson duration (min)</span>
+              <input class="input" id="durationInput" type="number" inputmode="numeric" min="20" max="180" step="5" value="45">
+            </label>
+            <label class="field">
+              <span data-i18n="breakLabel">Break between lessons (min)</span>
+              <input class="input" id="breakInput" type="number" inputmode="numeric" min="0" max="120" step="5" value="10">
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 data-i18n="extraBreaksTitle">Extra long breaks</h2>
+              <p class="hint" data-i18n="extraBreaksHint">Add extra minutes after a specific lesson (e.g. lunch).</p>
+            </div>
+          </div>
+          <div id="extraBreaks"></div>
+          <button class="btn secondary block" id="addBreakBtn" type="button" data-i18n="addBreak">+ Add long break</button>
+        </div>
+
+        <div class="card">
+          <h2 data-i18n="previewTitle">Bell schedule preview</h2>
+          <div class="preview" id="bellPreview"></div>
+        </div>
+      </section>
+
+      <section class="step" data-step="3">
+        <h1 data-i18n="step3Title">Add your subjects</h1>
+        <p class="lead" data-i18n="step3Sub">Each subject gets a color automatically. Tap the swatch to change it.</p>
+
+        <div class="card">
+          <div id="subjectsList"></div>
+          <button class="btn secondary block" id="addSubjectBtn" type="button" data-i18n="addSubject">+ Add subject</button>
+        </div>
+        <p class="note" data-i18n="subjectsNote">You can leave teacher and room empty if you don't need them.</p>
+      </section>
+
+      <section class="step" data-step="4">
+        <h1 data-i18n="step4Title">Build your weekly grid</h1>
+        <p class="lead" data-i18n="step4Sub">Tap any slot to assign a subject or leave it free.</p>
+
+        <div class="segmented hidden" id="weekTabs"></div>
+        <div id="timetable"></div>
+        <p class="note" data-i18n="tapSlotHint">Tap a slot to change it.</p>
+      </section>
+    </main>
+
+    <p class="note" data-i18n="generateNote">The bot will send StudentPlanner.js and installation instructions to this chat.</p>
+  </div>
+
+  <nav class="nav">
+    <div class="nav-inner">
+      <button class="btn ghost" id="backBtn" type="button">Back</button>
+      <button class="btn primary" id="nextBtn" type="button">Next</button>
+    </div>
+  </nav>
+
+  <div class="sheet-backdrop hidden" id="sheetBackdrop" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle"></div>
+      <h3 id="sheetTitle"></h3>
+      <div class="sheet-list" id="sheetList"></div>
+      <button class="btn secondary block sheet-close" id="sheetCancel" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+      const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+      const PALETTE = [
+        "#38BDF8", "#34D399", "#A78BFA", "#FBBF24", "#FB7185",
+        "#F97316", "#2DD4BF", "#C084FC", "#60A5FA", "#A3E635"
+      ];
+
+      const T = {
+        en: {
+          appSubtitle: "Your schedule in 2 minutes",
+          stepNames: ["Basics", "Bell schedule", "Subjects", "Timetable"],
+          stepOf: (a, b) => `Step ${a} of ${b}`,
+          back: "Back",
+          next: "Next",
+          generate: "Generate widget",
+          generating: "Generating…",
+          step1Title: "Let's start with your class",
+          step1Sub: "Tell us the group name and which days you study.",
+          groupLabel: "Group / class name",
+          groupPh: "E.g. 10-A",
+          roomLabel: "Default room (optional)",
+          roomPh: "E.g. 204",
+          daysTitle: "Study days",
+          daysHint: "Tap the days when you have classes.",
+          sameCountTitle: "Same number of classes every day?",
+          sameCountHint: "Turn off to set a separate count for each day.",
+          globalCountLabel: "Classes per day",
+          sameWeeksTitle: "Same schedule every week?",
+          sameWeeksHint: "Turn off for an alternating Week 1 / Week 2 schedule.",
+          weekModeSame: "Week 1 and Week 2 are identical.",
+          weekModeAlt: "In step 4 you'll fill in two timetables: Week 1 and Week 2.",
+          step2Title: "When do lessons start?",
+          step2Sub: "We'll calculate every bell automatically.",
+          startLabel: "1st lesson starts",
+          durationLabel: "Lesson duration (min)",
+          breakLabel: "Break between lessons (min)",
+          extraBreaksTitle: "Extra long breaks",
+          extraBreaksHint: "Add extra minutes after a specific lesson (e.g. lunch).",
+          addBreak: "+ Add long break",
+          afterLesson: "After lesson",
+          extraMinutes: "Extra minutes",
+          remove: "Remove",
+          noExtraBreaks: "No extra long breaks yet.",
+          previewTitle: "Bell schedule preview",
+          lessonWord: "Lesson",
+          breakWord: "Break",
+          longBreak: "Long break",
+          minShort: n => `${n} min`,
+          step3Title: "Add your subjects",
+          step3Sub: "Each subject gets a color automatically. Tap the swatch to change it.",
+          addSubject: "+ Add subject",
+          subjectNamePh: "E.g. Mathematics",
+          teacher: "Teacher (optional)",
+          teacherPh: "E.g. Ms. Smith",
+          room: "Room (optional)",
+          roomPh: "E.g. 204",
+          noSubjects: "No subjects yet. Add your first one below.",
+          subjectsNote: "You can leave teacher and room empty if you don't need them.",
+          step4Title: "Build your weekly grid",
+          step4Sub: "Tap any slot to assign a subject or leave it free.",
+          week1: "Week 1",
+          week2: "Week 2",
+          copyPrev: "Copy from previous day",
+          clearDay: "Clear day",
+          freeSlot: "Free slot",
+          selectSubject: "Choose a subject",
+          cancel: "Cancel",
+          slotLabel: (day, n, start, end) => `${day} · Lesson ${n} · ${start}–${end}`,
+          noSubjectsTimetable: "Add subjects first to fill in the timetable.",
+          backToSubjects: "Back to subjects",
+          tapSlotHint: "Tap a slot to change it.",
+          generateNote: "The bot will send StudentPlanner.js and installation instructions to this chat.",
+          success: group => `✅ Done! StudentPlanner.js for “${group}” was sent to your Telegram chat.\n\nOpen the file → Share → Scriptable, then add the widget to your Home Screen.`,
+          notDelivered: "The file was generated, but Telegram couldn't deliver it. Make sure you started the bot with /start and try again.",
+          errorGeneric: "Something went wrong. Please try again.",
+          errorNetwork: "Couldn't reach the server. Check your connection and try again.",
+          notInTelegram: "Open this Mini App from the Telegram bot so we can send you the file.",
+          invalidGroup: "Enter your group or class name.",
+          invalidDays: "Pick at least one study day.",
+          invalidCount: "Each day needs at least 1 class.",
+          invalidTime: "Enter a valid start time.",
+          invalidNumbers: "Check the lesson duration and break values.",
+          needSubject: "Add at least one subject.",
+          needSubjectName: "Every subject needs a name.",
+          weekdaysFull: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+          weekdaysShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        },
+        uk: {
+          appSubtitle: "Розклад за 2 хвилини",
+          stepNames: ["Основа", "Дзвінки", "Предмети", "Розклад"],
+          stepOf: (a, b) => `Крок ${a} з ${b}`,
+          back: "Назад",
+          next: "Далі",
+          generate: "Створити віджет",
+          generating: "Створюю…",
+          step1Title: "Почнемо з твого класу",
+          step1Sub: "Вкажи назву групи та дні, коли ти навчаєшся.",
+          groupLabel: "Назва групи / класу",
+          groupPh: "Наприклад: 10-А",
+          roomLabel: "Аудиторія за замовчуванням (необов'язково)",
+          roomPh: "Наприклад: 204",
+          daysTitle: "Навчальні дні",
+          daysHint: "Торкнись днів, коли в тебе є заняття.",
+          sameCountTitle: "Однакова кількість занять щодня?",
+          sameCountHint: "Вимкни, щоб задати окрему кількість для кожного дня.",
+          globalCountLabel: "Занять на день",
+          sameWeeksTitle: "Однаковий розклад щотижня?",
+          sameWeeksHint: "Вимкни для чергування «Тиждень 1 / Тиждень 2».",
+          weekModeSame: "Тиждень 1 і Тиждень 2 однакові.",
+          weekModeAlt: "На кроці 4 ти заповниш два розклади: Тиждень 1 і Тиждень 2.",
+          step2Title: "Коли починаються заняття?",
+          step2Sub: "Ми автоматично розрахуємо всі дзвінки.",
+          startLabel: "Початок 1-го заняття",
+          durationLabel: "Тривалість заняття (хв)",
+          breakLabel: "Перерва між заняттями (хв)",
+          extraBreaksTitle: "Додаткові довгі перерви",
+          extraBreaksHint: "Додай більше хвилин після конкретного заняття (наприклад, обід).",
+          addBreak: "+ Додати довгу перерву",
+          afterLesson: "Після заняття",
+          extraMinutes: "Додаткові хвилини",
+          remove: "Видалити",
+          noExtraBreaks: "Додаткових довгих перерв ще немає.",
+          previewTitle: "Попередній розклад дзвінків",
+          lessonWord: "Заняття",
+          breakWord: "Перерва",
+          longBreak: "Довга перерва",
+          minShort: n => `${n} хв`,
+          step3Title: "Додай предмети",
+          step3Sub: "Кожен предмет автоматично отримує колір. Торкнись кружечка, щоб змінити його.",
+          addSubject: "+ Додати предмет",
+          subjectNamePh: "Наприклад: Математика",
+          teacher: "Викладач (необов'язково)",
+          teacherPh: "Наприклад: пані Сміт",
+          room: "Кабінет (необов'язково)",
+          roomPh: "Наприклад: 204",
+          noSubjects: "Предметів ще немає. Додай перший нижче.",
+          subjectsNote: "Викладача й кабінет можна не заповнювати.",
+          step4Title: "Створи тижневу сітку",
+          step4Sub: "Торкнись будь-якого слота, щоб призначити предмет або залишити вікно.",
+          week1: "Тиждень 1",
+          week2: "Тиждень 2",
+          copyPrev: "Скопіювати з попереднього дня",
+          clearDay: "Очистити день",
+          freeSlot: "Вікно (без заняття)",
+          selectSubject: "Обери предмет",
+          cancel: "Скасувати",
+          slotLabel: (day, n, start, end) => `${day} · Заняття ${n} · ${start}–${end}`,
+          noSubjectsTimetable: "Спочатку додай предмети, щоб заповнити розклад.",
+          backToSubjects: "До предметів",
+          tapSlotHint: "Торкнись слота, щоб змінити його.",
+          generateNote: "Бот надішле StudentPlanner.js та інструкцію зі встановлення в цей чат.",
+          success: group => `✅ Готово! StudentPlanner.js для «${group}» надіслано в твій чат Telegram.\n\nВідкрий файл → «Поділитися» → Scriptable, потім додай віджет на головний екран.`,
+          notDelivered: "Файл створено, але Telegram не зміг його доставити. Переконайся, що ти писав боту /start, і спробуй ще раз.",
+          errorGeneric: "Щось пішло не так. Спробуй ще раз.",
+          errorNetwork: "Не вдалося зв'язатися із сервером. Перевір з'єднання і спробуй ще раз.",
+          notInTelegram: "Відкрий цей Mini App через Telegram-бота, щоб ми могли надіслати тобі файл.",
+          invalidGroup: "Введи назву групи або класу.",
+          invalidDays: "Обери хоча б один навчальний день.",
+          invalidCount: "У кожного дня має бути щонайменше 1 заняття.",
+          invalidTime: "Введи коректний час початку.",
+          invalidNumbers: "Перевір тривалість заняття та перерви.",
+          needSubject: "Додай хоча б один предмет.",
+          needSubjectName: "Кожен предмет повинен мати назву.",
+          weekdaysFull: ["Неділя", "Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота"],
+          weekdaysShort: ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"]
+        },
+        ru: {
+          appSubtitle: "Расписание за 2 минуты",
+          stepNames: ["Основа", "Звонки", "Предметы", "Расписание"],
+          stepOf: (a, b) => `Шаг ${a} из ${b}`,
+          back: "Назад",
+          next: "Далее",
+          generate: "Создать виджет",
+          generating: "Создаю…",
+          step1Title: "Начнём с твоего класса",
+          step1Sub: "Укажи название группы и дни, когда ты учишься.",
+          groupLabel: "Название группы / класса",
+          groupPh: "Например: 10-А",
+          roomLabel: "Аудитория по умолчанию (необязательно)",
+          roomPh: "Например: 204",
+          daysTitle: "Учебные дни",
+          daysHint: "Нажми на дни, когда у тебя есть занятия.",
+          sameCountTitle: "Одинаковое количество занятий каждый день?",
+          sameCountHint: "Выключи, чтобы задать отдельное количество для каждого дня.",
+          globalCountLabel: "Занятий в день",
+          sameWeeksTitle: "Одинаковое расписание каждую неделю?",
+          sameWeeksHint: "Выключи для чередования «Неделя 1 / Неделя 2».",
+          weekModeSame: "Неделя 1 и Неделя 2 одинаковые.",
+          weekModeAlt: "На шаге 4 ты заполнишь два расписания: Неделя 1 и Неделя 2.",
+          step2Title: "Когда начинаются занятия?",
+          step2Sub: "Мы автоматически рассчитаем все звонки.",
+          startLabel: "Начало 1-го занятия",
+          durationLabel: "Длительность занятия (мин)",
+          breakLabel: "Перемена между занятиями (мин)",
+          extraBreaksTitle: "Дополнительные длинные перемены",
+          extraBreaksHint: "Добавь больше минут после конкретного занятия (например, обед).",
+          addBreak: "+ Добавить длинную перемену",
+          afterLesson: "После занятия",
+          extraMinutes: "Дополнительные минуты",
+          remove: "Удалить",
+          noExtraBreaks: "Дополнительных длинных перемен пока нет.",
+          previewTitle: "Предпросмотр расписания звонков",
+          lessonWord: "Занятие",
+          breakWord: "Перемена",
+          longBreak: "Длинная перемена",
+          minShort: n => `${n} мин`,
+          step3Title: "Добавь предметы",
+          step3Sub: "Каждый предмет автоматически получает цвет. Нажми на кружок, чтобы изменить его.",
+          addSubject: "+ Добавить предмет",
+          subjectNamePh: "Например: Математика",
+          teacher: "Преподаватель (необязательно)",
+          teacherPh: "Например: г-жа Смит",
+          room: "Кабинет (необязательно)",
+          roomPh: "Например: 204",
+          noSubjects: "Предметов пока нет. Добавь первый ниже.",
+          subjectsNote: "Преподавателя и кабинет можно не заполнять.",
+          step4Title: "Создай недельную сетку",
+          step4Sub: "Нажми на любой слот, чтобы назначить предмет или оставить окно.",
+          week1: "Неделя 1",
+          week2: "Неделя 2",
+          copyPrev: "Скопировать с предыдущего дня",
+          clearDay: "Очистить день",
+          freeSlot: "Окно (без занятия)",
+          selectSubject: "Выбери предмет",
+          cancel: "Отмена",
+          slotLabel: (day, n, start, end) => `${day} · Занятие ${n} · ${start}–${end}`,
+          noSubjectsTimetable: "Сначала добавь предметы, чтобы заполнить расписание.",
+          backToSubjects: "К предметам",
+          tapSlotHint: "Нажми на слот, чтобы изменить его.",
+          generateNote: "Бот пришлёт StudentPlanner.js и инструкцию по установке в этот чат.",
+          success: group => `✅ Готово! StudentPlanner.js для «${group}» отправлен в твой чат Telegram.\n\nОткрой файл → «Поделиться» → Scriptable, затем добавь виджет на главный экран.`,
+          notDelivered: "Файл создан, но Telegram не смог его доставить. Убедись, что ты написал боту /start, и попробуй снова.",
+          errorGeneric: "Что-то пошло не так. Попробуй ещё раз.",
+          errorNetwork: "Не удалось связаться с сервером. Проверь соединение и попробуй ещё раз.",
+          notInTelegram: "Открой этот Mini App через Telegram-бота, чтобы мы могли отправить тебе файл.",
+          invalidGroup: "Введи название группы или класса.",
+          invalidDays: "Выбери хотя бы один учебный день.",
+          invalidCount: "В каждом дне должно быть хотя бы 1 занятие.",
+          invalidTime: "Введи корректное время начала.",
+          invalidNumbers: "Проверь длительность занятия и перемены.",
+          needSubject: "Добавь хотя бы один предмет.",
+          needSubjectName: "У каждого предмета должно быть название.",
+          weekdaysFull: ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"],
+          weekdaysShort: ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"]
+        }
+      };
+
+      const params = new URLSearchParams(window.location.search);
+
+      function pickLang(value) {
+        const base = String(value || "").toLowerCase().split(/[-_]/)[0];
+        return ["uk", "ru", "en"].includes(base) ? base : null;
+      }
+
+      function detectInitialLang() {
+        const fromQuery = pickLang(params.get("lang"));
+        if (fromQuery) return fromQuery;
+        const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+        return pickLang(tgUser && tgUser.language_code) || "en";
+      }
+
+      const state = {
+        lang: detectInitialLang(),
+        step: 1,
+        group: "",
+        defaultRoom: "",
+        activeDays: [1, 2, 3, 4, 5],
+        sameCounts: true,
+        globalCount: 6,
+        dayCounts: { 0: 6, 1: 6, 2: 6, 3: 6, 4: 6, 5: 6, 6: 6 },
+        sameWeeks: true,
+        week: 1,
+        startTime: "08:30",
+        duration: 45,
+        breakMin: 10,
+        extraBreaks: [],
+        subjects: [],
+        subjectSeq: 0,
+        colorCursor: 0,
+        timetables: { 1: {}, 2: {} },
+        sheet: null,
+        submitting: false
+      };
+
+      const el = {
+        langSwitch: document.getElementById("langSwitch"),
+        progress: document.getElementById("progress"),
+        stepCounter: document.getElementById("stepCounter"),
+        stepName: document.getElementById("stepName"),
+        groupInput: document.getElementById("groupInput"),
+        roomInput: document.getElementById("roomInput"),
+        dayChips: document.getElementById("dayChips"),
+        sameCounts: document.getElementById("sameCounts"),
+        countArea: document.getElementById("countArea"),
+        sameWeeks: document.getElementById("sameWeeks"),
+        weekModeHint: document.getElementById("weekModeHint"),
+        startInput: document.getElementById("startInput"),
+        durationInput: document.getElementById("durationInput"),
+        breakInput: document.getElementById("breakInput"),
+        extraBreaks: document.getElementById("extraBreaks"),
+        addBreakBtn: document.getElementById("addBreakBtn"),
+        bellPreview: document.getElementById("bellPreview"),
+        subjectsList: document.getElementById("subjectsList"),
+        addSubjectBtn: document.getElementById("addSubjectBtn"),
+        weekTabs: document.getElementById("weekTabs"),
+        timetable: document.getElementById("timetable"),
+        backBtn: document.getElementById("backBtn"),
+        nextBtn: document.getElementById("nextBtn"),
+        sheetBackdrop: document.getElementById("sheetBackdrop"),
+        sheetTitle: document.getElementById("sheetTitle"),
+        sheetList: document.getElementById("sheetList"),
+        sheetCancel: document.getElementById("sheetCancel")
+      };
+
+      function tr(key, ...args) {
+        const dict = T[state.lang] || T.en;
+        const value = dict[key] !== undefined ? dict[key] : T.en[key];
+        return typeof value === "function" ? value(...args) : value;
+      }
+
+      function clampInt(value, min, max, fallback) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return fallback;
+        return Math.min(max, Math.max(min, Math.round(number)));
+      }
+
+      function escapeHtml(value) {
+        return String(value == null ? "" : value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function safeColor(value) {
+        return /^#[0-9a-f]{6}$/i.test(String(value || "")) ? String(value).toUpperCase() : PALETTE[0];
+      }
+
+      function toMinutes(hhmm) {
+        const match = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+        if (!match) return 0;
+        return Number(match[1]) * 60 + Number(match[2]);
+      }
+
+      function toHHMM(minutes) {
+        const normalized = ((Math.round(minutes) % 1440) + 1440) % 1440;
+        return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
+      }
+
+      function weekdayName(day) {
+        const names = tr("weekdaysFull");
+        return Array.isArray(names) ? names[day] : "";
+      }
+
+      function dayCount(day) {
+        return state.sameCounts
+          ? clampInt(state.globalCount, 1, 12, 6)
+          : clampInt(state.dayCounts[day], 1, 12, 6);
+      }
+
+      function maxDayCount() {
+        const counts = state.activeDays.map(dayCount);
+        return Math.max(1, ...counts);
+      }
+
+      function ensureTimetables() {
+        for (const weekKey of [1, 2]) {
+          if (!state.timetables[weekKey]) state.timetables[weekKey] = {};
+          for (let day = 0; day <= 6; day++) {
+            const length = state.activeDays.includes(day) ? dayCount(day) : 0;
+            let list = state.timetables[weekKey][day];
+            if (!Array.isArray(list)) list = [];
+            list = list.slice(0, length);
+            while (list.length < length) list.push(null);
+            state.timetables[weekKey][day] = list;
+          }
+        }
+      }
+
+      function updateLangSwitch() {
+        el.langSwitch.querySelectorAll("[data-lang]").forEach(button => {
+          button.classList.toggle("active", button.dataset.lang === state.lang);
+        });
+      }
+
+      function applyTranslations() {
+        document.documentElement.lang = state.lang;
+        document.title = "Student Planner";
+        document.querySelectorAll("[data-i18n]").forEach(node => {
+          node.textContent = tr(node.dataset.i18n);
+        });
+        document.querySelectorAll("[data-i18n-ph]").forEach(node => {
+          node.placeholder = tr(node.dataset.i18nPh);
+        });
+        updateLangSwitch();
+        updateWeekModeHint();
+      }
+
+      function updateWeekModeHint() {
+        el.weekModeHint.textContent = state.sameWeeks ? tr("weekModeSame") : tr("weekModeAlt");
+      }
+
+      function updateProgress() {
+        Array.from(el.progress.children).forEach((bar, index) => {
+          bar.classList.toggle("done", index < state.step);
+        });
+        el.stepCounter.textContent = tr("stepOf", state.step, 4);
+        el.stepName.textContent = tr("stepNames")[state.step - 1];
+      }
+
+      function updateNav() {
+        el.backBtn.style.visibility = state.step === 1 ? "hidden" : "visible";
+        el.backBtn.disabled = state.submitting;
+        el.nextBtn.disabled = state.submitting;
+        el.nextBtn.textContent = state.submitting
+          ? tr("generating")
+          : state.step === 4
+            ? tr("generate")
+            : tr("next");
+      }
+
+      function goTo(step) {
+        state.step = Math.min(4, Math.max(1, step));
+        document.querySelectorAll(".step").forEach(section => {
+          section.classList.toggle("active", Number(section.dataset.step) === state.step);
+        });
+        updateProgress();
+        updateNav();
+        renderCurrentStep();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      function renderCurrentStep() {
+        if (state.step === 1) {
+          el.sameCounts.checked = state.sameCounts;
+          el.sameWeeks.checked = state.sameWeeks;
+          renderDayChips();
+          renderCountArea();
+          updateWeekModeHint();
+        } else if (state.step === 2) {
+          renderExtraBreaks();
+          renderBellPreview();
+        } else if (state.step === 3) {
+          renderSubjects();
+        } else if (state.step === 4) {
+          renderWeekTabs();
+          renderTimetable();
+        }
+      }
+
+      function renderDayChips() {
+        const shortNames = tr("weekdaysShort");
+        el.dayChips.innerHTML = DAY_ORDER.map(day => {
+          const active = state.activeDays.includes(day);
+          return `<button class="chip${active ? " active" : ""}" type="button" data-day="${day}" aria-pressed="${active}" title="${escapeHtml(weekdayName(day))}">${escapeHtml(shortNames[day])}</button>`;
+        }).join("");
+      }
+
+      function renderCountArea() {
+        if (state.sameCounts) {
+          el.countArea.innerHTML = `
+            <div class="count-row">
+              <span class="name">${escapeHtml(tr("globalCountLabel"))}</span>
+              <input class="num-input" type="number" inputmode="numeric" min="1" max="12" step="1" value="${dayCount(1)}" data-global-count>
+            </div>`;
+          return;
+        }
+        if (!state.activeDays.length) {
+          el.countArea.innerHTML = `<div class="empty-box">${escapeHtml(tr("invalidDays"))}</div>`;
+          return;
+        }
+        el.countArea.innerHTML = state.activeDays.map(day => `
+          <div class="count-row">
+            <span class="name">${escapeHtml(weekdayName(day))}</span>
+            <input class="num-input" type="number" inputmode="numeric" min="1" max="12" step="1" value="${dayCount(day)}" data-day-count="${day}">
+          </div>`).join("");
+      }
+
+      function maxBreakAfterSlot() {
+        return Math.max(1, maxDayCount());
+      }
+
+      function renderExtraBreaks() {
+        if (!state.extraBreaks.length) {
+          el.extraBreaks.innerHTML = `<p class="hint">${escapeHtml(tr("noExtraBreaks"))}</p>`;
+          return;
+        }
+        const options = [];
+        for (let i = 1; i <= maxBreakAfterSlot(); i++) options.push(i);
+        el.extraBreaks.innerHTML = state.extraBreaks.map((item, index) => {
+          const selected = clampInt(item.afterSlot, 1, maxBreakAfterSlot(), 3);
+          return `
+            <div class="extra-row" data-break-index="${index}">
+              <div class="extra-fields">
+                <label>
+                  <span>${escapeHtml(tr("afterLesson"))}</span>
+                  <select data-break-field="afterSlot">
+                    ${options.map(n => `<option value="${n}"${n === selected ? " selected" : ""}>#${n}</option>`).join("")}
+                  </select>
+                </label>
+                <label>
+                  <span>${escapeHtml(tr("extraMinutes"))}</span>
+                  <input type="number" inputmode="numeric" min="0" max="180" step="5" value="${clampInt(item.minutes, 0, 180, 20)}" data-break-field="minutes">
+                </label>
+              </div>
+              <button class="icon-btn" type="button" data-remove-break="${index}" aria-label="${escapeHtml(tr("remove"))}">×</button>
+            </div>`;
+        }).join("");
+      }
+
+      function computeBell() {
+        const count = Math.max(1, maxDayCount());
+        const duration = clampInt(state.duration, 20, 180, 45);
+        const baseBreak = clampInt(state.breakMin, 0, 120, 10);
+        let cursor = toMinutes(state.startTime || "08:30");
+        const slots = [];
+        const breaks = [];
+
+        for (let i = 1; i <= count; i++) {
+          const end = cursor + duration;
+          slots.push({ slot: i, start: toHHMM(cursor), end: toHHMM(end) });
+
+          let extra = 0;
+          for (const item of state.extraBreaks) {
+            if (Number(item.afterSlot) === i) extra += clampInt(item.minutes, 0, 180, 0);
+          }
+          const gap = baseBreak + extra;
+
+          if (i < count) {
+            if (extra > 0 && gap > 0) {
+              breaks.push({
+                id: `brk_${i}`,
+                afterSlot: i,
+                start: toHHMM(end),
+                end: toHHMM(end + gap),
+                label: tr("longBreak")
+              });
+            }
+            cursor = end + gap;
+          }
+        }
+
+        return { slots, breaks, count, duration, baseBreak };
+      }
+
+      function renderBellPreview() {
+        const bell = computeBell();
+        const rows = [];
+
+        for (let i = 0; i < bell.slots.length; i++) {
+          const slot = bell.slots[i];
+          rows.push(`
+            <div class="preview-row">
+              <span class="label"><span class="dot"></span>${escapeHtml(tr("lessonWord"))} ${slot.slot}</span>
+              <span class="time">${slot.start} – ${slot.end}</span>
+            </div>`);
+
+          if (i < bell.slots.length - 1) {
+            const next = bell.slots[i + 1];
+            const gap = toMinutes(next.start) - toMinutes(slot.end);
+            if (gap > 0) {
+              const isLong = state.extraBreaks.some(item => Number(item.afterSlot) === slot.slot && Number(item.minutes) > 0);
+              rows.push(`
+                <div class="preview-row break${isLong ? " long" : ""}">
+                  <span class="label"><span class="dot"></span>${escapeHtml(isLong ? tr("longBreak") : tr("breakWord"))} · ${escapeHtml(tr("minShort", gap))}</span>
+                  <span class="time">${slot.end} – ${next.start}</span>
+                </div>`);
+            }
+          }
+        }
+
+        el.bellPreview.innerHTML = rows.join("");
+      }
+
+      function renderSubjects() {
+        if (!state.subjects.length) {
+          el.subjectsList.innerHTML = `<div class="empty-box">${escapeHtml(tr("noSubjects"))}</div>`;
+          return;
+        }
+
+        el.subjectsList.innerHTML = state.subjects.map(subject => `
+          <div class="subject-card" data-subject-id="${escapeHtml(subject.id)}">
+            <div class="subject-top">
+              <input class="color-input" type="color" value="${safeColor(subject.color)}" data-subject-field="color" aria-label="${escapeHtml(tr("step3Title"))}">
+              <input class="input" type="text" autocomplete="off" data-subject-field="name" value="${escapeHtml(subject.name)}" placeholder="${escapeHtml(tr("subjectNamePh"))}">
+              <button class="icon-btn" type="button" data-remove-subject="${escapeHtml(subject.id)}" aria-label="${escapeHtml(tr("remove"))}">×</button>
+            </div>
+            <div class="subject-sub">
+              <input class="input" type="text" autocomplete="off" data-subject-field="teacher" value="${escapeHtml(subject.teacher)}" placeholder="${escapeHtml(tr("teacherPh"))}">
+              <input class="input" type="text" autocomplete="off" data-subject-field="room" value="${escapeHtml(subject.room)}" placeholder="${escapeHtml(tr("roomPh"))}">
+            </div>
+          </div>`).join("");
+      }
+
+      function renderWeekTabs() {
+        if (state.sameWeeks) {
+          el.weekTabs.classList.add("hidden");
+          el.weekTabs.innerHTML = "";
+          state.week = 1;
+          return;
+        }
+        el.weekTabs.classList.remove("hidden");
+        el.weekTabs.innerHTML = [1, 2].map(week => `
+          <button type="button" data-week="${week}" class="${state.week === week ? "active" : ""}">${escapeHtml(week === 1 ? tr("week1") : tr("week2"))}</button>`).join("");
+      }
+
+      function renderTimetable() {
+        ensureTimetables();
+        renderWeekTabs();
+
+        if (!state.activeDays.length) {
+          el.timetable.innerHTML = `<div class="card"><div class="empty-box">${escapeHtml(tr("invalidDays"))}</div></div>`;
+          return;
+        }
+
+        if (!state.subjects.length) {
+          el.timetable.innerHTML = `
+            <div class="card">
+              <div class="empty-box">
+                ${escapeHtml(tr("noSubjectsTimetable"))}<br><br>
+                <button class="btn secondary" type="button" data-goto-subjects>${escapeHtml(tr("backToSubjects"))}</button>
+              </div>
+            </div>`;
+          return;
+        }
+
+        const bell = computeBell();
+        const active = DAY_ORDER.filter(day => state.activeDays.includes(day));
+
+        el.timetable.innerHTML = active.map((day, dayIndex) => {
+          const list = state.timetables[state.week][day] || [];
+          const count = dayCount(day);
+          const rows = [];
+
+          for (let index = 0; index < count; index++) {
+            const slot = bell.slots[index] || { start: "--:--", end: "--:--" };
+            const subject = state.subjects.find(item => item.id === list[index]) || null;
+            rows.push(`
+              <button class="slot-row" type="button" data-slot-day="${day}" data-slot-index="${index}">
+                <span class="slot-num">${index + 1}</span>
+                <span class="slot-time">${slot.start}<br>${slot.end}</span>
+                <span class="slot-subject${subject ? "" : " free"}">${subject
+                  ? `<i style="background:${safeColor(subject.color)}"></i>${escapeHtml(subject.name || tr("subjectNamePh"))}`
+                  : escapeHtml(tr("freeSlot"))}</span>
+                <span class="slot-chevron">›</span>
+              </button>`);
+          }
+
+          const actions = [];
+          if (dayIndex > 0) {
+            actions.push(`<button class="mini-btn" type="button" data-copy-day="${day}">↺ ${escapeHtml(tr("copyPrev"))}</button>`);
+          }
+          actions.push(`<button class="mini-btn" type="button" data-clear-day="${day}">${escapeHtml(tr("clearDay"))}</button>`);
+
+          return `
+            <div class="day-card">
+              <div class="day-head">
+                <div><span class="name">${escapeHtml(weekdayName(day))}</span><span class="count">${count}</span></div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end">${actions.join("")}</div>
+              </div>
+              ${rows.join("")}
+            </div>`;
+        }).join("");
+      }
+
+      function openSheet(day, index) {
+        const bell = computeBell();
+        const slot = bell.slots[index] || { start: "--:--", end: "--:--" };
+        const list = state.timetables[state.week][day] || [];
+        const current = list[index] || null;
+        state.sheet = { week: state.week, day, index };
+
+        el.sheetTitle.textContent = tr("slotLabel", weekdayName(day), index + 1, slot.start, slot.end);
+
+        const subjectOptions = state.subjects.map(subject => {
+          const selected = subject.id === current;
+          return `
+            <button class="sheet-option${selected ? " selected" : ""}" type="button" data-pick-subject="${escapeHtml(subject.id)}">
+              <i style="background:${safeColor(subject.color)}"></i>
+              <span>${escapeHtml(subject.name || tr("subjectNamePh"))}</span>
+              ${subject.room ? `<span class="sub">${escapeHtml(subject.room)}</span>` : ""}
+            </button>`;
+        }).join("");
+
+        el.sheetList.innerHTML = `
+          ${subjectOptions}
+          <button class="sheet-option free${current ? "" : " selected"}" type="button" data-pick-free="1">
+            <i style="background:transparent; border:1.5px dashed currentColor"></i>
+            <span>${escapeHtml(tr("freeSlot"))}</span>
+          </button>`;
+
+        el.sheetBackdrop.classList.remove("hidden");
+        requestAnimationFrame(() => el.sheetBackdrop.classList.add("show"));
+        el.sheetBackdrop.setAttribute("aria-hidden", "false");
+        document.body.style.overflow = "hidden";
+      }
+
+      function closeSheet() {
+        el.sheetBackdrop.classList.remove("show");
+        el.sheetBackdrop.setAttribute("aria-hidden", "true");
+        document.body.style.overflow = "";
+        state.sheet = null;
+        window.setTimeout(() => {
+          if (!el.sheetBackdrop.classList.contains("show")) el.sheetBackdrop.classList.add("hidden");
+        }, 190);
+      }
+
+      function applySubjectToSlot(subjectId) {
+        if (!state.sheet) return;
+        const { week, day, index } = state.sheet;
+        const list = state.timetables[week][day] || [];
+        while (list.length <= index) list.push(null);
+        list[index] = subjectId || null;
+        state.timetables[week][day] = list;
+        closeSheet();
+        renderTimetable();
+      }
+
+      function copyPreviousDay(day) {
+        const active = DAY_ORDER.filter(item => state.activeDays.includes(item));
+        const index = active.indexOf(day);
+        if (index <= 0) return;
+        const previous = active[index - 1];
+        const source = state.timetables[state.week][previous] || [];
+        state.timetables[state.week][day] = source.slice(0, dayCount(day));
+        ensureTimetables();
+        renderTimetable();
+      }
+
+      function clearDay(day) {
+        state.timetables[state.week][day] = new Array(dayCount(day)).fill(null);
+        renderTimetable();
+      }
+
+      function addSubject() {
+        state.subjectSeq += 1;
+        const id = `subj_${state.subjectSeq}`;
+        const color = PALETTE[state.colorCursor % PALETTE.length];
+        state.colorCursor += 1;
+        state.subjects.push({ id, name: "", teacher: "", room: "", color });
+        renderSubjects();
+        const input = el.subjectsList.querySelector(`[data-subject-id="${id}"] [data-subject-field="name"]`);
+        if (input) input.focus();
+      }
+
+      function removeSubject(id) {
+        state.subjects = state.subjects.filter(subject => subject.id !== id);
+        for (const weekKey of [1, 2]) {
+          for (let day = 0; day <= 6; day++) {
+            const list = state.timetables[weekKey][day] || [];
+            state.timetables[weekKey][day] = list.map(value => (value === id ? null : value));
+          }
+        }
+        renderSubjects();
+      }
+
+      function alertUser(message, callback) {
+        if (tg && typeof tg.showAlert === "function") {
+          tg.showAlert(message, callback);
+        } else {
+          window.alert(message);
+          if (typeof callback === "function") callback();
+        }
+      }
+
+      function syncBaseInputs() {
+        state.group = el.groupInput.value.trim();
+        state.defaultRoom = el.roomInput.value.trim();
+      }
+
+      function syncSubjectInputs() {
+        el.subjectsList.querySelectorAll("[data-subject-id]").forEach(card => {
+          const subject = state.subjects.find(item => item.id === card.dataset.subjectId);
+          if (!subject) return;
+          card.querySelectorAll("[data-subject-field]").forEach(field => {
+            subject[field.dataset.subjectField] = field.value;
+          });
+        });
+      }
+
+      function validateStep(step) {
+        if (step === 1) {
+          syncBaseInputs();
+          if (!state.group) {
+            alertUser(tr("invalidGroup"));
+            return false;
+          }
+          if (!state.activeDays.length) {
+            alertUser(tr("invalidDays"));
+            return false;
+          }
+          const invalid = state.activeDays.some(day => dayCount(day) < 1);
+          if (invalid) {
+            alertUser(tr("invalidCount"));
+            return false;
+          }
+          return true;
+        }
+
+        if (step === 2) {
+          state.startTime = el.startInput.value || "";
+          state.duration = clampInt(el.durationInput.value, 20, 180, 45);
+          state.breakMin = clampInt(el.breakInput.value, 0, 120, 10);
+          if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(state.startTime)) {
+            alertUser(tr("invalidTime"));
+            return false;
+          }
+          if (state.duration < 20 || state.duration > 180 || state.breakMin < 0 || state.breakMin > 120) {
+            alertUser(tr("invalidNumbers"));
+            return false;
+          }
+          return true;
+        }
+
+        if (step === 3) {
+          syncSubjectInputs();
+          if (!state.subjects.length) {
+            alertUser(tr("needSubject"));
+            return false;
+          }
+          if (state.subjects.some(subject => !subject.name.trim())) {
+            alertUser(tr("needSubjectName"));
+            return false;
+          }
+          return true;
+        }
+
+        return true;
+      }
+
+      function validateAll() {
+        for (let step = 1; step <= 3; step++) {
+          if (!validateStep(step)) {
+            goTo(step);
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function buildConfig() {
+        syncBaseInputs();
+        syncSubjectInputs();
+        ensureTimetables();
+        const bell = computeBell();
+
+        const subjects = state.subjects.map(subject => ({
+          id: subject.id,
+          name: subject.name.trim(),
+          teacher: (subject.teacher || "").trim(),
+          color: safeColor(subject.color),
+          room: (subject.room || "").trim(),
+          note: ""
+        }));
+        const validIds = new Set(subjects.map(subject => subject.id));
+
+        const weekObject = weekKey => {
+          const result = {};
+          for (let day = 0; day <= 6; day++) {
+            if (!state.activeDays.includes(day)) {
+              result[String(day)] = [];
+              continue;
+            }
+            const list = state.timetables[weekKey][day] || [];
+            const cells = [];
+            for (let index = 0; index < dayCount(day); index++) {
+              const id = list[index];
+              cells.push(validIds.has(id) ? id : null);
+            }
+            result[String(day)] = cells;
+          }
+          return result;
+        };
+
+        return {
+          schemaVersion: 3,
+          isConfigured: true,
+          profile: {
+            institution: "",
+            course: "",
+            group: state.group,
+            defaultRoom: state.defaultRoom
+          },
+          schedule: {
+            activeDays: [...state.activeDays].sort((a, b) => a - b),
+            slots: bell.slots,
+            breaks: bell.breaks,
+            subjects,
+            timetable: weekObject(1),
+            timetableB: state.sameWeeks ? {} : weekObject(2),
+            alternatingWeeks: !state.sameWeeks,
+            overrides: {}
+          },
+          tasks: [],
+          exams: [],
+          settings: {
+            language: state.lang,
+            theme: "aurora",
+            accent: "blue"
+          }
+        };
+      }
+
+      async function generateWidget() {
+        if (state.submitting) return;
+        if (!validateAll()) return;
+
+        const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+        const userId = tgUser ? tgUser.id : null;
+        if (!userId) {
+          alertUser(tr("notInTelegram"));
+          return;
+        }
+
+        state.submitting = true;
+        updateNav();
+
+        try {
+          const response = await fetch("/api/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId,
+              lang: state.lang,
+              initData: tg && tg.initData ? tg.initData : "",
+              config: buildConfig()
+            })
+          });
+
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.ok) {
+            throw new Error(response.status === 401 ? "initData" : data.error || "server_error");
+          }
+
+          if (data.delivered) {
+            alertUser(tr("success", state.group || "Student Planner"), () => {
+              if (tg && typeof tg.close === "function") tg.close();
+            });
+          } else {
+            alertUser(tr("notDelivered"));
+          }
+        } catch (error) {
+          alertUser(error instanceof TypeError
+            ? tr("errorNetwork")
+            : error && error.message === "initData"
+              ? tr("notInTelegram")
+              : tr("errorGeneric"));
+        } finally {
+          state.submitting = false;
+          updateNav();
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Events
+      // -----------------------------------------------------------------------
+
+      el.langSwitch.addEventListener("click", event => {
+        const button = event.target.closest("[data-lang]");
+        if (!button) return;
+        state.lang = button.dataset.lang;
+        params.set("lang", state.lang);
+        try {
+          window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+        } catch (error) {}
+        applyTranslations();
+        renderCurrentStep();
+        updateProgress();
+        updateNav();
+      });
+
+      el.groupInput.addEventListener("input", () => {
+        state.group = el.groupInput.value;
+      });
+
+      el.roomInput.addEventListener("input", () => {
+        state.defaultRoom = el.roomInput.value;
+      });
+
+      el.dayChips.addEventListener("click", event => {
+        const chip = event.target.closest("[data-day]");
+        if (!chip) return;
+        const day = Number(chip.dataset.day);
+        if (state.activeDays.includes(day)) {
+          state.activeDays = state.activeDays.filter(item => item !== day);
+        } else {
+          state.activeDays.push(day);
+        }
+        ensureTimetables();
+        renderDayChips();
+        renderCountArea();
+        renderBellPreview();
+      });
+
+      el.sameCounts.addEventListener("change", () => {
+        state.sameCounts = el.sameCounts.checked;
+        ensureTimetables();
+        renderCountArea();
+        renderBellPreview();
+      });
+
+      el.countArea.addEventListener("input", event => {
+        if (event.target.matches("[data-global-count]")) {
+          state.globalCount = clampInt(event.target.value, 1, 12, 6);
+        } else if (event.target.matches("[data-day-count]")) {
+          const day = Number(event.target.dataset.dayCount);
+          state.dayCounts[day] = clampInt(event.target.value, 1, 12, 6);
+        } else {
+          return;
+        }
+        ensureTimetables();
+        renderBellPreview();
+      });
+
+      el.sameWeeks.addEventListener("change", () => {
+        state.sameWeeks = el.sameWeeks.checked;
+        if (!state.sameWeeks) {
+          const hasB = Object.values(state.timetables[2] || {}).some(list => Array.isArray(list) && list.some(Boolean));
+          if (!hasB) {
+            const copy = {};
+            for (let day = 0; day <= 6; day++) {
+              copy[day] = (state.timetables[1][day] || []).slice();
+            }
+            state.timetables[2] = copy;
+          }
+        } else {
+          state.week = 1;
+        }
+        ensureTimetables();
+        updateWeekModeHint();
+        if (state.step === 4) {
+          renderWeekTabs();
+          renderTimetable();
+        }
+      });
+
+      el.startInput.addEventListener("input", () => {
+        state.startTime = el.startInput.value || "08:30";
+        renderBellPreview();
+      });
+
+      el.durationInput.addEventListener("input", () => {
+        state.duration = clampInt(el.durationInput.value, 20, 180, 45);
+        renderBellPreview();
+      });
+
+      el.breakInput.addEventListener("input", () => {
+        state.breakMin = clampInt(el.breakInput.value, 0, 120, 10);
+        renderBellPreview();
+      });
+
+      el.addBreakBtn.addEventListener("click", () => {
+        state.extraBreaks.push({ afterSlot: Math.min(3, maxBreakAfterSlot()), minutes: 20 });
+        renderExtraBreaks();
+        renderBellPreview();
+      });
+
+      el.extraBreaks.addEventListener("input", event => {
+        const field = event.target.closest("[data-break-field]");
+        const row = event.target.closest("[data-break-index]");
+        if (!field || !row) return;
+        const index = Number(row.dataset.breakIndex);
+        const item = state.extraBreaks[index];
+        if (!item) return;
+        if (field.dataset.breakField === "afterSlot") {
+          item.afterSlot = clampInt(field.value, 1, maxBreakAfterSlot(), 3);
+        } else if (field.dataset.breakField === "minutes") {
+          item.minutes = clampInt(field.value, 0, 180, 0);
+        }
+        renderBellPreview();
+      });
+
+      el.extraBreaks.addEventListener("click", event => {
+        const button = event.target.closest("[data-remove-break]");
+        if (!button) return;
+        state.extraBreaks.splice(Number(button.dataset.removeBreak), 1);
+        renderExtraBreaks();
+        renderBellPreview();
+      });
+
+      el.addSubjectBtn.addEventListener("click", addSubject);
+
+      el.subjectsList.addEventListener("input", event => {
+        const field = event.target.closest("[data-subject-field]");
+        const card = event.target.closest("[data-subject-id]");
+        if (!field || !card) return;
+        const subject = state.subjects.find(item => item.id === card.dataset.subjectId);
+        if (!subject) return;
+        subject[field.dataset.subjectField] = field.value;
+      });
+
+      el.subjectsList.addEventListener("click", event => {
+        const button = event.target.closest("[data-remove-subject]");
+        if (!button) return;
+        removeSubject(button.dataset.removeSubject);
+      });
+
+      el.weekTabs.addEventListener("click", event => {
+        const button = event.target.closest("[data-week]");
+        if (!button) return;
+        state.week = Number(button.dataset.week) === 2 ? 2 : 1;
+        renderWeekTabs();
+        renderTimetable();
+      });
+
+      el.timetable.addEventListener("click", event => {
+        const gotoButton = event.target.closest("[data-goto-subjects]");
+        if (gotoButton) {
+          goTo(3);
+          return;
+        }
+
+        const slotButton = event.target.closest("[data-slot-day]");
+        if (slotButton) {
+          openSheet(Number(slotButton.dataset.slotDay), Number(slotButton.dataset.slotIndex));
+          return;
+        }
+
+        const copyButton = event.target.closest("[data-copy-day]");
+        if (copyButton) {
+          copyPreviousDay(Number(copyButton.dataset.copyDay));
+          return;
+        }
+
+        const clearButton = event.target.closest("[data-clear-day]");
+        if (clearButton) {
+          clearDay(Number(clearButton.dataset.clearDay));
+        }
+      });
+
+      el.sheetList.addEventListener("click", event => {
+        const freeButton = event.target.closest("[data-pick-free]");
+        if (freeButton) {
+          applySubjectToSlot(null);
+          return;
+        }
+        const subjectButton = event.target.closest("[data-pick-subject]");
+        if (subjectButton) {
+          applySubjectToSlot(subjectButton.dataset.pickSubject);
+        }
+      });
+
+      el.sheetCancel.addEventListener("click", closeSheet);
+
+      el.sheetBackdrop.addEventListener("click", event => {
+        if (event.target === el.sheetBackdrop) closeSheet();
+      });
+
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && state.sheet) closeSheet();
+      });
+
+      el.backBtn.addEventListener("click", () => {
+        if (state.step > 1) goTo(state.step - 1);
+      });
+
+      el.nextBtn.addEventListener("click", () => {
+        if (state.submitting) return;
+        if (state.step < 4) {
+          if (validateStep(state.step)) goTo(state.step + 1);
+          return;
+        }
+        generateWidget();
+      });
+
+      // -----------------------------------------------------------------------
+      // Init
+      // -----------------------------------------------------------------------
+
+      if (tg) {
+        try { tg.ready(); } catch (error) {}
+        try { tg.expand(); } catch (error) {}
+        try { tg.setHeaderColor("secondary_bg_color"); } catch (error) {}
+        try { tg.setBackgroundColor("secondary_bg_color"); } catch (error) {}
+      }
+
+      el.groupInput.value = state.group;
+      el.roomInput.value = state.defaultRoom;
+      el.startInput.value = state.startTime;
+      el.durationInput.value = state.duration;
+      el.breakInput.value = state.breakMin;
+      el.sameCounts.checked = state.sameCounts;
+      el.sameWeeks.checked = state.sameWeeks;
+
+      ensureTimetables();
+      applyTranslations();
+      renderDayChips();
+      renderCountArea();
+      renderExtraBreaks();
+      renderBellPreview();
+      renderSubjects();
+      goTo(1);
+
+    })();
+  </script>
+</body>
+</html>
