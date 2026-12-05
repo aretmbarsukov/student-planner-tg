@@ -1293,9 +1293,9 @@ async function fetchApkBuffer() {
 
 function androidInstallText(lang, importLink) {
   const copy = {
-    uk: "1. Якщо Telegram не відкриває APK, натисни «Скачати APK через браузер» під файлом вище і відкрий завантажений файл у Файлах.\n2. Дозволь установлення з цього джерела в налаштуваннях Android.\n3. Відкрий StudentPlanner.apk і встанови застосунок.\n4. Імпортуй файл StudentPlanner-config.json (або посилання вище) і додай віджет на головний екран.",
-    ru: "1. Если Telegram не открывает APK, нажми «Скачать APK через браузер» под файлом выше и открой файл в Загрузках.\n2. Разреши установку из этого источника в настройках Android.\n3. Открой StudentPlanner.apk и установи приложение.\n4. Импортируй файл StudentPlanner-config.json (или ссылку выше) и добавь виджет на главный экран.",
-    en: "1. If Telegram cannot open the APK, tap “Download APK in browser” under the file above and open it from Downloads.\n2. Allow installs from this source in Android settings.\n3. Open StudentPlanner.apk and install it.\n4. Import StudentPlanner-config.json (or use the link above) and add the widget to your home screen."
+    uk: "1. Якщо Telegram не відкриває APK, натисни «Скачати APK через браузер» під файлом вище і відкрий завантажений файл у Файлах.\n2. Дозволь установлення з цього джерела в налаштуваннях Android.\n3. Відкрий StudentPlanner.apk і встанови застосунок.\n4. Натисни на файл StudentPlanner-config.json (або «Поділитися» → Student Planner) — або скористайся посиланням вище.",
+    ru: "1. Если Telegram не открывает APK, нажми «Скачать APK через браузер» под файлом выше и открой файл в Загрузках.\n2. Разреши установку из этого источника в настройках Android.\n3. Открой StudentPlanner.apk и установи приложение.\n4. Нажми на файл StudentPlanner-config.json (или «Поделиться» → Student Planner) — либо открой ссылку выше.",
+    en: "1. If Telegram cannot open the APK, tap “Download APK in browser” under the file above and open it from Downloads.\n2. Allow installs from this source in Android settings.\n3. Open StudentPlanner.apk and install it.\n4. Tap StudentPlanner-config.json (or Share → Student Planner), or use the link above."
   };
   const title = { uk: "📱 Встановлення Android", ru: "📱 Установка Android", en: "📱 Android setup" }[lang] || "📱 Android setup";
   const linkLabel = {

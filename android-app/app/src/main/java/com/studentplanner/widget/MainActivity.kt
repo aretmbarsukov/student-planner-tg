@@ -6,11 +6,13 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.IntentCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -31,7 +33,10 @@ class MainActivity : AppCompatActivity() {
         private set
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@registerForActivityResult
+        if (uri != null) importFromUri(uri)
+    }
+
+    private fun importFromUri(uri: Uri) {
         try {
             contentResolver.openInputStream(uri)?.use { stream ->
                 val text = stream.bufferedReader(Charset.forName("UTF-8")).readText()
@@ -96,6 +101,24 @@ class MainActivity : AppCompatActivity() {
             navigateToTab(tab)
         }
 
+        if (intent.action == Intent.ACTION_SEND) {
+            val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            if (streamUri != null) {
+                importFromUri(streamUri)
+                return
+            }
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!sharedText.isNullOrBlank()) {
+                if (store.importAny(sharedText)) {
+                    onConfigImported("Розклад імпортовано")
+                } else {
+                    Toast.makeText(this, "Не вдалося розпізнати конфігурацію", Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+        }
+
         val data = intent.data ?: return
         if (data.scheme == "studentplanner" && data.host == "import") {
             val presetId = data.getQueryParameter("id")?.trim().orEmpty()
@@ -116,6 +139,8 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 Toast.makeText(this, "Помилка deep link", Toast.LENGTH_SHORT).show()
             }
+        } else if (data.scheme == "content" || data.scheme == "file") {
+            importFromUri(data)
         }
     }
 
