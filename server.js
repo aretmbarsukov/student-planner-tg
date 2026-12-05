@@ -1208,8 +1208,44 @@ async function sendPlanner(chatId, code, normalized, lang) {
 }
 
 const APK_CACHE_TTL_MS = 10 * 60 * 1000;
+const PRESET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const PRESETS_DIR = path.join(DATA_DIR, "presets");
+const sharedPresets = new Map();
 let cachedApkFileId = null;
 let cachedApkAt = 0;
+
+function saveSharedPreset(configJson) {
+  const id = crypto.randomBytes(6).toString("base64url");
+  sharedPresets.set(id, { json: configJson, createdAt: Date.now() });
+  if (sharedPresets.size > 500) {
+    const oldestKey = sharedPresets.keys().next().value;
+    if (oldestKey) sharedPresets.delete(oldestKey);
+  }
+  try {
+    fs.mkdirSync(PRESETS_DIR, { recursive: true });
+    fs.writeFileSync(path.join(PRESETS_DIR, `${id}.json`), configJson, "utf8");
+  } catch (error) {
+    console.warn("Could not persist preset file:", error.message);
+  }
+  return id;
+}
+
+function loadSharedPreset(id) {
+  if (!/^[A-Za-z0-9_-]{4,32}$/.test(String(id || ""))) return null;
+  const cached = sharedPresets.get(id);
+  if (cached && Date.now() - cached.createdAt < PRESET_TTL_MS) return cached.json;
+  try {
+    const filePath = path.join(PRESETS_DIR, `${id}.json`);
+    if (fs.existsSync(filePath)) {
+      const json = fs.readFileSync(filePath, "utf8");
+      sharedPresets.set(id, { json, createdAt: Date.now() });
+      return json;
+    }
+  } catch (error) {
+    console.warn("Could not read preset file:", error.message);
+  }
+  return null;
+}
 
 function apkDownloadKeyboard(lang) {
   if (!APK_URL) return undefined;
@@ -1275,11 +1311,10 @@ function androidInstallText(lang, importLink) {
 
 async function sendAndroidPlanner(api, chatId, normalized, lang) {
   const configJson = JSON.stringify(normalized, null, 2);
+  const presetId = saveSharedPreset(configJson);
   const encoded = Buffer.from(configJson, "utf8").toString("base64")
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  const httpsImportLink = WEBAPP_URL && encoded.length <= 1800
-    ? `${WEBAPP_URL}/import?data=${encoded}`
-    : "";
+  const httpsImportLink = WEBAPP_URL ? `${WEBAPP_URL}/import?id=${presetId}` : "";
   const keyboard = apkDownloadKeyboard(lang);
 
   let apkDelivered = false;
@@ -1535,12 +1570,35 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+app.get("/api/preset/:id", (req, res) => {
+  const json = loadSharedPreset(req.params.id);
+  if (!json) return res.status(404).json({ ok: false, error: "Preset not found" });
+  return res.type("application/json").send(json);
+});
+
 app.get("/import", (req, res) => {
+  const id = typeof req.query.id === "string" ? req.query.id.trim() : "";
   const raw = typeof req.query.data === "string" ? req.query.data.trim() : "";
-  if (!/^[A-Za-z0-9_-]{1,12000}$/.test(raw)) {
+  let deepLink = "";
+  let copyText = "";
+  if (id) {
+    const json = loadSharedPreset(id);
+    if (!json) {
+      return res.status(404).type("html").send("<!doctype html><html><body><p>Посилання застаріло. Згенеруй розклад у боті ще раз.</p></body></html>");
+    }
+    const origin = WEBAPP_URL || `${req.protocol}://${req.get("host")}`;
+    deepLink = `studentplanner://import?id=${encodeURIComponent(id)}&server=${encodeURIComponent(origin)}`;
+    copyText = json;
+  } else if (/^[A-Za-z0-9_-]{1,12000}$/.test(raw)) {
+    deepLink = `studentplanner://import?data=${raw}`;
+    try {
+      copyText = Buffer.from(raw.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+    } catch (_error) {
+      copyText = "";
+    }
+  } else {
     return res.status(400).type("html").send("<!doctype html><html><body><p>Invalid import data.</p></body></html>");
   }
-  const deepLink = `studentplanner://import?data=${raw}`;
   return res.type("html").send(`<!doctype html>
 <html lang="uk">
 <head>
@@ -1549,18 +1607,28 @@ app.get("/import", (req, res) => {
   <title>Student Planner Import</title>
   <style>
     body{font-family:system-ui,-apple-system,sans-serif;background:#0b1020;color:#f5f7ff;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;text-align:center}
-    .card{max-width:420px;background:#141b33;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:24px}
-    a.btn{display:inline-block;margin-top:14px;padding:12px 18px;border-radius:12px;background:#2481cc;color:#fff;text-decoration:none;font-weight:700}
+    .card{max-width:420px;width:100%;background:#141b33;border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:24px;box-sizing:border-box}
+    a.btn,button.btn{display:block;width:100%;box-sizing:border-box;margin-top:12px;padding:13px 18px;border-radius:14px;border:0;background:#2481cc;color:#fff;text-decoration:none;font-weight:700;font-size:15px;cursor:pointer}
+    button.sec{background:rgba(255,255,255,.09);color:#e4e9ff}
     p{color:#b6c0e0;font-size:14px;line-height:1.45}
   </style>
 </head>
 <body>
   <div class="card">
     <h2>Student Planner</h2>
-    <p>Натисни кнопку нижче, якщо застосунок не відкрився автоматично.</p>
+    <p>Натисни кнопку нижче, щоб відкрити розклад у застосунку одним дотиком.</p>
     <a class="btn" href="${escapeHtml(deepLink)}">Відкрити в Student Planner</a>
+    <button class="btn sec" type="button" onclick="copyJson()">Скопіювати конфігурацію</button>
+    <p id="msg"></p>
   </div>
-  <script>window.location.href = ${JSON.stringify(deepLink)};</script>
+  <script>
+    function copyJson() {
+      navigator.clipboard.writeText(${JSON.stringify(copyText)}).then(() => {
+        document.getElementById("msg").textContent = "Скопійовано! Тепер відкрий Student Planner і натисни «Вставити з буфера».";
+      }).catch(() => {});
+    }
+    window.location.href = ${JSON.stringify(deepLink)};
+  </script>
 </body>
 </html>`);
 });

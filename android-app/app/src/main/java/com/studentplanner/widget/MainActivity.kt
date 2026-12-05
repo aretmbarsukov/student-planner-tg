@@ -1,12 +1,11 @@
 package com.studentplanner.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import android.widget.Toast
@@ -14,9 +13,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.adapter.FragmentStateAdapter
-import com.google.android.material.tabs.TabLayoutMediator
+import androidx.viewpager2.widget.ViewPager2
 import com.studentplanner.widget.databinding.ActivityMainBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.charset.Charset
 
 class MainActivity : AppCompatActivity() {
@@ -25,21 +30,19 @@ class MainActivity : AppCompatActivity() {
     lateinit var store: ConfigStore
         private set
 
-    private val filePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         try {
             contentResolver.openInputStream(uri)?.use { stream ->
                 val text = stream.bufferedReader(Charset.forName("UTF-8")).readText()
-                if (store.importFromJson(text)) {
-                    Toast.makeText(this, "Імпортовано", Toast.LENGTH_SHORT).show()
-                    StudentPlannerWidgetProvider.requestUpdate(this)
-                    supportFragmentManager.fragments.forEach { (it as? Refreshable)?.refresh() }
+                if (store.importAny(text)) {
+                    onConfigImported("Розклад імпортовано")
                 } else {
-                    Toast.makeText(this, "Невірний JSON", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Не вдалося розпізнати JSON у файлі", Toast.LENGTH_SHORT).show()
                 }
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Помилка: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Помилка читання файлу: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -48,69 +51,151 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         store = ConfigStore(this)
+
         val widgetProvider = ComponentName(this, StudentPlannerWidgetProvider::class.java)
         if (AppWidgetManager.getInstance(this).getAppWidgetIds(widgetProvider).isNotEmpty()) {
             WidgetRefreshWorker.schedule(this)
         }
 
+        val navIds = listOf(R.id.nav_schedule, R.id.nav_tasks, R.id.nav_grades, R.id.nav_design)
         binding.viewPager.adapter = PagerAdapter(this)
-        TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, position ->
-            tab.text = when (position) {
-                0 -> getString(R.string.tab_schedule)
-                1 -> getString(R.string.tab_tasks)
-                2 -> getString(R.string.tab_grades)
-                else -> getString(R.string.tab_design)
+        binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                val targetId = navIds.getOrNull(position) ?: return
+                if (binding.bottomNav.selectedItemId != targetId) {
+                    binding.bottomNav.selectedItemId = targetId
+                }
             }
-        }.attach()
+        })
+        binding.bottomNav.setOnItemSelectedListener { item ->
+            val index = navIds.indexOf(item.itemId)
+            if (index >= 0 && binding.viewPager.currentItem != index) {
+                binding.viewPager.setCurrentItem(index, true)
+            }
+            index >= 0
+        }
 
         handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
+    fun navigateToTab(index: Int) {
+        val clamped = index.coerceIn(0, 3)
+        binding.viewPager.setCurrentItem(clamped, true)
+    }
+
     private fun handleIntent(intent: Intent?) {
-        val data = intent?.data ?: return
+        if (intent == null) return
+        val tab = intent.getIntExtra(EXTRA_TAB, -1)
+        if (tab in 0..3) {
+            navigateToTab(tab)
+        }
+
+        val data = intent.data ?: return
         if (data.scheme == "studentplanner" && data.host == "import") {
+            val presetId = data.getQueryParameter("id")?.trim().orEmpty()
+            val server = data.getQueryParameter("server")?.trim().orEmpty()
+            if (presetId.isNotEmpty() && (server.startsWith("https://") || server.startsWith("http://"))) {
+                fetchRemotePreset(server.trimEnd('/'), presetId)
+                return
+            }
+
             val encoded = data.getQueryParameter("data") ?: return
             try {
                 val json = String(Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
-                if (store.importFromJson(json)) {
-                    Toast.makeText(this, "Імпортовано з deep link", Toast.LENGTH_SHORT).show()
-                    StudentPlannerWidgetProvider.requestUpdate(this)
+                if (store.importAny(json)) {
+                    onConfigImported("Розклад імпортовано")
+                } else {
+                    Toast.makeText(this, "Невірні дані посилання", Toast.LENGTH_SHORT).show()
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 Toast.makeText(this, "Помилка deep link", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun fetchRemotePreset(serverOrigin: String, presetId: String) {
+        if (!presetId.matches(Regex("[A-Za-z0-9_-]{4,32}"))) return
+        Toast.makeText(this, "Завантажую розклад…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val body = withContext(Dispatchers.IO) {
+                try {
+                    val conn = (URL("$serverOrigin/api/preset/$presetId").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 10000
+                        readTimeout = 10000
+                    }
+                    if (conn.responseCode in 200..299) {
+                        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    } else null
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (body != null && store.importAny(body)) {
+                onConfigImported("Розклад завантажено в 1 дотик")
+            } else {
+                Toast.makeText(this@MainActivity, "Не вдалося завантажити. Відкрий .json файл із бота.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun onConfigImported(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        refreshAll()
+        navigateToTab(0)
+    }
+
+    fun refreshAll() {
+        StudentPlannerWidgetProvider.requestUpdate(this)
+        supportFragmentManager.fragments.forEach { (it as? Refreshable)?.refresh() }
     }
 
     fun importFromClipboard() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val text = cm.primaryClip?.getItemAt(0)?.text?.toString()
         if (text.isNullOrBlank()) {
-            Toast.makeText(this, "Буфер порожній", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Буфер обміну порожній", Toast.LENGTH_SHORT).show()
             return
         }
-        if (store.importFromJson(text)) {
-            Toast.makeText(this, "Імпортовано з буфера", Toast.LENGTH_SHORT).show()
-            StudentPlannerWidgetProvider.requestUpdate(this)
-            supportFragmentManager.fragments.forEach { (it as? Refreshable)?.refresh() }
+        if (store.importAny(text)) {
+            onConfigImported("Імпортовано з буфера")
         } else {
-            Toast.makeText(this, "Невірний JSON у буфері", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "У буфері немає валідного JSON або коду SP1", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun importFromFile() {
-        filePicker.launch("application/json")
+        filePicker.launch(arrayOf("*/*"))
+    }
+
+    fun loadDemoSchedule() {
+        if (store.importFromJson(ConfigStore.buildDemoConfigJson())) {
+            onConfigImported("Демо-розклад активовано")
+        }
+    }
+
+    fun pinWidgetToHomeScreen() {
+        val appWidgetManager = AppWidgetManager.getInstance(this)
+        val provider = ComponentName(this, StudentPlannerWidgetProvider::class.java)
+        if (appWidgetManager.isRequestPinAppWidgetSupported) {
+            val accepted = appWidgetManager.requestPinAppWidget(provider, null, null)
+            if (!accepted) {
+                Toast.makeText(this, "Додай віджет через довгий натиск на робочому столі → Віджети", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, "Затисни робочий стіл → Віджети → Student Planner", Toast.LENGTH_LONG).show()
+        }
     }
 
     fun sharePreset() {
         val code = store.exportPresetCode()
         if (code.isBlank()) {
-            Toast.makeText(this, "Немає конфігурації", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Спочатку імпортуй розклад", Toast.LENGTH_SHORT).show()
             return
         }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -126,6 +211,10 @@ class MainActivity : AppCompatActivity() {
             2 -> GradesFragment()
             else -> DesignFragment()
         }
+    }
+
+    companion object {
+        const val EXTRA_TAB = "extra_tab"
     }
 }
 
