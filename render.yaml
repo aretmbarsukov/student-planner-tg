@@ -10,5 +10,7 @@ services:
     envVars:
       - key: BOT_TOKEN
         sync: false
+      - key: GITHUB_REPO
+        value: aretmbarsukov/student-planner-tg
       - key: NODE_VERSION
         value: "22"

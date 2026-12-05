@@ -40,7 +40,7 @@ const ADMIN_IDS = new Set(
     .map(value => value.trim())
     .filter(value => /^\d+$/.test(value))
 );
-const GITHUB_REPO = (process.env.GITHUB_REPO || "").trim();
+const GITHUB_REPO = (process.env.GITHUB_REPO || "aretmbarsukov/student-planner-tg").trim();
 const APK_URL = GITHUB_REPO
   ? `https://github.com/${GITHUB_REPO}/releases/download/latest-apk/StudentPlanner.apk`
   : "";
