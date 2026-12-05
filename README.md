@@ -11,7 +11,7 @@ In both cases the bot sends `StudentPlanner.js` plus a step-by-step Scriptable i
 
 ## Requirements
 
-- Node.js 18+
+- Node.js 20+
 - A Telegram bot token from [@BotFather](https://t.me/BotFather)
 - An HTTPS URL for the Mini App in production (Telegram cannot open `http://localhost`)
 
@@ -26,7 +26,7 @@ Create a `.env` file or set the environment variables directly:
 | Variable | Required | Description |
 | --- | --- | --- |
 | `BOT_TOKEN` | yes (for the bot) | Telegram bot token |
-| `WEBAPP_URL` | yes (for the Mini App) | Public HTTPS origin of this server, **without** a trailing slash. The app is served at `/`. |
+| `WEBAPP_URL` | no on Render/Railway | Public HTTPS origin of this server, **without** a trailing slash. The app is served at `/`. On Render it is read from `RENDER_EXTERNAL_URL`; on Railway from `RAILWAY_PUBLIC_DOMAIN`. |
 | `PORT` | no (default `3000`) | HTTP port |
 
 Start:
@@ -39,10 +39,38 @@ Open `http://localhost:3000` to preview the Mini App in a browser. The generate 
 
 ## Deploying
 
-1. Deploy this folder to any Node host (Render, Railway, Fly.io, a VPS, …).
-2. Set `BOT_TOKEN`, `WEBAPP_URL=https://your-domain.example`, and optionally `PORT`.
-3. Make sure the domain uses HTTPS.
-4. Open the bot and send `/start` — the **Open builder** button opens the Mini App.
+### Option A — Render (easiest)
+
+The repo includes `render.yaml`, so Render can create everything automatically.
+
+1. Push this repo to GitHub.
+2. Open **https://render.com/deploy?repo=https://github.com/aretmbarsukov/student-planner-tg** (or Dashboard → **New +** → **Blueprint** → pick the repo).
+3. When prompted, paste **`BOT_TOKEN`**. Leave `WEBAPP_URL` unset — Render provides `RENDER_EXTERNAL_URL` automatically.
+4. Click **Apply**. After the first deploy, Render shows the public URL, e.g. `https://student-planner-tg.onrender.com`.
+5. Open that URL in a browser to check the Mini App, then send `/start` to the bot.
+
+Notes:
+
+- The Free plan may spin down after a period without traffic, which stops the bot until the next request. Use a paid instance (or another always-on host) for a 24/7 bot.
+- If you prefer to set the URL manually, add `WEBAPP_URL=https://your-service.onrender.com` (no trailing slash, HTTPS) and redeploy.
+- Telegram cannot open `http://localhost` — the public HTTPS URL is required.
+
+### Option B — Railway / Fly.io / VPS
+
+- **Railway:** create a project from the repo, add `BOT_TOKEN`, generate a public domain. `WEBAPP_URL` is derived from `RAILWAY_PUBLIC_DOMAIN` automatically.
+- **Fly.io / VPS:** run `npm install` and `npm start` behind HTTPS (Caddy, Nginx + Let's Encrypt, or a platform proxy), set `BOT_TOKEN` and `WEBAPP_URL` to the public origin.
+
+### Option C — Temporary public URL from your computer
+
+Useful for a quick test while the computer is on:
+
+```powershell
+npm start
+# in a second terminal:
+cloudflared tunnel --url http://localhost:3000
+```
+
+Cloudflared prints an HTTPS URL such as `https://random-words.trycloudflare.com`. Put it in `WEBAPP_URL` and restart the server. The link dies when the tunnel closes.
 
 The bot uses long polling, so no webhook or public bot URL is required. The Express server and the bot run in the same process.
 

@@ -26,7 +26,11 @@ try {
 
 const PORT = Number(process.env.PORT) || 3000;
 const BOT_TOKEN = (process.env.BOT_TOKEN || "").trim();
-const WEBAPP_URL = (process.env.WEBAPP_URL || "").trim().replace(/\/+$/, "");
+const WEBAPP_URL = (
+  process.env.WEBAPP_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "")
+).trim().replace(/\/+$/, "");
 
 const TEMPLATE_PATH = path.join(__dirname, "template.js");
 const PUBLIC_DIR = path.join(__dirname, "public");

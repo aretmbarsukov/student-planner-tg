@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: student-planner-tg
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: NODE_VERSION
+        value: "22"
