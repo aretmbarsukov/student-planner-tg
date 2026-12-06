@@ -154,6 +154,6 @@ object WidgetBackground {
     fun cardDrawable(colorHex: String, radiusDp: Float): GradientDrawable =
         GradientDrawable().apply {
             setColor(parse(colorHex))
-            cornerRadius = radiusDp * 3f
+            cornerRadius = radiusDp
         }
 }

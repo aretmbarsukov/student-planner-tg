@@ -1,6 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.StudentPlanner" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#007AFF</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#DCEBFF</item>
+        <item name="colorOnPrimaryContainer">#00428F</item>
+        <item name="colorSecondary">#5856D6</item>
+        <item name="colorSecondaryContainer">#E5E4FF</item>
+        <item name="colorOnSecondaryContainer">#25236D</item>
+        <item name="android:colorBackground">#F2F2F7</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorSurfaceVariant">#F2F2F7</item>
+        <item name="colorOnSurface">#1C1C1E</item>
+        <item name="colorOnSurfaceVariant">#6D6D72</item>
+        <item name="colorOutline">#D1D1D6</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.StudentPlanner.Small</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.StudentPlanner.Medium</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.StudentPlanner.Large</item>
+        <item name="materialButtonStyle">@style/Widget.StudentPlanner.AppleButton</item>
+        <item name="materialCardViewStyle">@style/Widget.StudentPlanner.AppleCard</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:statusBarColor">#F2F2F7</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="Theme.StudentPlanner.Classic" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#2563EB</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#DBEAFE</item>
@@ -17,6 +43,28 @@
         <item name="android:statusBarColor">#F3F5FA</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="ShapeAppearance.StudentPlanner.Small" parent="ShapeAppearance.Material3.SmallComponent">
+        <item name="cornerSize">12dp</item>
+    </style>
+    <style name="ShapeAppearance.StudentPlanner.Medium" parent="ShapeAppearance.Material3.MediumComponent">
+        <item name="cornerSize">20dp</item>
+    </style>
+    <style name="ShapeAppearance.StudentPlanner.Large" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerSize">28dp</item>
+    </style>
+    <style name="Widget.StudentPlanner.AppleButton" parent="Widget.Material3.Button">
+        <item name="cornerRadius">16dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <style name="Widget.StudentPlanner.AppleCard" parent="Widget.Material3.CardView.Filled">
+        <item name="shapeAppearance">@style/ShapeAppearance.StudentPlanner.Large</item>
+        <item name="cardElevation">0dp</item>
     </style>
 
     <style name="WidgetLessonRow">

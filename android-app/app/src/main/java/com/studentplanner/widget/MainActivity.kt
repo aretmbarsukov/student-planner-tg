@@ -6,10 +6,12 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import android.util.Log
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -67,11 +69,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val savedStyle = getSharedPreferences(ConfigStore.PREFERENCES_NAME, MODE_PRIVATE)
+            .getString(ConfigStore.APP_STYLE_KEY, "apple")
+        setTheme(
+            if (savedStyle == "classic") R.style.Theme_StudentPlanner_Classic
+            else R.style.Theme_StudentPlanner
+        )
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         store = ConfigStore(this)
         viewPager = binding.viewPager
+        applyAppChrome()
 
         val widgetProvider = ComponentName(this, StudentPlannerWidgetProvider::class.java)
         if (AppWidgetManager.getInstance(this).getAppWidgetIds(widgetProvider).isNotEmpty()) {
@@ -321,6 +330,24 @@ class MainActivity : AppCompatActivity() {
     fun onLanguageChanged() {
         rebuildTabs()
         refreshTabsExcept(null)
+    }
+
+    private fun applyAppChrome() {
+        if (store.appStyle != "apple") return
+        val params = binding.bottomNav.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val inset = UiStyle.dp(this, 12f)
+        params.marginStart = inset
+        params.marginEnd = inset
+        params.bottomMargin = UiStyle.dp(this, 8f)
+        binding.bottomNav.layoutParams = params
+        binding.bottomNav.background = UiStyle.roundedBox(
+            this,
+            UiStyle.attrColor(this, com.google.android.material.R.attr.colorSurface, Color.WHITE),
+            radiusDp = 24f,
+            strokeColor = UiStyle.attrColor(this, com.google.android.material.R.attr.colorOutline, Color.LTGRAY)
+        )
+        binding.bottomNav.elevation = UiStyle.dpF(this, 6f)
+        binding.bottomNav.clipToOutline = true
     }
 
     private fun rebuildTabs() {

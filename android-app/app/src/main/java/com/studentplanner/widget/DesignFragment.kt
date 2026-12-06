@@ -69,7 +69,7 @@ class DesignFragment : Fragment(), Refreshable {
         val store = activity.store
         val lang = store.language
         title?.text = AppStrings.t(lang, "tabDesign")
-        val palette = ThemePalettes.byId(store.themeId)
+        val palette = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId), store.accent)
         view?.findViewById<TextView>(R.id.preview_group)?.apply {
             text = store.profileString("group", "Student Planner")
             setTextColor(Color.parseColor(palette.primaryText))
@@ -77,8 +77,16 @@ class DesignFragment : Fragment(), Refreshable {
         view?.findViewById<TextView>(R.id.preview_badge)?.setTextColor(Color.parseColor(palette.accent))
         view?.findViewById<TextView>(R.id.preview_subject)?.setTextColor(Color.parseColor(palette.primaryText))
         view?.findViewById<TextView>(R.id.preview_next)?.setTextColor(Color.parseColor(palette.secondaryText))
-        view?.findViewById<LinearLayout>(R.id.preview_hero)?.setBackgroundColor(Color.parseColor(palette.card))
-        view?.findViewById<LinearLayout>(R.id.widget_preview_card)?.setBackgroundColor(Color.parseColor(palette.background))
+        view?.findViewById<LinearLayout>(R.id.preview_hero)?.background =
+            WidgetBackground.cardDrawable(palette.card, WidgetBackground.radiusDp(store.cardRadius))
+        view?.findViewById<LinearLayout>(R.id.widget_preview_card)?.background =
+            WidgetBackground.cardDrawable(palette.background, WidgetBackground.radiusDp(store.cardRadius))
+        listOf(R.id.preview_kpi_1, R.id.preview_kpi_2, R.id.preview_kpi_3).forEach { id ->
+            view?.findViewById<TextView>(id)?.apply {
+                background = WidgetBackground.cardDrawable(palette.card, dp(10).toFloat())
+                setTextColor(Color.parseColor(palette.primaryText))
+            }
+        }
         view?.findViewById<TextView>(R.id.import_status)?.text =
             if (store.rawConfig == null) AppStrings.t(lang, "noConfig") else "Конфігурація активна"
         renderThemes(store, lang)
@@ -151,6 +159,19 @@ class DesignFragment : Fragment(), Refreshable {
     private fun buildSettings(store: ConfigStore, lang: String) {
         val container = root ?: return
         container.removeAllViews()
+
+        section(container, AppStrings.t(lang, "appStyle"))
+        container.addView(chipRow(
+            listOf(
+                "apple" to AppStrings.t(lang, "styleApple"),
+                "classic" to AppStrings.t(lang, "styleClassic")
+            ),
+            store.appStyle
+        ) { value ->
+            store.appStyle = value
+            (activity as? MainActivity)?.recreate()
+        })
+        container.addView(hint(container, AppStrings.t(lang, "appStyleHint")))
 
         section(container, AppStrings.t(lang, "widgetPreview"))
         preview = TextView(requireContext()).apply {

@@ -62,7 +62,7 @@ private fun JsonObject.primitive(key: String): JsonPrimitive? =
  */
 class ConfigStore(context: Context) {
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences("student_planner", Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
     private var cachedConfig: JsonObject? = null
     private var cachedJson: String? = null
@@ -150,8 +150,14 @@ class ConfigStore(context: Context) {
             mutateSettings { it.addProperty("language", lang) }
         }
 
+    var appStyle: String
+        get() = prefs.getString(APP_STYLE_KEY, "apple").let { if (it == "classic") "classic" else "apple" }
+        set(value) {
+            prefs.edit().putString(APP_STYLE_KEY, if (value == "classic") "classic" else "apple").apply()
+        }
+
     var themeId: String
-        get() = readSettingString("theme", prefs.getString("theme_id", "minimal_light") ?: "minimal_light")
+        get() = readSettingString("theme", prefs.getString("theme_id", "aurora") ?: "aurora")
         set(value) {
             prefs.edit().putString("theme_id", value).putString("setting_theme", value).apply()
             mutateSettings { it.addProperty("theme", value) }
@@ -732,6 +738,9 @@ class ConfigStore(context: Context) {
     }
 
     companion object {
+        const val PREFERENCES_NAME = "student_planner"
+        const val APP_STYLE_KEY = "app_style"
+
         fun buildDemoConfigJson(): String = """
         {
           "schemaVersion": 3,
