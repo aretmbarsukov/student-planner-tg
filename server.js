@@ -129,6 +129,61 @@ function userMetrics() {
   };
 }
 
+const CSV_HEADER = [
+  "Telegram ID",
+  "Username",
+  "First name",
+  "Last name",
+  "Language",
+  "Platform",
+  "First seen (UTC)",
+  "Last seen (UTC)",
+  "Configs generated"
+];
+
+function csvTimestamp(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toISOString().slice(0, 16).replace("T", " ");
+}
+
+function csvCell(value) {
+  let text = value === undefined || value === null ? "" : String(value);
+  // Prevent spreadsheet formula injection (=, +, -, @, tab, CR).
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function buildUsersCsv(users = readUsers()) {
+  const rows = users.map(user => [
+    user.id,
+    user.username || "",
+    user.firstName || "",
+    user.lastName || "",
+    user.lang || "",
+    user.platform || "",
+    csvTimestamp(user.firstSeen),
+    csvTimestamp(user.lastSeen),
+    Number(user.configsGenerated) || 0
+  ]);
+  // BOM keeps Cyrillic readable when Excel opens the file by double-click.
+  return `\uFEFF${[CSV_HEADER, ...rows]
+    .map(row => row.map(csvCell).join(","))
+    .join("\r\n")}\r\n`;
+}
+
+function usersCsvFilename() {
+  return `users_${new Date().toISOString().slice(0, 10)}.csv`;
+}
+
+async function replyWithUsersCsv(ctx) {
+  const users = readUsers();
+  await ctx.replyWithDocument(
+    new InputFile(Buffer.from(buildUsersCsv(users), "utf8"), usersCsvFilename()),
+    { caption: `📊 Користувачі: ${users.length}` }
+  );
+}
+
 const SUBJECT_COLORS = [
   "#38BDF8", "#34D399", "#A78BFA", "#FBBF24", "#FB7185",
   "#F97316", "#2DD4BF", "#C084FC", "#60A5FA", "#A3E635"
@@ -1207,8 +1262,9 @@ async function replyAdminDashboard(ctx) {
 
 function adminKeyboard() {
   return new InlineKeyboard()
-    .text("🧪 Тест-режим", "admin:test")
-    .text("📤 Експорт користувачів", "admin:export");
+    .text("📊 Excel (CSV)", "admin:export_csv")
+    .text("🗂 JSON", "admin:export").row()
+    .text("🧪 Тест-режим", "admin:test");
 }
 
 function testKeyboard() {
@@ -1476,6 +1532,12 @@ if (bot) {
     await ctx.replyWithDocument(new InputFile(USERS_PATH, "users.json"));
   });
 
+  bot.command("export_csv", async ctx => {
+    if (!isAdmin(ctx)) return ctx.reply("⛔ Доступ заборонено.");
+    await clearBotMenuMessages(ctx.api, ctx.chat.id);
+    await replyWithUsersCsv(ctx);
+  });
+
   bot.command("help", async ctx => {
     const lang = langForContext(ctx);
     await replaceBotMenu(ctx, `${tr(lang, "help")}\n\n${tr(lang, "menu")}`, {
@@ -1510,7 +1572,7 @@ if (bot) {
     });
   });
 
-  bot.callbackQuery(/^admin:(home|export|test)$/, async ctx => {
+  bot.callbackQuery(/^admin:(home|export|export_csv|test)$/, async ctx => {
     if (!isAdmin(ctx)) {
       await ctx.answerCallbackQuery({ text: "⛔ Access denied", show_alert: true });
       return;
@@ -1520,6 +1582,9 @@ if (bot) {
     if (action === "export") {
       await clearBotMenuMessages(ctx.api, ctx.chat.id, [ctx.callbackQuery.message.message_id]);
       await ctx.replyWithDocument(new InputFile(USERS_PATH, "users.json"));
+    } else if (action === "export_csv") {
+      await clearBotMenuMessages(ctx.api, ctx.chat.id, [ctx.callbackQuery.message.message_id]);
+      await replyWithUsersCsv(ctx);
     } else if (action === "test") {
       await replaceBotMenu(ctx, "🧪 Обери стан для тестування або перевір доставку:", {
         reply_markup: testKeyboard()
@@ -1857,5 +1922,6 @@ module.exports = {
   buildScript,
   extractJson,
   detectLang,
-  verifyInitData
+  verifyInitData,
+  buildUsersCsv
 };
