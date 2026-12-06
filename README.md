@@ -101,7 +101,7 @@ Template (template.js)
 - builds and delivers iOS or Android planner configurations,
 - exposes `POST /api/generate` for the Mini App,
 - verifies Telegram Mini App `initData` with HMAC-SHA256,
-- keeps an ignored local `data/users.json` for user counts and owner-only admin exports (JSON or Excel-ready CSV via `/export_csv`).
+- keeps an ignored local `data/users.json` for user counts and owner-only admin exports (`.xlsx` via `/export_excel`, CSV via `/export_csv`, or raw JSON).
 
 The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.
 
