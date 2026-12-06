@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.BatteryManager
 import android.os.Bundle
@@ -129,7 +130,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val size = WidgetSizing.detect(options, layout.widgetSize)
             val views = RemoteViews(context.packageName, R.layout.widget_student_planner)
             val config = store.rawConfig
-            val palette = resolvePalette(store, size)
+            val palette = resolvePalette(context, store)
 
             drawSurface(context, views, options, size, palette, store)
 
@@ -160,6 +161,8 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_timer, View.GONE)
                     views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
                     views.setViewVisibility(R.id.widget_lessons_header, View.GONE)
+                    views.setViewVisibility(R.id.widget_ring, View.GONE)
+                    views.setViewVisibility(R.id.widget_lessons_card, View.GONE)
                     lessonViewIds.forEach { views.setViewVisibility(it, View.GONE) }
                     views.setViewVisibility(R.id.widget_stats, View.GONE)
                     views.setViewVisibility(R.id.widget_columns, View.GONE)
@@ -200,16 +203,11 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun resolvePalette(store: ConfigStore, size: WidgetSizeProfile): ThemePalette {
-            val base = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId), store.accent)
-            val today = LocalDate.now()
-            val now = LocalTime.now()
-            val night = if (store.debugState.isEmpty()) {
-                ScheduleEngine.isNight(store, now, ScheduleEngine.resolve(store, today))
-            } else {
-                false
-            }
-            return if (night) ThemePalettes.night(base) else base
+        private fun resolvePalette(context: Context, store: ConfigStore): ThemePalette {
+            val systemDark =
+                (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            return ThemePalettes.withAccent(ThemePalettes.byId(store.themeId, systemDark), store.accent)
         }
 
         private fun drawSurface(
@@ -225,21 +223,54 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 context, width, height, palette, store.bgStyle, store.cardRadius, store.backgroundImageUri
             )
             views.setImageViewBitmap(R.id.widget_bg, bitmap)
+            val radius = store.cardRadius
+            val navPill = WidgetBackground.cardBitmap(context, 32, 32, palette, "pill", palette.pill)
+            val todayPill = WidgetBackground.cardBitmap(context, 26, 26, palette, "pill", palette.pill)
+            views.setImageViewBitmap(R.id.widget_prev_bg, navPill)
+            views.setImageViewBitmap(R.id.widget_next_bg, navPill)
+            views.setImageViewBitmap(R.id.widget_today_bg, todayPill)
+            views.setImageViewBitmap(
+                R.id.widget_hero_bg,
+                WidgetBackground.cardBitmap(context, width, 105, palette, radius)
+            )
+            views.setImageViewBitmap(
+                R.id.widget_lessons_bg,
+                WidgetBackground.cardBitmap(context, width, 180, palette, radius)
+            )
+            val tileBg = WidgetBackground.cardBitmap(context, 110, 62, palette, radius, palette.cardAlt)
+            views.setImageViewBitmap(R.id.widget_kpi_1_bg, tileBg)
+            views.setImageViewBitmap(R.id.widget_kpi_2_bg, tileBg)
+            views.setImageViewBitmap(R.id.widget_kpi_3_bg, tileBg)
+            val blockBg = WidgetBackground.cardBitmap(context, maxOf(90, width / 2), 110, palette, radius, palette.card)
+            views.setImageViewBitmap(R.id.widget_left_bg, blockBg)
+            views.setImageViewBitmap(R.id.widget_right_bg, blockBg)
+            views.setImageViewBitmap(
+                R.id.widget_content_bg,
+                WidgetBackground.cardBitmap(context, width, 90, palette, radius, palette.card)
+            )
             views.setTextColor(R.id.widget_title, Color.parseColor(palette.primaryText))
             views.setTextColor(R.id.widget_day_label, Color.parseColor(palette.secondaryText))
             views.setTextColor(R.id.widget_prev, Color.parseColor(palette.secondaryText))
             views.setTextColor(R.id.widget_next, Color.parseColor(palette.secondaryText))
             views.setTextColor(R.id.widget_today, Color.parseColor(palette.secondaryText))
-            views.setTextColor(R.id.widget_current, Color.parseColor(palette.accent))
+            views.setTextColor(R.id.widget_current, Color.parseColor(palette.primaryText))
+            views.setTextColor(R.id.widget_status_pill, Color.parseColor(palette.accent))
             views.setTextColor(R.id.widget_timer, Color.parseColor(palette.secondaryText))
             views.setTextColor(R.id.widget_next_lesson, Color.parseColor(palette.secondaryText))
             views.setTextColor(R.id.widget_lessons_header, Color.parseColor(palette.secondaryText))
             lessonViewIds.forEach { views.setTextColor(it, Color.parseColor(palette.primaryText)) }
             views.setTextColor(R.id.widget_stats, Color.parseColor(palette.primaryText))
+            views.setViewVisibility(R.id.widget_stats, View.GONE)
             views.setTextColor(R.id.widget_left_column, Color.parseColor(palette.primaryText))
             views.setTextColor(R.id.widget_right_column, Color.parseColor(palette.primaryText))
             views.setTextColor(R.id.widget_content, Color.parseColor(palette.primaryText))
             views.setTextColor(R.id.widget_footer, Color.parseColor(palette.secondaryText))
+            listOf(R.id.widget_kpi_1_val, R.id.widget_kpi_2_val, R.id.widget_kpi_3_val)
+                .forEach { views.setTextColor(it, Color.parseColor(palette.primaryText)) }
+            listOf(R.id.widget_kpi_1_lbl, R.id.widget_kpi_2_lbl, R.id.widget_kpi_3_lbl)
+                .forEach { views.setTextColor(it, Color.parseColor(palette.textMuted)) }
+            views.setViewVisibility(R.id.widget_ring, View.GONE)
+            views.setViewVisibility(R.id.widget_lessons_card, View.GONE)
         }
 
         private fun renderEmpty(context: Context, views: RemoteViews, lang: String, palette: ThemePalette) {
@@ -253,7 +284,9 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_next_lesson, "")
             views.setViewVisibility(R.id.widget_timer, View.GONE)
             views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
+            views.setViewVisibility(R.id.widget_ring, View.GONE)
             views.setViewVisibility(R.id.widget_lessons_header, View.GONE)
+            views.setViewVisibility(R.id.widget_lessons_card, View.GONE)
             views.setViewVisibility(R.id.widget_stats, View.GONE)
             views.setViewVisibility(R.id.widget_columns, View.GONE)
             views.setViewVisibility(R.id.widget_content, View.GONE)
@@ -307,7 +340,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val profile = config.objectOrNull("profile")
             val group = profile?.stringOrNull("group").orEmpty()
             val use12h = store.use12Hour
-            val palette = resolvePalette(store, size)
+            val palette = resolvePalette(context, store)
             val accent = Color.parseColor(palette.accent)
 
             views.setTextViewText(R.id.widget_title, group.ifBlank { AppStrings.t(lang, "appName") })
@@ -337,6 +370,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_current, View.GONE)
                 views.setViewVisibility(R.id.widget_timer, View.GONE)
                 views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
+                views.setViewVisibility(R.id.widget_ring, View.GONE)
             } else {
                 views.setViewVisibility(R.id.widget_hero_card, View.VISIBLE)
                 val hero: String
@@ -348,36 +382,37 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     hero = AppStrings.t(lang, "widgetNoLessons")
                     secondary = ""
                 } else if (!viewingToday) {
-                    hero = lessonLabel(day.lessons[0], lang, layout, use12h)
-                    secondary = day.lessons.getOrNull(1)?.let {
-                        AppStrings.t(lang, "widgetNext", lessonLabel(it, lang, layout, use12h))
-                    } ?: ""
+                    hero = day.lessons[0].name
+                    secondary = AppStrings.time(lang, day.lessons[0].start.hour, day.lessons[0].start.minute, use12h)
                 } else if (current != null) {
-                    hero = AppStrings.t(lang, "widgetNow", lessonLabel(current, lang, layout, use12h))
-                    secondary = AppStrings.t(
-                        lang,
-                        "widgetNext",
-                        next?.let { lessonLabel(it, lang, layout, use12h) }
-                            ?: AppStrings.t(lang, "widgetEndOfDay")
-                    )
+                    hero = current.name
+                    secondary = if (layout.showRooms && current.room.isNotBlank()) current.room
+                    else if (layout.showTeachers && current.teacher.isNotBlank()) current.teacher
+                    else next?.let { AppStrings.t(lang, "widgetNext", lessonLabel(it, lang, layout, use12h)) }.orEmpty()
+                } else if (activeBreak != null && next != null) {
+                    hero = next.name
+                    secondary = AppStrings.time(lang, next.start.hour, next.start.minute, use12h)
                 } else if (next != null) {
-                    hero = AppStrings.t(lang, "widgetNext", lessonLabel(next, lang, layout, use12h))
-                    secondary = ""
+                    hero = next.name
+                    secondary = AppStrings.time(lang, next.start.hour, next.start.minute, use12h)
                 } else {
                     hero = AppStrings.t(lang, "widgetEndOfDay")
                     secondary = ""
                 }
                 views.setViewVisibility(R.id.widget_current, View.VISIBLE)
                 views.setTextViewText(R.id.widget_current, hero)
-                views.setTextColor(R.id.widget_current, accent)
+                views.setTextColor(R.id.widget_current, Color.parseColor(palette.primaryText))
                 views.setTextViewText(
                     R.id.widget_status_pill,
                     when {
-                        current != null -> "● ${AppStrings.t(lang, "widgetNow", current.name).uppercase(AppStrings.locale(lang))}"
-                        next != null -> "⏭ ${AppStrings.t(lang, "widgetNext", next.name).uppercase(AppStrings.locale(lang))}"
+                        current != null -> "● #${current.slot} · ${AppStrings.time(lang, current.start.hour, current.start.minute, use12h)}"
+                        activeBreak != null -> "☕ ${AppStrings.time(lang, activeBreak.start.hour, activeBreak.start.minute, use12h)}–${AppStrings.time(lang, activeBreak.end.hour, activeBreak.end.minute, use12h)}"
+                        next != null -> "● #${next.slot} · ${AppStrings.time(lang, next.start.hour, next.start.minute, use12h)}"
                         else -> AppStrings.t(lang, "widgetFree").uppercase(AppStrings.locale(lang))
                     }
                 )
+                val activeColor = (current ?: next)?.color?.takeIf { it.isNotBlank() } ?: palette.accent
+                views.setTextColor(R.id.widget_status_pill, WidgetBackground.parse(activeColor))
                 val heroSize = when {
                     heroMode == "minimal_text" -> 18f
                     heroMode == "compact" -> 14f
@@ -389,7 +424,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     R.id.widget_current, android.util.TypedValue.COMPLEX_UNIT_SP, heroSize
                 )
 
-                if (secondary.isNotEmpty()) {
+                if (secondary.isNotEmpty() && heroMode != "compact") {
                     views.setViewVisibility(R.id.widget_next_lesson, View.VISIBLE)
                     views.setTextViewText(R.id.widget_next_lesson, secondary)
                 } else {
@@ -418,6 +453,78 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 } else {
                     views.setViewVisibility(R.id.widget_timer, View.GONE)
                 }
+                if (heroMode == "compact") {
+                    views.setViewVisibility(R.id.widget_status_pill, View.GONE)
+                    views.setViewVisibility(R.id.widget_timer, View.GONE)
+                    views.setTextViewText(
+                        R.id.widget_current,
+                        if (timerText.isNotEmpty()) "$hero  ·  $timerText" else hero
+                    )
+                    views.setInt(R.id.widget_current, "setMaxLines", 1)
+                }
+
+                val showRing = heroMode == "ring"
+                views.setViewVisibility(R.id.widget_ring, if (showRing) View.VISIBLE else View.GONE)
+                views.setViewVisibility(
+                    R.id.widget_hero_bg,
+                    if (heroMode == "minimal_text") View.GONE else View.VISIBLE
+                )
+                if (showRing) {
+                    val ringLesson = current ?: next
+                    val totalSeconds = when {
+                        current != null -> Duration.between(current.start, current.end).seconds
+                        activeBreak != null -> Duration.between(activeBreak.start, activeBreak.end).seconds
+                        else -> 0L
+                    }.coerceAtLeast(1L)
+                    val elapsedSeconds = when {
+                        current != null -> Duration.between(current.start, now).seconds
+                        activeBreak != null -> Duration.between(activeBreak.start, now).seconds
+                        else -> 0L
+                    }.coerceAtLeast(0L)
+                    val targetTime = when {
+                        current != null -> current.end
+                        activeBreak != null -> activeBreak.end
+                        next != null -> next.start
+                        else -> null
+                    }
+                    val weekStats = ScheduleEngine.weekStats(store, today)
+                    val ringProgress = when {
+                        current != null || activeBreak != null ->
+                            (elapsedSeconds.toFloat() / totalSeconds).coerceIn(0f, 1f)
+                        next != null -> 0f
+                        else -> weekStats.goalRate.toFloat()
+                    }
+                    val ringLabel = if (targetTime != null) {
+                        val remaining = Duration.between(now, targetTime).seconds.coerceAtLeast(0)
+                        ((remaining + 59) / 60).toString()
+                    } else {
+                        weekStats.doneThisWeek.toString()
+                    }
+                    val ringSub = if (targetTime != null) {
+                        when (lang) {
+                            "ru" -> "мин"
+                            "en", "es" -> "min"
+                            else -> "хв"
+                        }
+                    } else {
+                        "/${weekStats.taskGoal}"
+                    }
+                    val ringColor = ringLesson?.color?.takeIf { it.isNotBlank() } ?: palette.accent
+                    views.setImageViewBitmap(
+                        R.id.widget_ring,
+                        WidgetBackground.progressRing(
+                            context,
+                            50,
+                            ringProgress,
+                            ringColor,
+                            palette.trackBg,
+                            ringLabel,
+                            ringSub,
+                            palette.primaryText,
+                            palette.textMuted
+                        )
+                    )
+                }
             }
 
             // ---- Lesson list ----------------------------------------------
@@ -431,6 +538,10 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val showLessonList = capacity >= 2 && day.lessons.isNotEmpty() && size != WidgetSizeProfile.SQUARE
             if (showLessonList) {
                 val display = buildLessonDisplay(day, current, now, viewingToday, capacity, layout.lessonsPerDay)
+                views.setViewVisibility(
+                    R.id.widget_lessons_card,
+                    if (display.isNotEmpty()) View.VISIBLE else View.GONE
+                )
                 if (display.isNotEmpty() && !size.isCompact) {
                     views.setViewVisibility(R.id.widget_lessons_header, View.VISIBLE)
                     views.setTextViewText(

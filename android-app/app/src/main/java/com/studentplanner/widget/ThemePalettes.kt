@@ -9,15 +9,26 @@ data class ThemePalette(
     val background: String,
     val bg2: String,
     val card: String,
+    val cardAlt: String,
+    val cardStrong: String,
+    val pill: String,
     val border: String,
+    val glassLine: String,
     val primaryText: String,
     val secondaryText: String,
+    val textMuted: String,
+    val trackBg: String,
     val accent: String,
-    val isDark: Boolean
+    val success: String,
+    val warning: String,
+    val danger: String,
+    val night: String,
+    val glow: String,
+    val isDark: Boolean,
+    val isMinimal: Boolean = false
 )
 
 object ThemePalettes {
-    /** Same accent palette as the iOS widget and the Mini App builder. */
     val ACCENTS: Map<String, String> = linkedMapOf(
         "blue" to "#0A84FF",
         "indigo" to "#5E5CE6",
@@ -27,30 +38,121 @@ object ThemePalettes {
         "teal" to "#64D2FF"
     )
 
+    private fun rgba(hex: String, alpha: Float = 1f): String {
+        val color = ColorUtils.setAlphaComponent(Color.parseColor(hex), (alpha * 255).toInt().coerceIn(0, 255))
+        return String.format("#%08X", color)
+    }
+
     val ALL = listOf(
-        ThemePalette("aurora", "Aurora Glass", "#080D1F", "#141D3D", "#182348", "#3B4A78", "#F7F8FF", "#9AA6CC", "#5EEAD4", true),
-        ThemePalette("minimal_light", "Apple Clean White", "#F6F8FC", "#EAEFF8", "#FFFFFF", "#DCE3EE", "#111827", "#6B7280", "#2563EB", false),
-        ThemePalette("minimal_dark", "Matte Graphite", "#12141A", "#1B1E28", "#202430", "#323848", "#F3F4F6", "#9CA3AF", "#818CF8", true),
-        ThemePalette("nord", "Nordic Slate Blue", "#1D2433", "#273147", "#2C374E", "#435272", "#ECEFF4", "#A5B4CF", "#88C0D0", true),
-        ThemePalette("ocean", "Deep Ocean Blue", "#071828", "#0E2D46", "#133956", "#275E82", "#F0FCFF", "#8DBAD0", "#38BDF8", true),
-        ThemePalette("sunset", "Warm Burgundy Sunset", "#190B16", "#2E1529", "#351A30", "#6B365A", "#FFF5F8", "#CFA8BE", "#FB923C", true),
-        ThemePalette("sakura", "Soft Pastel Pink", "#FFF1F6", "#FCE4EE", "#FFFFFF", "#F1C6D8", "#3B1D2C", "#9C7185", "#EC4899", false),
-        ThemePalette("mint", "Fresh Mint Breeze", "#ECFDF6", "#DCF7ED", "#FFFFFF", "#B7E4D4", "#0F2A28", "#5C857E", "#10B981", false),
-        ThemePalette("paper", "Warm Notebook Cream", "#FCF8F1", "#F5ECDF", "#FFFFFF", "#DFCFB8", "#2C2117", "#857360", "#D97706", false),
-        ThemePalette("latte", "Espresso & Sand", "#F7F0E9", "#ECE0D5", "#FFFFFF", "#DAC6B5", "#3A2A20", "#8A7363", "#B45309", false),
-        ThemePalette("solaris", "Warm Amber & Gold", "#FFF8E7", "#FCECC8", "#FFFFFF", "#E6CA8E", "#3B290E", "#8F7448", "#D97706", false),
-        ThemePalette("swiss_grid", "Swiss Grid", "#F5F5F2", "#EAEAE4", "#FFFFFF", "#D1D5DB", "#111827", "#6B7280", "#DC2626", false),
-        ThemePalette("oled", "Pure Pitch Black", "#000000", "#090B10", "#12151E", "#282D3B", "#FFFFFF", "#8C93A6", "#34D399", true),
-        ThemePalette("cyber", "Cyberpunk Neon Violet", "#0A0718", "#180E36", "#1D1240", "#5B2EFF", "#F5EEFF", "#A794D9", "#E879F9", true),
-        ThemePalette("matrix", "Matrix Terminal", "#030A06", "#08170F", "#0D2316", "#1D5E38", "#E2FFE8", "#6CA87C", "#4ADE80", true),
-        ThemePalette("rgb_gamer", "RGB Gamer", "#0B0C16", "#17142B", "#1C1B33", "#6D35B5", "#F5F3FF", "#9792B8", "#22D3EE", true)
+        ThemePalette(
+            "minimal_light", "Apple Clean White", "#FFFFFF", "#F5F5F7",
+            rgba("#FFFFFF", .96f), rgba("#F5F5F7", .95f), rgba("#FFFFFF", .98f), rgba("#ECECF0", .92f),
+            rgba("#E1E1E6", .90f), rgba("#FFFFFF", .80f), "#111214", rgba("#3A3A3C", .92f), "#8E8E93",
+            "#E5E5EA", "#0A84FF", "#0F9D6E", "#D97706", "#E11D48", "#5E5CE6", "#0A84FF", false, true
+        ),
+        ThemePalette(
+            "minimal_dark", "Matte Graphite", "#111214", "#1A1C1F",
+            rgba("#1A1C1F", .96f), rgba("#202226", .94f), rgba("#24262B", .98f), rgba("#2A2C31", .92f),
+            rgba("#33363C", .80f), rgba("#FFFFFF", .06f), "#F5F5F7", rgba("#C7C7CC", .92f), "#8E8E93",
+            "#2C2F35", "#5E5CE6", "#30D158", "#FF9F0A", "#FF453A", "#64D2FF", "#5E5CE6", true, true
+        ),
+        ThemePalette(
+            "oled", "Pure Pitch Black", "#000000", "#05060A",
+            rgba("#0D0E12", .98f), rgba("#08090D", .96f), rgba("#15171D", .98f), rgba("#1A1C22", .92f),
+            rgba("#2A2D36", .70f), rgba("#FFFFFF", .06f), "#FFFFFF", rgba("#D1D1D6", .92f), "#7C7C82",
+            "#202228", "#5E5CE6", "#30D158", "#FFD60A", "#FF453A", "#64D2FF", "#5E5CE6", true, true
+        ),
+        ThemePalette(
+            "aurora", "Aurora Glass", "#070B1A", "#150A2A",
+            rgba("#111A34", .82f), rgba("#0B1226", .78f), rgba("#1A2547", .92f), rgba("#1E2A4D", .78f),
+            rgba("#46527F", .50f), rgba("#FFFFFF", .10f), "#F7F8FF", rgba("#C9D0EE", .90f), "#8B94B8",
+            rgba("#2A3358", .80f), "#0A84FF", "#3DDC97", "#FFC857", "#FF6B81", "#B39DFF", "#6EE7FF", true
+        ),
+        ThemePalette(
+            "sunset", "Warm Burgundy Sunset", "#170A12", "#2A0F20",
+            rgba("#2A1422", .82f), rgba("#1E0D19", .80f), rgba("#3A1B2E", .92f), rgba("#3B1D30", .78f),
+            rgba("#7A3B5A", .50f), rgba("#FFFFFF", .10f), "#FFF5F8", rgba("#F3C7D8", .90f), "#B58CA0",
+            rgba("#4A2438", .80f), "#0A84FF", "#7EE787", "#FFD166", "#FF5C7A", "#FF9EBB", "#FFB86B", true
+        ),
+        ThemePalette(
+            "mint", "Fresh Mint Breeze", "#EAFBF4", "#DDF2FF",
+            rgba("#FFFFFF", .86f), rgba("#F4FFFB", .90f), rgba("#FFFFFF", .95f), rgba("#D8EEE8", .90f),
+            rgba("#B7D8D0", .80f), rgba("#FFFFFF", .70f), "#0F2A2A", rgba("#2F4F4F", .92f), "#6B8A87",
+            "#CBE6DF", "#0A84FF", "#0F9D6E", "#D97706", "#E11D48", "#6D5BD0", "#2DD4BF", false
+        ),
+        ThemePalette(
+            "paper", "Warm Notebook Cream", "#FBF7F0", "#F3E9DA",
+            rgba("#FFFFFF", .90f), rgba("#FCF8F2", .92f), rgba("#FFFFFF", .96f), rgba("#EDE3D3", .90f),
+            rgba("#D8C7AE", .80f), rgba("#FFFFFF", .70f), "#2B2118", rgba("#5A4A3A", .92f), "#8B7A66",
+            "#E6D9C6", "#0A84FF", "#2E7D32", "#C2410C", "#B91C1C", "#6D5BD0", "#F59E0B", false
+        ),
+        ThemePalette(
+            "nord", "Nordic Slate Blue", "#1E2430", "#272F3F",
+            rgba("#2A3342", .90f), rgba("#232B38", .88f), rgba("#33405A", .94f), rgba("#35415A", .84f),
+            rgba("#4C5D7A", .60f), rgba("#FFFFFF", .08f), "#ECEFF4", rgba("#D8DEE9", .92f), "#9AA7BD",
+            "#3B4A63", "#0A84FF", "#A3BE8C", "#EBCB8B", "#BF616A", "#88C0D0", "#8FBCBB", true
+        ),
+        ThemePalette(
+            "cyber", "Cyberpunk Neon Violet", "#090614", "#140A2E",
+            rgba("#130B26", .90f), rgba("#0C0718", .88f), rgba("#1C1038", .94f), rgba("#22134A", .84f),
+            rgba("#5B2EFF", .55f), rgba("#00F0FF", .10f), "#F2E9FF", rgba("#C9B8FF", .92f), "#8B7BB8",
+            "#2A1A55", "#0A84FF", "#39FF14", "#FFE600", "#FF2E97", "#00F0FF", "#FF00E5", true
+        ),
+        ThemePalette(
+            "latte", "Espresso & Sand", "#F6EFEA", "#EFE4DC",
+            rgba("#FFFDFB", .92f), rgba("#F7EEE7", .92f), rgba("#FFFFFF", .96f), rgba("#EADDD3", .90f),
+            rgba("#D9C4B5", .80f), rgba("#FFFFFF", .70f), "#3A2A22", rgba("#5C463B", .92f), "#8C7568",
+            "#E3D2C6", "#0A84FF", "#4F8A5B", "#B26A2E", "#B33939", "#7A5AA6", "#D9A066", false
+        ),
+        ThemePalette(
+            "swiss_grid", "Swiss Grid", "#F7F7F5", "#FFFFFF",
+            rgba("#FFFFFF", .98f), rgba("#F0F0EE", .96f), "#FFFFFF", "#E7E7E4",
+            rgba("#252525", .24f), rgba("#FFFFFF", .90f), "#171717", "#444444", "#777777",
+            "#DCDCD8", "#0A84FF", "#16734B", "#A15C00", "#C1262D", "#222222", "#E53935", false, true
+        ),
+        ThemePalette(
+            "sakura", "Soft Pastel Pink", "#FFF0F5", "#FCE4EC",
+            rgba("#FFF9FB", .92f), rgba("#FBEAF0", .94f), rgba("#FFFFFF", .97f), "#F6D7E2",
+            rgba("#E9B8C9", .78f), rgba("#FFFFFF", .75f), "#3E1F2C", "#704858", "#A17888",
+            "#F0CCD9", "#0A84FF", "#42855C", "#B26A2E", "#BD3458", "#9B5B86", "#F472B6", false
+        ),
+        ThemePalette(
+            "matrix", "Matrix Terminal", "#020805", "#06120A",
+            rgba("#0A1710", .96f), rgba("#06110B", .94f), rgba("#102317", .98f), "#183221",
+            rgba("#1C6335", .72f), rgba("#39FF14", .12f), "#E4FFE8", "#A3D9AF", "#61956E",
+            "#173222", "#0A84FF", "#39FF14", "#D8FF3E", "#FF4D6D", "#80FF9A", "#39FF14", true
+        ),
+        ThemePalette(
+            "rgb_gamer", "RGB Gamer", "#0A0B12", "#15111F",
+            rgba("#171824", .94f), rgba("#10121D", .92f), rgba("#222136", .98f), "#28223D",
+            rgba("#6B36A8", .58f), rgba("#00F0FF", .16f), "#F5F3FF", "#C7C4DB", "#89869E",
+            "#302A43", "#0A84FF", "#00F5A0", "#FFE45E", "#FF3D81", "#00E5FF", "#FF36C7", true
+        ),
+        ThemePalette(
+            "ocean", "Deep Ocean Blue", "#071827", "#0B2B43",
+            rgba("#10334A", .91f), rgba("#0A2639", .90f), rgba("#17445D", .96f), "#1A4B64",
+            rgba("#286783", .62f), rgba("#8CEBFF", .12f), "#F0FCFF", "#B9DCE8", "#7EA8B8",
+            "#1D4B63", "#0A84FF", "#5EE0B5", "#FFC857", "#FF718A", "#7DD3FC", "#22D3EE", true
+        ),
+        ThemePalette(
+            "solaris", "Warm Amber & Gold", "#FFF8E8", "#F9E8C5",
+            rgba("#FFFCF4", .94f), rgba("#F8EED8", .94f), rgba("#FFFFFF", .98f), "#F0DFB9",
+            rgba("#D8BE85", .76f), rgba("#FFFFFF", .80f), "#392A10", "#67522B", "#998052",
+            "#E8D6AB", "#0A84FF", "#4F8A5B", "#B26A2E", "#B33939", "#8061A8", "#F0A72F", false
+        ),
+        ThemePalette(
+            "graphite", "Graphite", "#181B20", "#0E1014",
+            rgba("#23272F", .90f), rgba("#1B1E25", .88f), rgba("#2B303A", .94f), rgba("#2E333D", .84f),
+            rgba("#424854", .60f), rgba("#FFFFFF", .08f), "#F5F7FA", rgba("#D1D5DB", .92f), "#9CA3AF",
+            "#374151", "#0A84FF", "#34D399", "#FBBF24", "#F87171", "#818CF8", "#60A5FA", true
+        )
     )
 
-    fun byId(id: String): ThemePalette {
+    fun byId(id: String, systemDark: Boolean = false): ThemePalette {
         val resolved = when (id) {
-            "system" -> "minimal_light"
+            "system" -> if (systemDark) "minimal_dark" else "minimal_light"
             "light" -> "minimal_light"
-            "dark", "graphite" -> "minimal_dark"
+            "dark" -> "minimal_dark"
             else -> id
         }
         return ALL.find { it.id == resolved } ?: ALL.first()
@@ -67,45 +169,14 @@ object ThemePalettes {
         else -> "Синій"
     }
 
-    /** Applies the user-selected accent on top of the theme palette. */
     fun withAccent(palette: ThemePalette, accentId: String): ThemePalette =
         palette.copy(accent = accentColor(accentId))
-
-    /**
-     * Darker palette used by the widget at night. Keeps the accent readable and
-     * flips dark text on light themes to a light tone.
-     */
-    fun night(palette: ThemePalette): ThemePalette {
-        val darkBackground = isDark(palette.background)
-        val amount = if (darkBackground) 0.35f else 0.72f
-        val background = blend(palette.background, "#050609", amount)
-        val card = blend(palette.card, "#0B0D12", amount)
-        val border = blend(palette.border, "#1B2030", amount * 0.8f)
-        val text = if (isDark(palette.primaryText)) palette.primaryText else "#EFF2F8"
-        val secondary = if (isDark(palette.secondaryText)) palette.secondaryText else "#A6AEC2"
-        return palette.copy(
-            background = background,
-            card = card,
-            border = border,
-            primaryText = text,
-            secondaryText = secondary,
-            accent = lighten(palette.accent)
-        )
-    }
 
     fun isDark(hex: String): Boolean = try {
         ColorUtils.calculateLuminance(Color.parseColor(hex)) < 0.42
     } catch (_: Exception) {
         false
     }
-
-    fun blend(from: String, to: String, amount: Float): String = try {
-        toHex(ColorUtils.blendARGB(Color.parseColor(from), Color.parseColor(to), amount.coerceIn(0f, 1f)))
-    } catch (_: Exception) {
-        from
-    }
-
-    fun lighten(hex: String): String = blend(hex, "#FFFFFF", 0.15f)
 
     fun toHex(color: Int): String = String.format("#%06X", 0xFFFFFF and color)
 }

@@ -11,6 +11,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.util.Log
@@ -25,8 +26,8 @@ object WidgetBackground {
 
     fun radiusDp(radiusId: String): Float = when (radiusId) {
         "sharp" -> 8f
-        "pill" -> 26f
-        else -> 16f
+        "pill" -> 20f
+        else -> 14f
     }
 
     fun bitmap(
@@ -43,32 +44,143 @@ object WidgetBackground {
         val height = ((heightDp.coerceIn(60, 800)) * density).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val radius = radiusDp(radiusId) * density
+        val radius = minOf(radiusDp(radiusId), minOf(widthDp, heightDp) / 2f) * density
         val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
         val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = parse(palette.background)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parse(palette.background) }
         canvas.drawPath(path, paint)
 
         val hasPhoto = imageUri.isNotBlank() && drawPhoto(context, canvas, path, rect, imageUri, palette)
-        if (!hasPhoto && style == "glow") {
+        val cleanBackground = palette.isMinimal || style == "clean"
+        if (!hasPhoto && cleanBackground) {
             canvas.save()
             canvas.clipPath(path)
-            val accent = parse(palette.accent)
-            drawGlow(canvas, width * 0.1f, height * 0.05f, maxOf(width, height) * 0.62f, accent, 70)
-            drawGlow(canvas, width * 0.95f, height * 0.95f, maxOf(width, height) * 0.55f, accent, 55)
+            val strips = 24
+            val stripHeight = height.toFloat() / strips
+            val maxAlpha = if (palette.isDark) .08f else .10f
+            for (index in 0 until strips) {
+                val opacity = (kotlin.math.sin(index.toDouble() / (strips - 1) * Math.PI) * maxAlpha * 255).toInt()
+                if (opacity <= 0) continue
+                val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = ColorUtils.setAlphaComponent(parse(palette.bg2), opacity)
+                }
+                canvas.drawRect(0f, index * stripHeight, width.toFloat(), (index + 1) * stripHeight + 1f, stripPaint)
+            }
+            canvas.restore()
+        } else if (!hasPhoto) {
+            canvas.save()
+            canvas.clipPath(path)
+            val light = !palette.isDark
+            drawGlow(canvas, width * 0.14f, height * 0.08f, minOf(width, height) * 0.58f, parse(palette.glow), if (light) 51 else 66)
+            drawGlow(canvas, width * 0.88f, height * 0.18f, minOf(width, height) * 0.52f, parse(palette.accent), if (light) 33 else 51)
+            drawGlow(canvas, width * 0.52f, height * 1.02f, minOf(width, height) * 0.66f, parse(palette.night), if (light) 26 else 46)
+            drawDots(canvas, width, height, palette, density)
             canvas.restore()
         }
 
         if (height > 40) {
             val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.style = Paint.Style.STROKE
-                strokeWidth = 1f * density
+                strokeWidth = density
                 color = parse(palette.border)
             }
             canvas.drawPath(path, border)
         }
+        return bitmap
+    }
+
+    fun cardBitmap(
+        context: Context,
+        widthDp: Int,
+        heightDp: Int,
+        palette: ThemePalette,
+        radiusId: String,
+        fill: String = palette.card
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density.coerceAtMost(1.5f)
+        val width = (widthDp * density).toInt().coerceAtLeast(1)
+        val height = (heightDp * density).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val radius = minOf(radiusDp(radiusId), minOf(widthDp, heightDp) / 2f) * density
+        val rect = RectF(.5f * density, .5f * density, width - .5f * density, height - .5f * density)
+        val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+        val surface = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parse(fill) }
+        canvas.drawPath(path, surface)
+
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = density
+            color = parse(palette.border)
+        }
+        canvas.drawPath(path, border)
+
+        if (palette.glassLine != "#00000000") {
+            val inset = 1f * density
+            val highlight = Path().apply {
+                addRoundRect(
+                    RectF(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset),
+                    (radius - inset).coerceAtLeast(0f),
+                    (radius - inset).coerceAtLeast(0f),
+                    Path.Direction.CW
+                )
+            }
+            val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = .55f * density
+                color = parse(palette.glassLine)
+            }
+            canvas.drawPath(highlight, line)
+        }
+        return bitmap
+    }
+
+    fun progressRing(
+        context: Context,
+        sizeDp: Int,
+        progress: Float,
+        ringColor: String,
+        track: String,
+        label: String,
+        sublabel: String,
+        textColor: String,
+        mutedColor: String
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val size = (sizeDp * density).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val stroke = 3.2f * density
+        val inset = stroke / 2f + density
+        val ring = RectF(inset, inset, size - inset, size - inset)
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            strokeCap = Paint.Cap.ROUND
+            color = parse(track)
+        }
+        canvas.drawArc(ring, 0f, 360f, false, trackPaint)
+        val progressPaint = Paint(trackPaint).apply { this.color = parse(ringColor) }
+        canvas.drawArc(ring, -90f, 360f * progress.coerceIn(0f, 1f), false, progressPaint)
+
+        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = parse(textColor)
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            textSize = size * .29f
+        }
+        val valueY = size * .49f - (valuePaint.descent() + valuePaint.ascent()) / 2f
+        canvas.drawText(label, size / 2f, valueY, valuePaint)
+
+        val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = parse(mutedColor)
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = size * .14f
+        }
+        val unitY = size * .74f - (unitPaint.descent() + unitPaint.ascent()) / 2f
+        canvas.drawText(sublabel, size / 2f, unitY, unitPaint)
         return bitmap
     }
 
@@ -142,6 +254,22 @@ object WidgetBackground {
             shader = RadialGradient(cx, cy, radius, glowColor, transparent, Shader.TileMode.CLAMP)
         }
         canvas.drawCircle(cx, cy, radius, paint)
+    }
+
+    private fun drawDots(canvas: Canvas, width: Int, height: Int, palette: ThemePalette, density: Float) {
+        val dotColor = if (palette.isDark) ColorUtils.setAlphaComponent(Color.WHITE, 9)
+        else ColorUtils.setAlphaComponent(parse(palette.primaryText), 12)
+        val step = maxOf(9f * density, width / 16f)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
+        var x = step / 2
+        while (x < width) {
+            var y = step / 2
+            while (y < height) {
+                canvas.drawCircle(x, y, 1.15f * density, paint)
+                y += step
+            }
+            x += step
+        }
     }
 
     fun parse(hex: String): Int = try {
