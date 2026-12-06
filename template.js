@@ -115,6 +115,18 @@ const I18N = {
     layoutRooms: "Показувати кабінети",
     layoutTeachers: "Показувати викладачів",
     layoutFooter: "Нижній рядок статусу",
+    layoutLessons: "Скільки уроків показувати",
+    layoutLessonsAuto: "Авто (за розміром)",
+    layoutLessonsOne: "1 урок",
+    layoutLessonsTwo: "2 уроки",
+    layoutLessonsAll: "Усі уроки",
+    layoutWidgetSize: "Профіль віджета",
+    layoutSizeAuto: "Авто",
+    layoutSize2x2: "2×2 · компактний",
+    layoutSize4x2: "4×2 · рядок",
+    layoutSize4x4: "4×4 · великий",
+    layoutSize4x6: "4×6 · максимум",
+    layoutSizeProfileHint: "Профіль керує щільністю вмісту; фізичний розмір віджета обирається на головному екрані iPhone.",
     layoutCardRadius: "Заокруглення карток",
     layoutRadiusSharp: "Гострі",
     layoutRadiusRounded: "Заокруглені",
@@ -483,6 +495,18 @@ const I18N = {
     layoutRooms: "Показывать кабинеты",
     layoutTeachers: "Показывать преподавателей",
     layoutFooter: "Нижняя строка статуса",
+    layoutLessons: "Сколько уроков показывать",
+    layoutLessonsAuto: "Авто (по размеру)",
+    layoutLessonsOne: "1 урок",
+    layoutLessonsTwo: "2 урока",
+    layoutLessonsAll: "Все уроки",
+    layoutWidgetSize: "Профиль виджета",
+    layoutSizeAuto: "Авто",
+    layoutSize2x2: "2×2 · компактный",
+    layoutSize4x2: "4×2 · строка",
+    layoutSize4x4: "4×4 · большой",
+    layoutSize4x6: "4×6 · максимум",
+    layoutSizeProfileHint: "Профиль задаёт плотность содержимого; физический размер выбирается на главном экране iPhone.",
     layoutCardRadius: "Скругление карточек",
     layoutRadiusSharp: "Острые",
     layoutRadiusRounded: "Скруглённые",
@@ -849,6 +873,18 @@ const I18N = {
     layoutRooms: "Show rooms",
     layoutTeachers: "Show teachers",
     layoutFooter: "Bottom status bar",
+    layoutLessons: "Lessons to show",
+    layoutLessonsAuto: "Auto (by size)",
+    layoutLessonsOne: "1 lesson",
+    layoutLessonsTwo: "2 lessons",
+    layoutLessonsAll: "All lessons",
+    layoutWidgetSize: "Widget profile",
+    layoutSizeAuto: "Auto",
+    layoutSize2x2: "2×2 · compact",
+    layoutSize4x2: "4×2 · wide",
+    layoutSize4x4: "4×4 · large",
+    layoutSize4x6: "4×6 · maximum",
+    layoutSizeProfileHint: "This profile controls content density; choose the physical widget size on the iPhone Home Screen.",
     layoutCardRadius: "Card corners",
     layoutRadiusSharp: "Sharp",
     layoutRadiusRounded: "Rounded",
@@ -1215,6 +1251,18 @@ const I18N = {
     layoutRooms: "Mostrar aulas",
     layoutTeachers: "Mostrar profesores",
     layoutFooter: "Barra de estado inferior",
+    layoutLessons: "Clases a mostrar",
+    layoutLessonsAuto: "Auto (por tamaño)",
+    layoutLessonsOne: "1 clase",
+    layoutLessonsTwo: "2 clases",
+    layoutLessonsAll: "Todas las clases",
+    layoutWidgetSize: "Perfil del widget",
+    layoutSizeAuto: "Auto",
+    layoutSize2x2: "2×2 · compacto",
+    layoutSize4x2: "4×2 · ancho",
+    layoutSize4x4: "4×4 · grande",
+    layoutSize4x6: "4×6 · máximo",
+    layoutSizeProfileHint: "El perfil controla la densidad del contenido; el tamaño físico se elige en la pantalla de inicio del iPhone.",
     layoutCardRadius: "Esquinas de tarjetas",
     layoutRadiusSharp: "Rectas",
     layoutRadiusRounded: "Redondeadas",
@@ -1989,7 +2037,9 @@ function defaultWidgetLayout() {
     showBreaks: true,
     showRooms: true,
     showTeachers: false,
-    showFooter: true
+    showFooter: true,
+    lessonsPerDay: -1,
+    widgetSize: "auto"
   };
 }
 
@@ -2029,8 +2079,21 @@ function sanitizeWidgetLayout(raw) {
     showBreaks: src.showBreaks !== false,
     showRooms: src.showRooms !== false,
     showTeachers: src.showTeachers === true,
-    showFooter: src.showFooter !== false
+    showFooter: src.showFooter !== false,
+    // -1 = automatic (by widget size), 0 = every lesson of the day, 1 or 2 = limit
+    lessonsPerDay: [-1, 0, 1, 2].includes(Number(src.lessonsPerDay)) ? Number(src.lessonsPerDay) : -1,
+    widgetSize: ["auto", "2x2", "4x2", "4x4", "4x6"].includes(src.widgetSize) ? src.widgetSize : "auto"
   };
+}
+
+function lessonCapFor(layout, family, autoCap) {
+  const familyCap = { small: 1, medium: 2, large: 10 }[family] || autoCap;
+  const setting = Number.isInteger(layout && layout.lessonsPerDay) ? layout.lessonsPerDay : -1;
+  if (setting === 0) return familyCap;
+  if (setting > 0) return Math.min(setting, familyCap);
+  const profileCaps = { "2x2": 1, "4x2": 2, "4x4": 5, "4x6": 10 };
+  const profileCap = profileCaps[layout && layout.widgetSize] || autoCap;
+  return Math.min(profileCap, familyCap);
 }
 
 function createEmptyStore(todayISO, lang = "uk") {
@@ -4056,7 +4119,7 @@ function renderWidgetBlock(parent, blockId, ctx, opts = {}) {
       rowPadV: opts.rowPadV || 2.5,
       rowGap: opts.rowGap || 2,
       gap: opts.gap || 4,
-      max: opts.max || 6,
+      max: opts.timelineMax || opts.max || 6,
       showBreaks,
       showRooms,
       showTeachers,
@@ -5367,19 +5430,34 @@ function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNig
     const columnWidth = Math.floor((contentW - gap) / 2);
     renderWidgetColumn(content, leftBlocks, blockCtx, columnWidth, "medium", {
       gap: 0,
-      blockOpts: { max: 2, showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
+      blockOpts: {
+        timelineMax: lessonCapFor(layout, "medium", 2),
+        showBreaks: layout.showBreaks,
+        showRooms: layout.showRooms,
+        showTeachers: layout.showTeachers
+      }
     });
     content.addSpacer(gap);
     renderWidgetColumn(content, rightBlocks, blockCtx, columnWidth, "medium", {
       gap: 0,
-      blockOpts: { showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
+      blockOpts: {
+        timelineMax: lessonCapFor(layout, "medium", 2),
+        showBreaks: layout.showBreaks,
+        showRooms: layout.showRooms,
+        showTeachers: layout.showTeachers
+      }
     });
   } else {
     const blocks = leftBlocks.length ? leftBlocks : rightBlocks;
     if (blocks.length) {
       renderWidgetColumn(content, blocks, blockCtx, contentW, "medium", {
         gap: 0,
-        blockOpts: { max: 2, showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
+        blockOpts: {
+          timelineMax: lessonCapFor(layout, "medium", 2),
+          showBreaks: layout.showBreaks,
+          showRooms: layout.showRooms,
+          showTeachers: layout.showTeachers
+        }
       });
     }
   }
@@ -5449,17 +5527,32 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
     const rightW = contentW - gap - leftW;
     renderWidgetColumn(content, leftBlocks, blockCtx, leftW, "large", {
       gap: 5,
-      blockOpts: { max: 4, showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
+      blockOpts: {
+        timelineMax: lessonCapFor(layout, "large", 4),
+        showBreaks: layout.showBreaks,
+        showRooms: layout.showRooms,
+        showTeachers: layout.showTeachers
+      }
     });
     content.addSpacer(gap);
     renderWidgetColumn(content, rightBlocks, blockCtx, rightW, "large", {
       gap: 5,
-      blockOpts: { showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
+      blockOpts: {
+        timelineMax: lessonCapFor(layout, "large", 4),
+        showBreaks: layout.showBreaks,
+        showRooms: layout.showRooms,
+        showTeachers: layout.showTeachers
+      }
     });
   } else if (leftBlocks.length || rightBlocks.length) {
     renderWidgetColumn(content, leftBlocks.length ? leftBlocks : rightBlocks, blockCtx, contentW, "large", {
       gap: 5,
-      blockOpts: { max: 4, showBreaks: layout.showBreaks, showRooms: layout.showRooms, showTeachers: layout.showTeachers }
+      blockOpts: {
+        timelineMax: lessonCapFor(layout, "large", 4),
+        showBreaks: layout.showBreaks,
+        showRooms: layout.showRooms,
+        showTeachers: layout.showTeachers
+      }
     });
   }
 
@@ -7019,6 +7112,58 @@ async function openPersonalizationSection(store) {
           const idx = await al.presentSheet();
           if (idx >= 0) {
             s.layout.heroMode = keys[idx];
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "layoutLessons"),
+        sub: t(lang, {
+          "-1": "layoutLessonsAuto",
+          0: "layoutLessonsAll",
+          1: "layoutLessonsOne",
+          2: "layoutLessonsTwo"
+        }[String(Number.isInteger(s.layout.lessonsPerDay) ? s.layout.lessonsPerDay : -1)] || "layoutLessonsAuto"),
+        tap: async () => {
+          const keys = [-1, 1, 2, 0];
+          const labels = ["layoutLessonsAuto", "layoutLessonsOne", "layoutLessonsTwo", "layoutLessonsAll"];
+          const al = new Alert();
+          al.title = t(lang, "layoutLessons");
+          labels.forEach(key => al.addAction(t(lang, key)));
+          al.addCancelAction(t(lang, "cancel"));
+          const idx = await al.presentSheet();
+          if (idx >= 0) {
+            s.layout.lessonsPerDay = keys[idx];
+            s.layout = sanitizeWidgetLayout(s.layout);
+            saveStore(store);
+            render();
+            table.reload();
+          }
+        }
+      },
+      {
+        title: t(lang, "layoutWidgetSize"),
+        sub: t(lang, {
+          auto: "layoutSizeAuto",
+          "2x2": "layoutSize2x2",
+          "4x2": "layoutSize4x2",
+          "4x4": "layoutSize4x4",
+          "4x6": "layoutSize4x6"
+        }[s.layout.widgetSize] || "layoutSizeAuto"),
+        tap: async () => {
+          const sizes = ["auto", "2x2", "4x2", "4x4", "4x6"];
+          const labels = ["layoutSizeAuto", "layoutSize2x2", "layoutSize4x2", "layoutSize4x4", "layoutSize4x6"];
+          const al = new Alert();
+          al.title = t(lang, "layoutWidgetSize");
+          al.message = t(lang, "layoutSizeProfileHint");
+          labels.forEach(key => al.addAction(t(lang, key)));
+          al.addCancelAction(t(lang, "cancel"));
+          const idx = await al.presentSheet();
+          if (idx >= 0) {
+            s.layout.widgetSize = sizes[idx];
+            s.layout = sanitizeWidgetLayout(s.layout);
             saveStore(store);
             render();
             table.reload();

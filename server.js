@@ -901,7 +901,13 @@ function normalizeConfig(raw, lang) {
     showBreaks: layoutSource.showBreaks !== false,
     showRooms: layoutSource.showRooms !== false,
     showTeachers: layoutSource.showTeachers === true,
-    showFooter: layoutSource.showFooter !== false
+    showFooter: layoutSource.showFooter !== false,
+    lessonsPerDay: [-1, 0, 1, 2].includes(Number(layoutSource.lessonsPerDay))
+      ? Number(layoutSource.lessonsPerDay)
+      : -1,
+    widgetSize: ["auto", "2x2", "4x2", "4x4", "4x6"].includes(layoutSource.widgetSize)
+      ? layoutSource.widgetSize
+      : "auto"
   };
   const todayISO = new Date().toISOString().slice(0, 10);
   const gradeValues = Array.isArray(source.grades)
@@ -971,13 +977,25 @@ function normalizeConfig(raw, lang) {
       use12Hour: Boolean(settingsSource.use12Hour),
       showBattery: settingsSource.showBattery !== false,
       nightModeTrigger: settingsSource.nightModeTrigger === "fixed_hour" ? "fixed_hour" : "after_classes",
-      nightStartHour: Number.isInteger(settingsSource.nightStartHour) ? settingsSource.nightStartHour : 21,
-      morningEndHour: Number.isInteger(settingsSource.morningEndHour) ? settingsSource.morningEndHour : 7,
-      useBgImage: false,
-      previewFamily: "large",
-      weekendStats: "auto",
-      weeklyTaskGoal: 10,
-      weeklyStudyGoalHours: 30
+      nightStartHour: Number.isInteger(settingsSource.nightStartHour)
+        ? Math.max(17, Math.min(23, settingsSource.nightStartHour))
+        : 21,
+      morningEndHour: Number.isInteger(settingsSource.morningEndHour)
+        ? Math.max(4, Math.min(10, settingsSource.morningEndHour))
+        : 7,
+      useBgImage: Boolean(settingsSource.useBgImage),
+      previewFamily: ["small", "medium", "large"].includes(settingsSource.previewFamily)
+        ? settingsSource.previewFamily
+        : "large",
+      weekendStats: ["auto", "always", "off"].includes(settingsSource.weekendStats)
+        ? settingsSource.weekendStats
+        : "auto",
+      weeklyTaskGoal: Number.isFinite(Number(settingsSource.weeklyTaskGoal))
+        ? Math.max(1, Math.min(100, Math.round(Number(settingsSource.weeklyTaskGoal))))
+        : 10,
+      weeklyStudyGoalHours: Number.isFinite(Number(settingsSource.weeklyStudyGoalHours))
+        ? Math.max(1, Math.min(80, Math.round(Number(settingsSource.weeklyStudyGoalHours))))
+        : 30
     }
   };
 }
@@ -1065,7 +1083,46 @@ function verifyInitData(initData, botToken, maxAgeSeconds = 24 * 60 * 60) {
 
 const userLanguages = new Map();
 const userPlatforms = new Map();
+const botMenuMessages = new Map();
 const bot = BOT_TOKEN ? new Bot(BOT_TOKEN) : null;
+
+function rememberBotMenuMessage(chatId, messageId) {
+  const ids = botMenuMessages.get(chatId) || new Set();
+  ids.add(messageId);
+  botMenuMessages.set(chatId, ids);
+}
+
+async function clearBotMenuMessages(api, chatId, additionalMessageIds = []) {
+  const ids = new Set(botMenuMessages.get(chatId) || []);
+  for (const messageId of additionalMessageIds) {
+    if (Number.isInteger(messageId)) ids.add(messageId);
+  }
+  botMenuMessages.delete(chatId);
+
+  for (const messageId of ids) {
+    try {
+      await api.deleteMessage(chatId, messageId);
+    } catch (error) {
+      console.warn(`Could not delete previous bot menu message ${messageId}:`, error.message);
+    }
+  }
+}
+
+async function sendBotMenuMessage(api, chatId, text, options = {}) {
+  const message = await api.sendMessage(chatId, text, options);
+  rememberBotMenuMessage(chatId, message.message_id);
+  return message;
+}
+
+async function replaceBotMenu(ctx, text, options = {}) {
+  const callbackMessageId = ctx.callbackQuery?.message?.message_id;
+  await clearBotMenuMessages(
+    ctx.api,
+    ctx.chat.id,
+    callbackMessageId === undefined ? [] : [callbackMessageId]
+  );
+  return sendBotMenuMessage(ctx.api, ctx.chat.id, text, options);
+}
 
 function langForContext(ctx) {
   if (ctx && ctx.from && userLanguages.has(ctx.from.id)) return userLanguages.get(ctx.from.id);
@@ -1106,7 +1163,7 @@ function greetingHtml(lang, ctx) {
 async function sendPrompt(api, chatId, lang) {
   const prompt = buildAiPrompt();
   const html = `${tr(lang, "promptIntro")}\n\n<pre>${escapeHtml(prompt)}</pre>`;
-  await api.sendMessage(chatId, html, {
+  await sendBotMenuMessage(api, chatId, html, {
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true }
   });
@@ -1133,9 +1190,15 @@ function adminDashboardMessages() {
 }
 
 async function replyAdminDashboard(ctx) {
+  const callbackMessageId = ctx.callbackQuery?.message?.message_id;
+  await clearBotMenuMessages(
+    ctx.api,
+    ctx.chat.id,
+    callbackMessageId === undefined ? [] : [callbackMessageId]
+  );
   const messages = adminDashboardMessages();
   for (let index = 0; index < messages.length; index++) {
-    await ctx.reply(messages[index], {
+    await sendBotMenuMessage(ctx.api, ctx.chat.id, messages[index], {
       parse_mode: "HTML",
       reply_markup: index === 0 ? adminKeyboard() : undefined
     });
@@ -1290,7 +1353,7 @@ if (bot) {
   bot.command("start", async ctx => {
     const lang = langForContext(ctx);
     userLanguages.set(ctx.from.id, lang);
-    await ctx.reply(greetingHtml(lang, ctx), {
+    await replaceBotMenu(ctx, greetingHtml(lang, ctx), {
       parse_mode: "HTML",
       reply_markup: mainKeyboard(lang, ctx)
     });
@@ -1303,12 +1366,13 @@ if (bot) {
 
   bot.command("export_users", async ctx => {
     if (!isAdmin(ctx)) return ctx.reply("⛔ Доступ заборонено.");
+    await clearBotMenuMessages(ctx.api, ctx.chat.id);
     await ctx.replyWithDocument(new InputFile(USERS_PATH, "users.json"));
   });
 
   bot.command("help", async ctx => {
     const lang = langForContext(ctx);
-    await ctx.reply(`${tr(lang, "help")}\n\n${tr(lang, "menu")}`, {
+    await replaceBotMenu(ctx, `${tr(lang, "help")}\n\n${tr(lang, "menu")}`, {
       parse_mode: "HTML",
       reply_markup: mainKeyboard(lang, ctx)
     });
@@ -1316,7 +1380,7 @@ if (bot) {
 
   bot.command("language", async ctx => {
     const lang = langForContext(ctx);
-    await ctx.reply(tr(lang, "menu"), { reply_markup: mainKeyboard(lang, ctx) });
+    await replaceBotMenu(ctx, tr(lang, "menu"), { reply_markup: mainKeyboard(lang, ctx) });
   });
 
   bot.callbackQuery(/^lang:(uk|ru|en)$/, async ctx => {
@@ -1324,7 +1388,7 @@ if (bot) {
     userLanguages.set(ctx.from.id, lang);
     await ctx.answerCallbackQuery({ text: tr(lang, "languageChanged") });
     trackUser(ctx.from, lang, platformForUser(ctx.from.id));
-    await ctx.reply(greetingHtml(lang, ctx), {
+    await replaceBotMenu(ctx, greetingHtml(lang, ctx), {
       parse_mode: "HTML",
       reply_markup: mainKeyboard(lang, ctx)
     });
@@ -1335,7 +1399,9 @@ if (bot) {
     userPlatforms.set(ctx.from.id, platform);
     trackUser(ctx.from, langForContext(ctx), platform);
     await ctx.answerCallbackQuery({ text: platform === "android" ? "🤖 Android" : "🍎 iPhone" });
-    await ctx.reply(tr(langForContext(ctx), "menu"), { reply_markup: mainKeyboard(langForContext(ctx), ctx) });
+    await replaceBotMenu(ctx, tr(langForContext(ctx), "menu"), {
+      reply_markup: mainKeyboard(langForContext(ctx), ctx)
+    });
   });
 
   bot.callbackQuery(/^admin:(home|export|test)$/, async ctx => {
@@ -1346,9 +1412,12 @@ if (bot) {
     const action = ctx.match[1];
     await ctx.answerCallbackQuery();
     if (action === "export") {
+      await clearBotMenuMessages(ctx.api, ctx.chat.id, [ctx.callbackQuery.message.message_id]);
       await ctx.replyWithDocument(new InputFile(USERS_PATH, "users.json"));
     } else if (action === "test") {
-      await ctx.reply("🧪 Обери стан для тестування або перевір доставку:", { reply_markup: testKeyboard() });
+      await replaceBotMenu(ctx, "🧪 Обери стан для тестування або перевір доставку:", {
+        reply_markup: testKeyboard()
+      });
     } else {
       await replyAdminDashboard(ctx);
     }
@@ -1361,6 +1430,7 @@ if (bot) {
     }
     const state = ctx.match[1];
     await ctx.answerCallbackQuery({ text: `Test: ${state}` });
+    await clearBotMenuMessages(ctx.api, ctx.chat.id, [ctx.callbackQuery.message.message_id]);
     const lang = langForContext(ctx);
     await handleConfig(ctx.api, ctx.chat.id, makeTestConfig(state), lang, ctx.from);
   });
@@ -1373,6 +1443,7 @@ if (bot) {
     userPlatforms.set(ctx.from.id, ctx.match[1]);
     trackUser(ctx.from, langForContext(ctx), ctx.match[1]);
     await ctx.answerCallbackQuery({ text: `Testing ${ctx.match[1]} delivery` });
+    await clearBotMenuMessages(ctx.api, ctx.chat.id, [ctx.callbackQuery.message.message_id]);
     await handleConfig(ctx.api, ctx.chat.id, makeTestConfig("in_lesson"), langForContext(ctx), ctx.from);
   });
 
@@ -1380,6 +1451,7 @@ if (bot) {
     const lang = ctx.match[1];
     userLanguages.set(ctx.from.id, lang);
     await ctx.answerCallbackQuery();
+    await clearBotMenuMessages(ctx.api, ctx.chat.id, [ctx.callbackQuery.message.message_id]);
     await sendPrompt(ctx.api, ctx.chat.id, lang);
   });
 
@@ -1388,7 +1460,7 @@ if (bot) {
     if (text.startsWith("/")) return;
     const lang = langForContext(ctx);
     if (!text.includes("{")) {
-      await ctx.reply(tr(lang, "invalidJson"), {
+      await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
         parse_mode: "HTML",
         reply_markup: mainKeyboard(lang)
       });
@@ -1398,12 +1470,13 @@ if (bot) {
     try {
       config = extractJson(text);
     } catch (error) {
-      await ctx.reply(tr(lang, "invalidJson"), {
+      await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
         parse_mode: "HTML",
         reply_markup: mainKeyboard(lang)
       });
       return;
     }
+    await clearBotMenuMessages(ctx.api, ctx.chat.id);
     await handleConfig(ctx.api, ctx.chat.id, config, lang, ctx.from);
   });
 
@@ -1423,6 +1496,7 @@ if (bot) {
       if (!response.ok) throw new Error(`File download failed: ${response.status}`);
       const text = await response.text();
       const config = extractJson(text);
+      await clearBotMenuMessages(ctx.api, ctx.chat.id);
       await handleConfig(ctx.api, ctx.chat.id, config, lang, ctx.from);
     } catch (error) {
       console.error("Document config failed:", error);

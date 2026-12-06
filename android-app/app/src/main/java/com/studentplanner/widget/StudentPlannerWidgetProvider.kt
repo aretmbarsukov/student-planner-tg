@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.BatteryManager
+import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
@@ -14,7 +16,16 @@ import com.google.gson.JsonObject
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private fun JsonObject.objectOrNull(key: String): JsonObject? =
+    if (has(key) && get(key).isJsonObject) getAsJsonObject(key) else null
+
+private fun JsonObject.arrayOrNull(key: String) =
+    if (has(key) && get(key).isJsonArray) getAsJsonArray(key) else null
+
+private fun JsonObject.stringOrNull(key: String): String? =
+    if (has(key) && get(key).isJsonPrimitive && !get(key).isJsonNull) get(key).asString else null
 
 class StudentPlannerWidgetProvider : AppWidgetProvider() {
 
@@ -26,289 +37,623 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         androidx.work.WorkManager.getInstance(context)
-            .cancelUniqueWork("student_planner_widget_refresh")
+            .cancelUniqueWork(WidgetRefreshWorker.WORK_NAME)
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateWidget(context, appWidgetManager, appWidgetId)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        val store = ConfigStore(context)
+        appWidgetIds.forEach { store.setWidgetDate(it, null) }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_UPDATE || intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, StudentPlannerWidgetProvider::class.java))
-            onUpdate(context, manager, ids)
+        when (intent.action) {
+            ACTION_UPDATE -> {
+                updateAll(context)
+                return
+            }
+            ACTION_NAV -> {
+                handleNavigation(context, intent, intent.getIntExtra(EXTRA_DIR, 0))
+                return
+            }
+            ACTION_TODAY -> {
+                handleNavigation(context, intent, 0)
+                return
+            }
         }
+        super.onReceive(context, intent)
     }
 
     companion object {
         const val ACTION_UPDATE = "com.studentplanner.widget.ACTION_UPDATE"
+        const val ACTION_NAV = "com.studentplanner.widget.ACTION_NAV"
+        const val ACTION_TODAY = "com.studentplanner.widget.ACTION_TODAY"
+        private const val EXTRA_WIDGET_ID = "widget_id"
+        private const val EXTRA_DIR = "day_direction"
+        private const val EXTRA_TARGET_DATE = "target_date"
         private const val TAG = "StudentPlannerWidget"
-        private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+        private val lessonViewIds = intArrayOf(
+            R.id.widget_lesson_1, R.id.widget_lesson_2, R.id.widget_lesson_3, R.id.widget_lesson_4,
+            R.id.widget_lesson_5, R.id.widget_lesson_6, R.id.widget_lesson_7, R.id.widget_lesson_8,
+            R.id.widget_lesson_9, R.id.widget_lesson_10
+        )
 
         fun requestUpdate(context: Context) {
-            val intent = Intent(context, StudentPlannerWidgetProvider::class.java).apply { action = ACTION_UPDATE }
+            val intent = Intent(context, StudentPlannerWidgetProvider::class.java).apply {
+                action = ACTION_UPDATE
+            }
             context.sendBroadcast(intent)
+        }
+
+        private fun updateAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val provider = ComponentName(context, StudentPlannerWidgetProvider::class.java)
+            manager.getAppWidgetIds(provider).forEach { updateWidget(context, manager, it) }
+        }
+
+        private fun handleNavigation(context: Context, intent: Intent, direction: Int) {
+            val id = intent.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+            val store = ConfigStore(context)
+            val today = LocalDate.now()
+            if (direction == 0) {
+                store.setWidgetDate(id, null)
+            } else {
+                val base = store.widgetDate(id) ?: today
+                val target = base.plusDays(direction.toLong())
+                store.setWidgetDate(id, target.takeUnless { it == today })
+            }
+            updateWidget(context, AppWidgetManager.getInstance(context), id)
         }
 
         fun updateWidget(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
             val store = ConfigStore(context)
-            val palette = ThemePalettes.byId(store.themeId)
+            val lang = store.language
+            val layout = store.layoutSnapshot()
+            val options = runCatching { manager.getAppWidgetOptions(appWidgetId) }.getOrNull()
+            val size = WidgetSizing.detect(options, layout.widgetSize)
             val views = RemoteViews(context.packageName, R.layout.widget_student_planner)
             val config = store.rawConfig
-            views.setInt(R.id.widget_root, "setBackgroundColor", Color.parseColor(palette.background))
-            listOf(
-                R.id.widget_title, R.id.widget_current, R.id.widget_next, R.id.widget_timer,
-                R.id.widget_content, R.id.widget_stats, R.id.widget_left_column, R.id.widget_right_column,
-                R.id.widget_footer
-            )
-                .forEach { views.setTextColor(it, Color.parseColor(palette.primaryText)) }
-            views.setTextColor(R.id.widget_current, Color.parseColor(palette.accent))
-            listOf(
-                R.id.widget_current, R.id.widget_content, R.id.widget_stats,
-                R.id.widget_left_column, R.id.widget_right_column
-            ).forEach { views.setInt(it, "setBackgroundColor", Color.parseColor(palette.card)) }
-            listOf(R.id.widget_next, R.id.widget_timer, R.id.widget_footer)
-                .forEach { views.setTextColor(it, Color.parseColor(palette.secondaryText)) }
+            val palette = resolvePalette(store, size)
 
-            val profile = config?.getAsJsonObject("profile")
-            views.setTextViewText(R.id.widget_title, profile?.get("group")?.asString ?: "Student Planner")
-            views.setViewVisibility(R.id.widget_content, View.VISIBLE)
-            if (config == null) {
-                views.setTextViewText(R.id.widget_current, "Імпортуй розклад у застосунку")
-                views.setTextViewText(R.id.widget_next, "")
-                views.setTextViewText(R.id.widget_timer, "")
-                views.setTextViewText(R.id.widget_content, "")
-                views.setTextViewText(R.id.widget_stats, "")
-                views.setViewVisibility(R.id.widget_columns, View.GONE)
-                views.setViewVisibility(R.id.widget_footer, View.GONE)
-            } else {
-                renderConfiguredWidget(views, config, store)
-            }
+            drawSurface(context, views, options, size, palette, store)
 
             val openIntent = Intent(context, MainActivity::class.java)
-            val pending = PendingIntent.getActivity(
+            val openPending = PendingIntent.getActivity(
                 context, 0, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_root, pending)
+            views.setOnClickPendingIntent(R.id.widget_root, openPending)
+
+            if (config == null) {
+                renderEmpty(context, views, lang, palette)
+            } else {
+                try {
+                    val viewDate = renderWidget(context, views, store, config, lang, layout, size, appWidgetId)
+                    val datedIntent = Intent(context, MainActivity::class.java).apply {
+                        putExtra(EXTRA_TARGET_DATE, viewDate.toString())
+                    }
+                    val datedPending = PendingIntent.getActivity(
+                        context, 200, datedIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_root, datedPending)
+                } catch (error: Exception) {
+                    Log.e(TAG, "Failed to render widget", error)
+                    views.setTextViewText(R.id.widget_current, AppStrings.t(lang, "widgetError"))
+                    views.setTextColor(R.id.widget_current, Color.parseColor(palette.accent))
+                    views.setViewVisibility(R.id.widget_timer, View.GONE)
+                    views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
+                    views.setViewVisibility(R.id.widget_lessons_header, View.GONE)
+                    lessonViewIds.forEach { views.setViewVisibility(it, View.GONE) }
+                    views.setViewVisibility(R.id.widget_stats, View.GONE)
+                    views.setViewVisibility(R.id.widget_columns, View.GONE)
+                    views.setViewVisibility(R.id.widget_content, View.GONE)
+                    views.setViewVisibility(R.id.widget_footer, View.GONE)
+                }
+            }
+
+            views.setContentDescription(R.id.widget_prev, AppStrings.t(lang, "prevDay"))
+            views.setContentDescription(R.id.widget_next, AppStrings.t(lang, "nextDay"))
+            views.setContentDescription(R.id.widget_today, AppStrings.t(lang, "today"))
+            views.setOnClickPendingIntent(R.id.widget_prev, navigationPending(context, appWidgetId, -1))
+            views.setOnClickPendingIntent(R.id.widget_next, navigationPending(context, appWidgetId, 1))
+            views.setOnClickPendingIntent(R.id.widget_today, navigationPending(context, appWidgetId, 0))
             manager.updateAppWidget(appWidgetId, views)
         }
 
-        private fun renderConfiguredWidget(views: RemoteViews, config: JsonObject, store: ConfigStore) {
-            try {
-                val schedule = config.getAsJsonObject("schedule") ?: JsonObject()
-                val settings = config.getAsJsonObject("settings")
-                val layout = settings?.getAsJsonObject("layout")
-                val debugState = settings?.get("debugState")?.asString.orEmpty()
-                val slots = schedule.getAsJsonArray("slots")
-                val subjects = schedule.getAsJsonArray("subjects")
-                val subjectsById = subjects?.mapNotNull { item ->
-                    if (!item.isJsonObject) null else {
-                        val subject = item.asJsonObject
-                        (subject.get("id")?.asString ?: subject.get("name")?.asString.orEmpty()) to subject
-                    }
-                }?.toMap().orEmpty()
-                val activeDays = schedule.getAsJsonArray("activeDays")?.mapNotNull { it.asInt }?.ifEmpty { listOf(1, 2, 3, 4, 5) }
-                    ?: listOf(1, 2, 3, 4, 5)
-                val today = LocalDate.now()
-                val day = if (debugState in setOf("in_lesson", "big_break", "weekend_recap", "exam_tomorrow")) activeDays.firstOrNull() ?: 1
-                    else today.dayOfWeek.value % 7
-                val timetable = schedule.getAsJsonObject("timetable")?.getAsJsonArray(day.toString())
-                val lessons = (0 until (slots?.size() ?: 0)).mapNotNull { index ->
-                    val slot = slots?.get(index)?.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
-                    val id = timetable?.get(index)?.takeUnless { it.isJsonNull }?.asString
-                    val subject = id?.let { subjectsById[it] }
-                    val name = subject?.get("name")?.asString ?: "Заняття ${index + 1}"
-                    Triple(slot, name, subject)
-                }
-
-                var now = LocalTime.now()
-                if (debugState == "in_lesson" && lessons.isNotEmpty()) {
-                    val start = LocalTime.parse(lessons.first().first.get("start").asString, timeFormatter)
-                    val end = LocalTime.parse(lessons.first().first.get("end").asString, timeFormatter)
-                    now = start.plusMinutes(Duration.between(start, end).toMinutes() / 2)
-                } else if (debugState == "big_break") {
-                    val pause = schedule.getAsJsonArray("breaks")?.firstOrNull { it.isJsonObject }?.asJsonObject
-                    if (pause != null) {
-                        val start = LocalTime.parse(pause.get("start").asString, timeFormatter)
-                        val end = LocalTime.parse(pause.get("end").asString, timeFormatter)
-                        now = start.plusMinutes(Duration.between(start, end).toMinutes() / 2)
-                    }
-                } else if (debugState == "exam_tomorrow") {
-                    now = LocalTime.of(12, 0)
-                } else if (debugState == "weekend_recap") {
-                    now = LocalTime.of(23, 0)
-                }
-
-                val showRooms = layout?.get("showRooms")?.asBoolean ?: true
-                val showTeachers = layout?.get("showTeachers")?.asBoolean ?: false
-                fun label(lesson: Triple<com.google.gson.JsonObject, String, com.google.gson.JsonObject?>): String {
-                    val slot = lesson.first
-                    val details = listOfNotNull(
-                        if (showRooms) lesson.third?.get("room")?.asString?.takeIf { it.isNotBlank() } else null,
-                        if (showTeachers) lesson.third?.get("teacher")?.asString?.takeIf { it.isNotBlank() } else null
-                    ).joinToString(" · ")
-                    return "${lesson.second} ${slot.get("start").asString}–${slot.get("end").asString}" +
-                        if (details.isBlank()) "" else " · $details"
-                }
-                val current = lessons.firstOrNull { lesson ->
-                    val start = LocalTime.parse(lesson.first.get("start").asString, timeFormatter)
-                    val end = LocalTime.parse(lesson.first.get("end").asString, timeFormatter)
-                    !now.isBefore(start) && now.isBefore(end)
-                }
-                val next = lessons.firstOrNull { lesson -> now.isBefore(LocalTime.parse(lesson.first.get("start").asString, timeFormatter)) }
-                val target = current?.first?.get("end")?.asString
-                    ?: next?.first?.get("start")?.asString.orEmpty()
-                val remaining = target.takeIf { it.isNotBlank() }?.let {
-                    Duration.between(now, LocalTime.parse(it, timeFormatter)).toMinutes().coerceAtLeast(0)
-                }
-                val heroMode = layout?.get("heroMode")?.asString ?: "ring"
-                if (heroMode == "hidden") {
-                    views.setViewVisibility(R.id.widget_current, View.GONE)
-                    views.setViewVisibility(R.id.widget_next, View.GONE)
-                    views.setViewVisibility(R.id.widget_timer, View.GONE)
-                } else {
-                    views.setViewVisibility(R.id.widget_current, View.VISIBLE)
-                    views.setViewVisibility(R.id.widget_next, View.VISIBLE)
-                    views.setViewVisibility(R.id.widget_timer, if (heroMode == "ring" && remaining != null) View.VISIBLE else View.GONE)
-                    views.setTextViewText(R.id.widget_current, current?.let(::label) ?: if (next != null) "Наступне: ${label(next)}" else "Сьогодні занять немає")
-                    views.setTextViewText(R.id.widget_next, if (current != null) "Далі: ${next?.let(::label) ?: "кінець дня"}" else "")
-                    views.setTextViewText(R.id.widget_timer, remaining?.let { "Залишилось ${it} хв" } ?: "")
-                    if (heroMode == "minimal_text") views.setTextViewTextSize(R.id.widget_current, android.util.TypedValue.COMPLEX_UNIT_SP, 20f)
-                    else views.setTextViewTextSize(R.id.widget_current, android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
-                }
-
-                val activeTasks = buildList {
-                    store.getTasks().filterNot { it.done }.forEach { add(it.title) }
-                    config.getAsJsonArray("tasks")?.forEach { item ->
-                        if (item.isJsonObject && item.asJsonObject.get("done")?.asBoolean != true) {
-                            item.asJsonObject.get("title")?.asString?.takeIf { it.isNotBlank() }?.let(::add)
-                        }
-                    }
-                }.distinct().take(3)
-                val tomorrow = today.plusDays(1)
-                val upcomingExams = config.getAsJsonArray("exams")?.mapNotNull { item ->
-                    if (!item.isJsonObject) null else {
-                        val exam = item.asJsonObject
-                        val date = exam.get("dateISO")?.asString
-                        if (date != null && date >= today.toString()) {
-                            date to (exam.get("subject")?.asString ?: "Іспит")
-                        } else null
-                    }
-                }?.sortedBy { it.first }?.take(3).orEmpty()
-                val debugExams = if (debugState == "exam_tomorrow" && upcomingExams.isEmpty()) {
-                    listOf(tomorrow.toString() to "Test exam")
-                } else upcomingExams
-                val breakText = if (layout?.get("showBreaks")?.asBoolean != false) {
-                    schedule.getAsJsonArray("breaks")?.firstOrNull { item ->
-                        if (!item.isJsonObject) false else {
-                            val pause = item.asJsonObject
-                            val start = LocalTime.parse(pause.get("start").asString, timeFormatter)
-                            val end = LocalTime.parse(pause.get("end").asString, timeFormatter)
-                            !now.isAfter(end)
-                        }
-                    }?.let { item ->
-                        val pause = item.asJsonObject
-                        "Перерва ${pause.get("start").asString}–${pause.get("end").asString}"
-                    }
-                } else null
-                fun renderBlock(block: String): String? = when (block) {
-                    "timeline" -> current?.let { "Зараз: ${label(it)}" }
-                        ?: next?.let { "Розклад: ${label(it)}" }
-                    "tasks" -> activeTasks.takeIf { it.isNotEmpty() }?.let { "Завдання: ${it.joinToString(", ")}" }
-                    "exams" -> debugExams.takeIf { it.isNotEmpty() }?.let { "Іспити: ${it.joinToString(", ") { exam -> exam.second }}" }
-                    "next_day" -> {
-                        val nextDay = activeDays.firstOrNull { it > day } ?: activeDays.firstOrNull()
-                        nextDay?.let { weekday ->
-                            val nextSlots = schedule.getAsJsonObject("timetable")?.getAsJsonArray(weekday.toString())
-                            val nextSubjectId = nextSlots?.firstOrNull { !it.isJsonNull }?.asString
-                            val nextSubject = nextSubjectId?.let { subjectsById[it]?.get("name")?.asString }
-                            "Наступний навчальний день: ${listOf("Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")[weekday]}" +
-                                (nextSubject?.let { " · $it" } ?: "")
-                        }
-                    }
-                    "free_windows" -> {
-                        val gap = lessons.zipWithNext().firstOrNull { pair ->
-                            val end = LocalTime.parse(pair.first.first.get("end").asString, timeFormatter)
-                            val start = LocalTime.parse(pair.second.first.get("start").asString, timeFormatter)
-                            Duration.between(end, start).toMinutes() > 0
-                        }
-                        gap?.let { pair -> "Вікно: ${pair.first.first.get("end").asString}–${pair.second.first.get("start").asString}" }
-                    }
-                    else -> null
-                }
-                fun blocks(key: String) = layout?.getAsJsonArray(key)
-                    ?.mapNotNull { if (it.isJsonPrimitive) it.asString else null }
-                    ?.distinct()
-                    .orEmpty()
-                var leftContent = blocks("leftBlocks").mapNotNull(::renderBlock).toMutableList()
-                var rightContent = blocks("rightBlocks").mapNotNull(::renderBlock).toMutableList()
-                if (debugState == "weekend_recap") leftContent.add(0, "Підсумок навчального тижня")
-                if (blocks("leftBlocks").isEmpty() && blocks("rightBlocks").isEmpty()) {
-                    leftContent = listOf("timeline", "tasks", "exams").mapNotNull(::renderBlock).toMutableList()
-                }
-                if (breakText != null) leftContent.add(0, breakText)
-
-                if (layout?.get("showStatsRow")?.asBoolean != false) {
-                    val importedGrades = config.getAsJsonArray("exams")?.mapNotNull { item ->
-                        if (!item.isJsonObject) null else item.asJsonObject.get("grade")?.asString?.toDoubleOrNull()
-                    }.orEmpty()
-                    val grades = (store.getSubjectExtras().values.flatMap { it.grades } + importedGrades)
-                        .filter { it in 0.0..10.0 }
-                    val average = grades.takeIf { it.isNotEmpty() }?.average()
-                    val attendance = store.getSubjectAttendance().values
-                    val attended = attendance.sumOf { it.present } + store.attendance.present
-                    val missed = attendance.sumOf { it.absent } + store.attendance.absent
-                    val tileValues = mapOf(
-                        "tasks" to activeTasks.size.toString(),
-                        "exams" to debugExams.size.toString(),
-                        "load" to "${lessons.size}",
-                        "streak" to "—",
-                        "lessons_left" to lessons.count {
-                            LocalTime.parse(it.first.get("end").asString, timeFormatter).isAfter(now)
-                        }.toString(),
-                        "gpa" to (average?.let { "%.1f".format(it) } ?: "—"),
-                        "attendance" to if (attended + missed == 0) "—" else "${(attended * 100) / (attended + missed)}%"
-                    )
-                    val tileNames = mapOf(
-                        "tasks" to "Завд.", "exams" to "Ісп.", "load" to "Навантаж.", "streak" to "Серія",
-                        "lessons_left" to "Залишилось", "gpa" to "GPA", "attendance" to "Відвід."
-                    )
-                    val tileIds = layout?.getAsJsonArray("statTiles")?.mapNotNull {
-                        if (it.isJsonPrimitive) it.asString else null
-                    } ?: listOf("tasks", "exams", "load")
-                    views.setTextViewText(
-                        R.id.widget_stats,
-                        tileIds.take(3).joinToString(" · ") { id -> "${tileNames[id] ?: id} ${tileValues[id] ?: "—"}" }
-                    )
-                    views.setViewVisibility(R.id.widget_stats, View.VISIBLE)
-                } else {
-                    views.setTextViewText(R.id.widget_stats, "")
-                    views.setViewVisibility(R.id.widget_stats, View.GONE)
-                }
-
-                val useColumns = leftContent.isNotEmpty() && rightContent.isNotEmpty()
-                views.setViewVisibility(R.id.widget_columns, if (useColumns) View.VISIBLE else View.GONE)
-                views.setViewVisibility(R.id.widget_content, if (useColumns) View.GONE else View.VISIBLE)
-                if (useColumns) {
-                    views.setTextViewText(R.id.widget_left_column, leftContent.joinToString("\n"))
-                    views.setTextViewText(R.id.widget_right_column, rightContent.joinToString("\n"))
-                } else {
-                    val fullWidth = (leftContent + rightContent).distinct()
-                    views.setTextViewText(R.id.widget_content, fullWidth.joinToString("\n"))
-                }
-                views.setViewVisibility(R.id.widget_tasks, View.GONE)
-                views.setViewVisibility(R.id.widget_break, View.GONE)
-                views.setViewVisibility(R.id.widget_exams, View.GONE)
-                views.setViewVisibility(R.id.widget_footer, if (layout?.get("showFooter")?.asBoolean != false) View.VISIBLE else View.GONE)
-                views.setTextViewText(R.id.widget_footer, if (layout?.get("showFooter")?.asBoolean != false) "Student Planner · ${LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, d MMM"))}" else "")
-            } catch (error: Exception) {
-                Log.e(TAG, "Failed to render widget from imported config", error)
-                views.setTextViewText(R.id.widget_current, "Не вдалося прочитати розклад")
-                views.setTextViewText(R.id.widget_content, "")
+        private fun navigationPending(context: Context, appWidgetId: Int, direction: Int): PendingIntent {
+            val intent = Intent(context, StudentPlannerWidgetProvider::class.java).apply {
+                action = if (direction == 0) ACTION_TODAY else ACTION_NAV
+                putExtra(EXTRA_WIDGET_ID, appWidgetId)
+                putExtra(EXTRA_DIR, direction)
             }
+            val requestCode = appWidgetId * 16 + (direction + 2)
+            return PendingIntent.getBroadcast(
+                context, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun batteryLevel(context: Context): Int? {
+            return try {
+                val manager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                val level = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+                if (level in 0..100) level else null
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun resolvePalette(store: ConfigStore, size: WidgetSizeProfile): ThemePalette {
+            val base = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId), store.accent)
+            val today = LocalDate.now()
+            val now = LocalTime.now()
+            val night = if (store.debugState.isEmpty()) {
+                ScheduleEngine.isNight(store, now, ScheduleEngine.resolve(store, today))
+            } else {
+                false
+            }
+            return if (night) ThemePalettes.night(base) else base
+        }
+
+        private fun drawSurface(
+            context: Context,
+            views: RemoteViews,
+            options: Bundle?,
+            size: WidgetSizeProfile,
+            palette: ThemePalette,
+            store: ConfigStore
+        ) {
+            val (width, height) = WidgetSizing.backgroundSize(options, size)
+            val bitmap = WidgetBackground.bitmap(
+                context, width, height, palette, store.bgStyle, store.cardRadius, store.backgroundImageUri
+            )
+            views.setImageViewBitmap(R.id.widget_bg, bitmap)
+            views.setTextColor(R.id.widget_title, Color.parseColor(palette.primaryText))
+            views.setTextColor(R.id.widget_day_label, Color.parseColor(palette.secondaryText))
+            views.setTextColor(R.id.widget_prev, Color.parseColor(palette.secondaryText))
+            views.setTextColor(R.id.widget_next, Color.parseColor(palette.secondaryText))
+            views.setTextColor(R.id.widget_today, Color.parseColor(palette.secondaryText))
+            views.setTextColor(R.id.widget_current, Color.parseColor(palette.accent))
+            views.setTextColor(R.id.widget_timer, Color.parseColor(palette.secondaryText))
+            views.setTextColor(R.id.widget_next_lesson, Color.parseColor(palette.secondaryText))
+            views.setTextColor(R.id.widget_lessons_header, Color.parseColor(palette.secondaryText))
+            lessonViewIds.forEach { views.setTextColor(it, Color.parseColor(palette.primaryText)) }
+            views.setTextColor(R.id.widget_stats, Color.parseColor(palette.primaryText))
+            views.setTextColor(R.id.widget_left_column, Color.parseColor(palette.primaryText))
+            views.setTextColor(R.id.widget_right_column, Color.parseColor(palette.primaryText))
+            views.setTextColor(R.id.widget_content, Color.parseColor(palette.primaryText))
+            views.setTextColor(R.id.widget_footer, Color.parseColor(palette.secondaryText))
+        }
+
+        private fun renderEmpty(context: Context, views: RemoteViews, lang: String, palette: ThemePalette) {
+            views.setTextViewText(R.id.widget_title, AppStrings.t(lang, "appName"))
+            views.setTextViewText(R.id.widget_day_label, "")
+            views.setTextViewText(R.id.widget_current, AppStrings.t(lang, "widgetNoData"))
+            views.setTextViewTextSize(
+                R.id.widget_current, android.util.TypedValue.COMPLEX_UNIT_SP, 14f
+            )
+            views.setTextViewText(R.id.widget_timer, "")
+            views.setTextViewText(R.id.widget_next_lesson, "")
+            views.setViewVisibility(R.id.widget_timer, View.GONE)
+            views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
+            views.setViewVisibility(R.id.widget_lessons_header, View.GONE)
+            views.setViewVisibility(R.id.widget_stats, View.GONE)
+            views.setViewVisibility(R.id.widget_columns, View.GONE)
+            views.setViewVisibility(R.id.widget_content, View.GONE)
+            views.setViewVisibility(R.id.widget_footer, View.GONE)
+            lessonViewIds.forEach { views.setViewVisibility(it, View.GONE) }
+            views.setTextColor(R.id.widget_current, Color.parseColor(palette.accent))
+        }
+
+        private fun renderWidget(
+            context: Context,
+            views: RemoteViews,
+            store: ConfigStore,
+            config: JsonObject,
+            lang: String,
+            layout: WidgetLayout,
+            size: WidgetSizeProfile,
+            appWidgetId: Int
+        ): LocalDate {
+            val today = LocalDate.now()
+            val realNow = LocalTime.now()
+            val debug = store.debugState
+            var nowDate = today
+            var now = realNow
+            var viewDate = store.widgetDate(appWidgetId) ?: today
+
+            if (debug == "in_lesson" || debug == "big_break" || debug == "exam_tomorrow") {
+                val active = ScheduleEngine.activeDays(store).minOrNull() ?: 1
+                val todayDow = today.dayOfWeek.value % 7
+                val diff = ((active - todayDow) + 7) % 7
+                nowDate = today.plusDays(diff.toLong())
+                viewDate = nowDate
+                val simulatedDay = ScheduleEngine.resolve(store, nowDate)
+                when (debug) {
+                    "in_lesson" -> simulatedDay.lessons.firstOrNull()?.let { lesson ->
+                        val minutes = Duration.between(lesson.start, lesson.end).toMinutes()
+                        now = lesson.start.plusMinutes(minutes / 2)
+                    }
+                    "big_break" -> simulatedDay.breaks.firstOrNull()?.let { brk ->
+                        val minutes = Duration.between(brk.start, brk.end).toMinutes()
+                        now = brk.start.plusMinutes(minutes / 2)
+                    }
+                    else -> now = LocalTime.of(12, 0)
+                }
+            } else if (debug == "weekend_recap") {
+                now = LocalTime.of(23, 0)
+                viewDate = nowDate
+            }
+
+            val viewingToday = viewDate == nowDate
+            val day = ScheduleEngine.resolve(store, viewDate)
+            val profile = config.objectOrNull("profile")
+            val group = profile?.stringOrNull("group").orEmpty()
+            val use12h = store.use12Hour
+            val palette = resolvePalette(store, size)
+            val accent = Color.parseColor(palette.accent)
+
+            views.setTextViewText(R.id.widget_title, group.ifBlank { AppStrings.t(lang, "appName") })
+            val relativeLabel = when (viewDate) {
+                today -> AppStrings.t(lang, "today")
+                today.plusDays(1) -> AppStrings.t(lang, "tomorrow")
+                today.minusDays(1) -> AppStrings.t(lang, "yesterday")
+                else -> AppStrings.shortDate(lang, viewDate)
+            }
+            views.setTextViewText(
+                R.id.widget_day_label,
+                if (size == WidgetSizeProfile.SQUARE) "" else relativeLabel
+            )
+            views.setViewVisibility(
+                R.id.widget_day_label,
+                if (size == WidgetSizeProfile.SQUARE) View.GONE else View.VISIBLE
+            )
+
+            val current = if (viewingToday) ScheduleEngine.currentLesson(day, now) else null
+            val next = if (viewingToday) ScheduleEngine.nextLesson(day, now) else null
+            val activeBreak = if (viewingToday) ScheduleEngine.activeBreak(day, now) else null
+
+            // ---- Hero -----------------------------------------------------
+            val heroMode = layout.heroMode
+            if (heroMode == "hidden") {
+                views.setViewVisibility(R.id.widget_current, View.GONE)
+                views.setViewVisibility(R.id.widget_timer, View.GONE)
+                views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
+            } else {
+                val hero: String
+                val secondary: String
+                if (!day.isSchoolDay) {
+                    hero = AppStrings.t(lang, "widgetDayOff")
+                    secondary = ""
+                } else if (day.lessons.isEmpty()) {
+                    hero = AppStrings.t(lang, "widgetNoLessons")
+                    secondary = ""
+                } else if (!viewingToday) {
+                    hero = lessonLabel(day.lessons[0], lang, layout, use12h)
+                    secondary = day.lessons.getOrNull(1)?.let {
+                        AppStrings.t(lang, "widgetNext", lessonLabel(it, lang, layout, use12h))
+                    } ?: ""
+                } else if (current != null) {
+                    hero = AppStrings.t(lang, "widgetNow", lessonLabel(current, lang, layout, use12h))
+                    secondary = AppStrings.t(
+                        lang,
+                        "widgetNext",
+                        next?.let { lessonLabel(it, lang, layout, use12h) }
+                            ?: AppStrings.t(lang, "widgetEndOfDay")
+                    )
+                } else if (next != null) {
+                    hero = AppStrings.t(lang, "widgetNext", lessonLabel(next, lang, layout, use12h))
+                    secondary = ""
+                } else {
+                    hero = AppStrings.t(lang, "widgetEndOfDay")
+                    secondary = ""
+                }
+                views.setViewVisibility(R.id.widget_current, View.VISIBLE)
+                views.setTextViewText(R.id.widget_current, hero)
+                views.setTextColor(R.id.widget_current, accent)
+                val heroSize = when {
+                    heroMode == "minimal_text" -> 18f
+                    heroMode == "compact" -> 14f
+                    size == WidgetSizeProfile.SQUARE -> 13f
+                    size == WidgetSizeProfile.WIDE -> 15f
+                    else -> 16f
+                }
+                views.setTextViewTextSize(
+                    R.id.widget_current, android.util.TypedValue.COMPLEX_UNIT_SP, heroSize
+                )
+
+                if (secondary.isNotEmpty()) {
+                    views.setViewVisibility(R.id.widget_next_lesson, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_next_lesson, secondary)
+                } else {
+                    views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
+                }
+
+                val timerText = when {
+                    current != null -> AppStrings.t(
+                        lang, "widgetMinLeft",
+                        Duration.between(now, current.end).toMinutes().coerceAtLeast(0)
+                    )
+                    activeBreak != null -> AppStrings.t(
+                        lang, "widgetBreak",
+                        AppStrings.time(lang, activeBreak.start.hour, activeBreak.start.minute, use12h),
+                        AppStrings.time(lang, activeBreak.end.hour, activeBreak.end.minute, use12h)
+                    )
+                    next != null -> AppStrings.t(
+                        lang, "widgetStartsIn",
+                        Duration.between(now, next.start).toMinutes().coerceAtLeast(0)
+                    )
+                    else -> ""
+                }
+                if (timerText.isNotEmpty() && size != WidgetSizeProfile.SQUARE) {
+                    views.setViewVisibility(R.id.widget_timer, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_timer, timerText)
+                } else {
+                    views.setViewVisibility(R.id.widget_timer, View.GONE)
+                }
+            }
+
+            // ---- Lesson list ----------------------------------------------
+            lessonViewIds.forEach { views.setViewVisibility(it, View.GONE) }
+            views.setViewVisibility(R.id.widget_lessons_header, View.GONE)
+            val capacity = if (layout.lessonsPerDay > 0) {
+                minOf(size.lessonCapacity, layout.lessonsPerDay)
+            } else {
+                size.lessonCapacity
+            }
+            val showLessonList = capacity >= 2 && day.lessons.isNotEmpty() && size != WidgetSizeProfile.SQUARE
+            if (showLessonList) {
+                val display = buildLessonDisplay(day, current, now, viewingToday, capacity, layout.lessonsPerDay)
+                if (display.isNotEmpty() && !size.isCompact) {
+                    views.setViewVisibility(R.id.widget_lessons_header, View.VISIBLE)
+                    views.setTextViewText(
+                        R.id.widget_lessons_header,
+                        "${AppStrings.t(lang, "tabSchedule").uppercase(AppStrings.locale(lang))} · ${day.lessons.size}"
+                    )
+                }
+                display.forEachIndexed { index, lesson ->
+                    if (index >= lessonViewIds.size) return@forEachIndexed
+                    val viewId = lessonViewIds[index]
+                    val text = buildString {
+                        append(if (lesson == current) "▶ " else "   ")
+                        append(lessonLabel(lesson, lang, layout, use12h))
+                    }
+                    views.setViewVisibility(viewId, View.VISIBLE)
+                    views.setTextViewText(viewId, text)
+                    val passed = viewingToday && lesson.end.isBefore(now)
+                    views.setTextColor(
+                        viewId,
+                        when {
+                            lesson == current -> accent
+                            passed -> Color.parseColor(palette.secondaryText)
+                            else -> Color.parseColor(palette.primaryText)
+                        }
+                    )
+                    views.setTextViewTextSize(
+                        viewId,
+                        android.util.TypedValue.COMPLEX_UNIT_SP,
+                        if (size == WidgetSizeProfile.WIDE) 10.5f else 11f
+                    )
+                }
+            }
+
+            // ---- Stats row -------------------------------------------------
+            val tasks = activeTaskTitles(store, config)
+            val exams = ScheduleEngine.examEntries(store).toMutableList()
+            if (debug == "exam_tomorrow" && exams.none { it.date == today.plusDays(1) }) {
+                exams.add(ExamEntry("debug", "Test exam", today.plusDays(1), "", null))
+            }
+            val upcomingExams = exams.filter { it.grade == null && it.date != null && it.date!! >= today }
+                .sortedBy { it.date }
+            val average = ScheduleEngine.averageGrade(store)
+            val attendance = ScheduleEngine.attendancePercent(store)
+            val lessonsLeft = if (viewingToday) day.lessons.count { it.end.isAfter(now) } else day.lessons.size
+            val tileValues = mapOf(
+                "tasks" to tasks.size.toString(),
+                "exams" to upcomingExams.size.toString(),
+                "load" to day.lessons.size.toString(),
+                "streak" to ScheduleEngine.streak(store, today).toString(),
+                "lessons_left" to lessonsLeft.toString(),
+                "gpa" to (average?.let { String.format(Locale.US, "%.1f", it) } ?: "—"),
+                "attendance" to (attendance?.let { "$it%" } ?: "—")
+            )
+            val tileNames = mapOf(
+                "tasks" to AppStrings.t(lang, "statTasks"),
+                "exams" to AppStrings.t(lang, "statExams"),
+                "load" to AppStrings.t(lang, "statLoad"),
+                "streak" to AppStrings.t(lang, "statStreak"),
+                "lessons_left" to AppStrings.t(lang, "statLessonsLeft"),
+                "gpa" to AppStrings.t(lang, "statGpa"),
+                "attendance" to AppStrings.t(lang, "statAttendance")
+            )
+            if (size.showsStats && layout.showStatsRow) {
+                views.setViewVisibility(R.id.widget_stats, View.VISIBLE)
+                views.setTextViewText(
+                    R.id.widget_stats,
+                    layout.statTiles.take(3).joinToString("   ") { id ->
+                        "${tileNames[id] ?: id} ${tileValues[id] ?: "—"}"
+                    }
+                )
+            } else {
+                views.setViewVisibility(R.id.widget_stats, View.GONE)
+            }
+
+            // ---- Optional blocks / columns ---------------------------------
+            val tiles = mutableMapOf<String, String>()
+            tiles["timeline"] = buildString {
+                val anchor = current ?: next
+                if (anchor != null) append(AppStrings.t(lang, "widgetNext", lessonLabel(anchor, lang, layout, use12h)))
+            }
+            tiles["tasks"] = tasks.take(3).takeIf { it.isNotEmpty() }
+                ?.joinToString(", ")?.let { AppStrings.t(lang, "widgetTasks", it) } ?: ""
+            tiles["exams"] = upcomingExams.take(2).takeIf { it.isNotEmpty() }
+                ?.joinToString(", ") { exam ->
+                    val date = exam.date
+                    val prefix = if (date != null) AppStrings.shortDate(lang, date) + " " else ""
+                    "$prefix${exam.subject}"
+                }?.let { AppStrings.t(lang, "widgetExams", it) } ?: ""
+            tiles["next_day"] = buildNextDayText(store, viewDate, lang, layout, use12h)
+            tiles["free_windows"] = buildFreeWindowsText(day, lang, use12h)
+
+            val contentLines = mutableListOf<String>()
+            if (size.showsBlocks) {
+                val leftLines = layout.leftBlocks.mapNotNull { id -> tiles[id]?.takeIf { it.isNotBlank() } }
+                val rightLines = layout.rightBlocks.mapNotNull { id -> tiles[id]?.takeIf { it.isNotBlank() } }
+                if (leftLines.isNotEmpty() && rightLines.isNotEmpty()) {
+                    views.setViewVisibility(R.id.widget_columns, View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_content, View.GONE)
+                    views.setTextViewText(R.id.widget_left_column, leftLines.joinToString("\n"))
+                    views.setTextViewText(R.id.widget_right_column, rightLines.joinToString("\n"))
+                } else {
+                    contentLines.addAll((leftLines + rightLines).distinct())
+                    views.setViewVisibility(R.id.widget_columns, View.GONE)
+                }
+            } else {
+                views.setViewVisibility(R.id.widget_columns, View.GONE)
+            }
+
+            if (ScheduleEngine.shouldShowWeekendRecap(store, today) && viewingToday &&
+                contentLines.isEmpty() && debug != "in_lesson" && debug != "big_break"
+            ) {
+                val stats = ScheduleEngine.weekStats(store, today)
+                contentLines.add(
+                    "${AppStrings.t(lang, "statsWeek", stats.weekNumber)} · " +
+                        "${stats.lessonsTotal} ${AppStrings.t(lang, "statsLessons").lowercase(AppStrings.locale(lang))} · " +
+                        "${stats.doneThisWeek}/${stats.taskGoal}"
+                )
+            }
+            if (debug == "weekend_recap") {
+                val stats = ScheduleEngine.weekStats(store, today)
+                contentLines.add(
+                    0,
+                    "${AppStrings.t(lang, "statsWeek", stats.weekNumber)} · " +
+                        "${stats.lessonsTotal} ${AppStrings.t(lang, "statsLessons").lowercase(AppStrings.locale(lang))} · " +
+                        "${AppStrings.t(lang, "statsLoad")} ${stats.loadPercent}%"
+                )
+            }
+            if (contentLines.isNotEmpty() && size.showsBlocks) {
+                views.setViewVisibility(R.id.widget_content, View.VISIBLE)
+                views.setTextViewText(R.id.widget_content, contentLines.distinct().joinToString("\n"))
+            } else if (contentLines.isEmpty()) {
+                views.setViewVisibility(R.id.widget_content, View.GONE)
+            }
+
+            // ---- Footer ----------------------------------------------------
+            if (size.showsFooter && layout.showFooter) {
+                val battery = if (store.showBattery) batteryLevel(context) else null
+                val footer = buildString {
+                    append(
+                        AppStrings.t(
+                            lang, "widgetFooter",
+                            AppStrings.shortDate(lang, viewDate),
+                            day.lessons.size
+                        )
+                    )
+                    if (battery != null) {
+                        append("  ·  ")
+                        append(AppStrings.t(lang, "widgetBattery", battery))
+                    }
+                    if (tasks.isNotEmpty()) {
+                        append("  ·  ")
+                        append("✓ ${tasks.size}")
+                    }
+                }
+                views.setViewVisibility(R.id.widget_footer, View.VISIBLE)
+                views.setTextViewText(R.id.widget_footer, footer)
+            } else {
+                views.setViewVisibility(R.id.widget_footer, View.GONE)
+            }
+            views.setTextColor(
+                R.id.widget_today,
+                Color.parseColor(if (store.widgetDate(appWidgetId) != null) palette.accent else palette.secondaryText)
+            )
+            return viewDate
+        }
+
+        private fun buildLessonDisplay(
+            day: DaySchedule,
+            current: Lesson?,
+            now: LocalTime,
+            viewingToday: Boolean,
+            capacity: Int,
+            lessonsPerDay: Int
+        ): List<Lesson> {
+            val lessons = day.lessons
+            if (lessons.isEmpty()) return emptyList()
+            if (!viewingToday) return lessons.take(capacity)
+            if (lessonsPerDay == 0) return lessons.take(capacity)
+            val currentIndex = if (current != null) lessons.indexOf(current) else -1
+            if (currentIndex >= 0) return lessons.drop(currentIndex).take(capacity)
+            val nextIndex = lessons.indexOfFirst { now.isBefore(it.start) }
+            if (nextIndex >= 0) return lessons.drop(nextIndex).take(capacity)
+            return lessons.takeLast(capacity)
+        }
+
+        private fun lessonLabel(lesson: Lesson, lang: String, layout: WidgetLayout, use12h: Boolean): String {
+            val start = AppStrings.time(lang, lesson.start.hour, lesson.start.minute, use12h)
+            val end = AppStrings.time(lang, lesson.end.hour, lesson.end.minute, use12h)
+            val details = mutableListOf<String>()
+            if (layout.showRooms && lesson.room.isNotBlank()) details.add(lesson.room)
+            if (layout.showTeachers && lesson.teacher.isNotBlank()) details.add(lesson.teacher)
+            val suffix = if (details.isEmpty()) "" else " · " + details.joinToString(" · ")
+            return "$start–$end  ${lesson.name}$suffix"
+        }
+
+        private fun activeTaskTitles(store: ConfigStore, config: JsonObject): List<String> {
+            val result = LinkedHashSet<String>()
+            store.getTasks()
+                .filterNot { it.done }
+                .sortedBy { it.due ?: "9999-12-31" }
+                .forEach { result.add(it.title) }
+            config.arrayOrNull("tasks")?.forEach { element ->
+                if (element.isJsonObject) {
+                    val task = element.asJsonObject
+                    if (task.get("done")?.asBoolean != true) {
+                        task.stringOrNull("title")?.takeIf { it.isNotBlank() }?.let { result.add(it) }
+                    }
+                }
+            }
+            return result.toList()
+        }
+
+        private fun buildNextDayText(
+            store: ConfigStore,
+            from: LocalDate,
+            lang: String,
+            layout: WidgetLayout,
+            use12h: Boolean
+        ): String {
+            val nextDate = ScheduleEngine.findNextSchoolDate(store, from, 1, requireLessons = true)
+            val nextDay = ScheduleEngine.resolve(store, nextDate)
+            val first = nextDay.lessons.firstOrNull() ?: return ""
+            val weekday = AppStrings.weekdayShort(lang, nextDate)
+            val time = AppStrings.time(lang, first.start.hour, first.start.minute, use12h)
+            return "${AppStrings.t(lang, "blockNextDay")}: $weekday $time · ${first.name}"
+        }
+
+        private fun buildFreeWindowsText(day: DaySchedule, lang: String, use12h: Boolean): String {
+            val windows = ScheduleEngine.freeWindows(day.lessons, day.breaks)
+            val first = windows.firstOrNull() ?: return ""
+            val start = AppStrings.time(lang, first.first.hour, first.first.minute, use12h)
+            val end = AppStrings.time(lang, first.second.hour, first.second.minute, use12h)
+            return AppStrings.t(lang, "widgetWindow", start, end)
         }
     }
 }

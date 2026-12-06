@@ -1,5 +1,8 @@
 package com.studentplanner.widget
 
+import android.graphics.Color
+import androidx.core.graphics.ColorUtils
+
 data class ThemePalette(
     val id: String,
     val name: String,
@@ -12,6 +15,16 @@ data class ThemePalette(
 )
 
 object ThemePalettes {
+    /** Same accent palette as the iOS widget and the Mini App builder. */
+    val ACCENTS: Map<String, String> = linkedMapOf(
+        "blue" to "#0A84FF",
+        "indigo" to "#5E5CE6",
+        "emerald" to "#30D158",
+        "amber" to "#FF9F0A",
+        "rose" to "#FF375F",
+        "teal" to "#64D2FF"
+    )
+
     val ALL = listOf(
         ThemePalette("minimal_light", "Apple Clean White", "#FFFFFF", "#F5F5F7", "#E1E1E6", "#111214", "#8E8E93", "#0A84FF"),
         ThemePalette("minimal_dark", "Matte Graphite", "#111214", "#1A1C1F", "#33363C", "#F5F5F7", "#8E8E93", "#5E5CE6"),
@@ -31,5 +44,66 @@ object ThemePalettes {
         ThemePalette("solaris", "Warm Amber & Gold", "#FFF8E8", "#F8EED8", "#D8BE85", "#392A10", "#998052", "#F0A72F")
     )
 
-    fun byId(id: String): ThemePalette = ALL.find { it.id == id } ?: ALL.first()
+    fun byId(id: String): ThemePalette {
+        val resolved = when (id) {
+            "system" -> "minimal_light"
+            "light" -> "minimal_light"
+            "dark", "graphite" -> "minimal_dark"
+            else -> id
+        }
+        return ALL.find { it.id == resolved } ?: ALL.first()
+    }
+
+    fun accentColor(accentId: String): String = ACCENTS[accentId] ?: ACCENTS.getValue("blue")
+
+    fun accentName(accentId: String): String = when (accentId) {
+        "indigo" -> "Індиго"
+        "emerald" -> "Смарагдовий"
+        "amber" -> "Бурштиновий"
+        "rose" -> "Рожевий"
+        "teal" -> "Бірюзовий"
+        else -> "Синій"
+    }
+
+    /** Applies the user-selected accent on top of the theme palette. */
+    fun withAccent(palette: ThemePalette, accentId: String): ThemePalette =
+        palette.copy(accent = accentColor(accentId))
+
+    /**
+     * Darker palette used by the widget at night. Keeps the accent readable and
+     * flips dark text on light themes to a light tone.
+     */
+    fun night(palette: ThemePalette): ThemePalette {
+        val darkBackground = isDark(palette.background)
+        val amount = if (darkBackground) 0.35f else 0.72f
+        val background = blend(palette.background, "#050609", amount)
+        val card = blend(palette.card, "#0B0D12", amount)
+        val border = blend(palette.border, "#1B2030", amount * 0.8f)
+        val text = if (isDark(palette.primaryText)) palette.primaryText else "#EFF2F8"
+        val secondary = if (isDark(palette.secondaryText)) palette.secondaryText else "#A6AEC2"
+        return palette.copy(
+            background = background,
+            card = card,
+            border = border,
+            primaryText = text,
+            secondaryText = secondary,
+            accent = lighten(palette.accent)
+        )
+    }
+
+    fun isDark(hex: String): Boolean = try {
+        ColorUtils.calculateLuminance(Color.parseColor(hex)) < 0.42
+    } catch (_: Exception) {
+        false
+    }
+
+    fun blend(from: String, to: String, amount: Float): String = try {
+        toHex(ColorUtils.blendARGB(Color.parseColor(from), Color.parseColor(to), amount.coerceIn(0f, 1f)))
+    } catch (_: Exception) {
+        from
+    }
+
+    fun lighten(hex: String): String = blend(hex, "#FFFFFF", 0.15f)
+
+    fun toHex(color: Int): String = String.format("#%06X", 0xFFFFFF and color)
 }

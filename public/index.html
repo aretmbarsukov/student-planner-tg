@@ -953,6 +953,18 @@
           heroCompact: "Compact Bar",
           heroMinimal: "Minimal Text",
           heroHidden: "Hidden",
+          lessonsTitle: "Lessons shown in the widget",
+          lessonsAuto: "Auto (by size)",
+          lessonsOne: "1 lesson",
+          lessonsTwo: "2 lessons",
+          lessonsAll: "All lessons",
+          sizeTitle: "Widget content profile",
+          sizeAuto: "Auto",
+          size2x2: "2 × 2",
+          size4x2: "4 × 2",
+          size4x4: "4 × 4",
+          size4x6: "4 × 6",
+          sizeHint: "The profile controls content density. Choose the physical widget size on your home screen; iOS limits available sizes.",
           statsStrip: "3-Tile Stats Strip",
           showBreaks: "Show Breaks",
           showRooms: "Show Rooms",
@@ -1111,6 +1123,18 @@
           heroCompact: "Компактна смуга",
           heroMinimal: "Мінімальний текст",
           heroHidden: "Приховати",
+          lessonsTitle: "Скільки уроків у віджеті",
+          lessonsAuto: "Авто (за розміром)",
+          lessonsOne: "1 урок",
+          lessonsTwo: "2 уроки",
+          lessonsAll: "Усі уроки",
+          sizeTitle: "Профіль віджета",
+          sizeAuto: "Авто",
+          size2x2: "2 × 2",
+          size4x2: "4 × 2",
+          size4x4: "4 × 4",
+          size4x6: "4 × 6",
+          sizeHint: "Профіль керує щільністю вмісту. Фізичний розмір обирається на головному екрані; iOS обмежує доступні розміри.",
           statsStrip: "Смуга з 3 показників",
           showBreaks: "Показувати перерви",
           showRooms: "Показувати кабінети",
@@ -1269,6 +1293,18 @@
           heroCompact: "Компактная полоса",
           heroMinimal: "Минимальный текст",
           heroHidden: "Скрыть",
+          lessonsTitle: "Сколько уроков в виджете",
+          lessonsAuto: "Авто (по размеру)",
+          lessonsOne: "1 урок",
+          lessonsTwo: "2 урока",
+          lessonsAll: "Все уроки",
+          sizeTitle: "Профиль виджета",
+          sizeAuto: "Авто",
+          size2x2: "2 × 2",
+          size4x2: "4 × 2",
+          size4x4: "4 × 4",
+          size4x6: "4 × 6",
+          sizeHint: "Профиль управляет плотностью содержимого. Физический размер выбирается на главном экране; iOS ограничивает доступные размеры.",
           statsStrip: "Полоса из 3 показателей",
           showBreaks: "Показывать перемены",
           showRooms: "Показывать кабинеты",
@@ -1349,6 +1385,8 @@
         gradeEntries: "",
         layout: {
           heroMode: "ring",
+          lessonsPerDay: -1,
+          widgetSize: "auto",
           showStatsRow: true,
           statTiles: ["tasks", "exams", "load"],
           leftBlocks: ["timeline"],
@@ -1697,6 +1735,17 @@
               <div class="choice-grid">
                 ${[["ring", "heroRing"], ["compact", "heroCompact"], ["minimal_text", "heroMinimal"], ["hidden", "heroHidden"]].map(([id, key]) => `<button type="button" class="choice-card${layout.heroMode === id ? " selected" : ""}" data-hero-mode="${id}">${escapeHtml(tr(key))}</button>`).join("")}
               </div>
+            </div>
+            <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("lessonsTitle"))}</p>
+              <div class="choice-grid">
+                ${[["-1", "lessonsAuto"], ["1", "lessonsOne"], ["2", "lessonsTwo"], ["0", "lessonsAll"]].map(([id, key]) => `<button type="button" class="choice-card${String(layout.lessonsPerDay ?? -1) === id ? " selected" : ""}" data-lessons="${id}">${escapeHtml(tr(key))}</button>`).join("")}
+              </div>
+            </div>
+            <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("sizeTitle"))}</p>
+              <div class="choice-grid">
+                ${[["auto", "sizeAuto"], ["2x2", "size2x2"], ["4x2", "size4x2"], ["4x4", "size4x4"], ["4x6", "size4x6"]].map(([id, key]) => `<button type="button" class="choice-card${(layout.widgetSize || "auto") === id ? " selected" : ""}" data-widget-size="${id}">${escapeHtml(tr(key))}</button>`).join("")}
+              </div>
+              <small class="hint">${escapeHtml(tr("sizeHint"))}</small>
             </div>
             <div>${toggles.map(([id, key]) => `<label class="toggle-row"><span>${escapeHtml(tr(key))}</span><span class="switch"><input type="checkbox" data-layout-toggle="${id}" ${layout[id] ? "checked" : ""}><i></i></span></label>`).join("")}</div>
             <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("statTilesTitle"))}</p>
@@ -2323,6 +2372,8 @@
         state.gpaTarget = Number(settings.gpaTarget) || 0;
         state.attendanceLimit = Number.isInteger(settings.attendanceLimit) ? settings.attendanceLimit : 3;
         if (settings.layout) state.layout = { ...state.layout, ...settings.layout };
+        state.layout.lessonsPerDay = [-1, 0, 1, 2].includes(Number(state.layout.lessonsPerDay)) ? Number(state.layout.lessonsPerDay) : -1;
+        state.layout.widgetSize = ["auto", "2x2", "4x2", "4x4", "4x6"].includes(state.layout.widgetSize) ? state.layout.widgetSize : "auto";
         state.blockColumns = {};
         for (const id of BLOCK_IDS) state.blockColumns[id] = state.layout.leftBlocks.includes(id) ? "left" : "right";
         el.groupInput.value = state.group;
@@ -2429,6 +2480,8 @@
         const bgButton = event.target.closest("[data-bg-style]");
         const radiusButton = event.target.closest("[data-radius]");
         const heroButton = event.target.closest("[data-hero-mode]");
+        const lessonsButton = event.target.closest("[data-lessons]");
+        const widgetSizeButton = event.target.closest("[data-widget-size]");
         const moveButton = event.target.closest("[data-block-move]");
         const shareButton = event.target.closest("[data-share-preset]");
         const importButton = event.target.closest("[data-import-preset]");
@@ -2437,6 +2490,8 @@
         else if (bgButton) state.bgStyle = bgButton.dataset.bgStyle;
         else if (radiusButton) state.cardRadius = radiusButton.dataset.radius;
         else if (heroButton) state.layout.heroMode = heroButton.dataset.heroMode;
+        else if (lessonsButton) state.layout.lessonsPerDay = Number(lessonsButton.dataset.lessons);
+        else if (widgetSizeButton) state.layout.widgetSize = widgetSizeButton.dataset.widgetSize;
         else if (shareButton) {
           sharePreset();
           return;

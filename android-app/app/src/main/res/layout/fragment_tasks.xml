@@ -6,11 +6,19 @@
     android:padding="16dp">
 
     <TextView
+        android:id="@+id/tasks_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/tab_tasks"
         android:textSize="18sp"
         android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tasks_summary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textSize="12sp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/tasks_list"
@@ -25,6 +33,6 @@
         android:layout_height="wrap_content"
         android:layout_gravity="end"
         android:src="@android:drawable/ic_input_add"
-        android:contentDescription="Add task" />
+        android:contentDescription="@string/tab_tasks" />
 
 </LinearLayout>

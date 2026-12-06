@@ -23,7 +23,7 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Worker(c
     }
 
     companion object {
-        private const val WORK_NAME = "student_planner_widget_refresh"
+        const val WORK_NAME = "student_planner_widget_refresh"
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15L, TimeUnit.MINUTES).build()

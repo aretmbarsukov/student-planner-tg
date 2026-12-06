@@ -1,9 +1,13 @@
 package com.studentplanner.widget
 
 import android.content.Intent
+import android.app.DatePickerDialog
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -11,19 +15,20 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
+import com.google.gson.JsonArray
+import com.google.gson.JsonNull
+import com.google.gson.JsonObject
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 
 class ScheduleFragment : Fragment(), Refreshable {
-
-    private var currentView: TextView? = null
-    private var nextView: TextView? = null
-    private var header: TextView? = null
-    private var subjectLinks: LinearLayout? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         return inflater.inflate(R.layout.fragment_schedule, container, false)
@@ -31,86 +36,703 @@ class ScheduleFragment : Fragment(), Refreshable {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        header = view.findViewById(R.id.schedule_header)
-        currentView = view.findViewById(R.id.current_lesson)
-        nextView = view.findViewById(R.id.next_lesson)
-        subjectLinks = view.findViewById(R.id.subject_links)
+        view.findViewById<MaterialButton>(R.id.btn_prev_day).setOnClickListener { navigate(-1) }
+        view.findViewById<MaterialButton>(R.id.btn_next_day).setOnClickListener { navigate(1) }
+        view.findViewById<MaterialButton>(R.id.btn_edit_timetable).setOnClickListener { editTimetable() }
+        view.findViewById<MaterialButton>(R.id.btn_manage_subjects).setOnClickListener { manageSubjects() }
+        view.findViewById<MaterialButton>(R.id.btn_edit_bell_times).setOnClickListener { editBellTimes() }
+        view.findViewById<MaterialButton>(R.id.btn_edit_exceptions).setOnClickListener { pickExceptionDate() }
+        view.findViewById<MaterialButton>(R.id.btn_today).setOnClickListener {
+            val activity = activity as? MainActivity ?: return@setOnClickListener
+            activity.store.scheduleDate = null
+            refresh()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_import_schedule).setOnClickListener {
+            (activity as? MainActivity)?.importFromClipboard()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_share_schedule).setOnClickListener {
+            (activity as? MainActivity)?.sharePreset()
+        }
         refresh()
+    }
+
+    private fun navigate(direction: Int) {
+        val activity = activity as? MainActivity ?: return
+        val store = activity.store
+        val today = LocalDate.now()
+        val current = store.scheduleDate ?: today
+        val target = current.plusDays(direction.toLong())
+        store.scheduleDate = if (target == today) null else target
+        refresh()
+    }
+
+    private fun editTimetable() {
+        val store = (activity as? MainActivity)?.store ?: return
+        val config = store.rawConfig ?: return showNoConfig()
+        val schedule = config.getAsJsonObject("schedule") ?: return showNoConfig()
+        val activeDays = schedule.getAsJsonArray("activeDays")
+            ?.mapNotNull { it.takeIf { value -> value.isJsonPrimitive }?.asInt }
+            ?.toMutableSet() ?: mutableSetOf()
+        val order = listOf(1, 2, 3, 4, 5, 6, 0)
+        val labels = order.map { dow ->
+            val date = LocalDate.of(2026, 1, 4).plusDays(dow.toLong())
+            val status = if (dow in activeDays) "✓" else "—"
+            "${date.dayOfWeek.getDisplayName(TextStyle.FULL, AppStrings.locale(store.language))} · $status"
+        }.toTypedArray()
+
+        AlertDialog.Builder(requireContext())
+            .setTitle(AppStrings.t(store.language, "selectDay"))
+            .setItems(labels) { _, index -> editDayOptions(store, order[index]) }
+            .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+            .show()
+    }
+
+    private fun editDayOptions(store: ConfigStore, dow: Int) {
+        val config = store.rawConfig ?: return
+        val schedule = config.getAsJsonObject("schedule") ?: return
+        val activeDays = schedule.getAsJsonArray("activeDays")
+            ?.mapNotNull { it.takeIf { value -> value.isJsonPrimitive }?.asInt }
+            ?.toMutableSet() ?: mutableSetOf()
+        val date = LocalDate.of(2026, 1, 4).plusDays(dow.toLong())
+        val dayName = date.dayOfWeek.getDisplayName(TextStyle.FULL, AppStrings.locale(store.language))
+        val toggleLabel = AppStrings.t(store.language, if (dow in activeDays) "dayOffSwitch" else "dayActive")
+        val actions = arrayOf(AppStrings.t(store.language, "editLessons"), toggleLabel)
+        AlertDialog.Builder(requireContext())
+            .setTitle(dayName)
+            .setItems(actions) { _, which ->
+                if (which == 0) {
+                    editDayTimetable(store, schedule, dow)
+                } else {
+                    if (dow in activeDays) activeDays.remove(dow) else activeDays.add(dow)
+                    val array = JsonArray()
+                    activeDays.sorted().forEach { array.add(it) }
+                    schedule.add("activeDays", array)
+                    saveSchedule(store, config, "timetableUpdated")
+                }
+            }
+            .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+            .show()
+    }
+
+    private fun editDayTimetable(store: ConfigStore, schedule: JsonObject, dow: Int) {
+        val slots = schedule.getAsJsonArray("slots") ?: JsonArray()
+        val subjects = schedule.getAsJsonArray("subjects") ?: JsonArray()
+        if (slots.size() == 0) {
+            Toast.makeText(requireContext(), AppStrings.t(store.language, "noData"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val subjectOptions = subjects.mapNotNull { element ->
+            if (!element.isJsonObject) return@mapNotNull null
+            val subject = element.asJsonObject
+            val id = subject.get("id")?.takeIf { it.isJsonPrimitive }?.asString
+                ?: subject.get("name")?.takeIf { it.isJsonPrimitive }?.asString
+                ?: return@mapNotNull null
+            val name = subject.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: id
+            id to name
+        }
+        if (subjectOptions.isEmpty()) {
+            Toast.makeText(requireContext(), AppStrings.t(store.language, "noSubjects"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dayKey = dow.toString()
+        val timetable = schedule.getAsJsonObject("timetable") ?: JsonObject()
+        val oldPlan = timetable.getAsJsonArray(dayKey) ?: JsonArray()
+        val selected = MutableList<String?>(slots.size()) { index ->
+            oldPlan.takeIf { index < it.size() }?.get(index)
+                ?.takeIf { it.isJsonPrimitive && !it.isJsonNull }?.asString
+        }
+        val choices = (listOf("—") + subjectOptions.map { it.second }).toTypedArray()
+
+        fun editSlot(index: Int) {
+            if (index >= slots.size()) {
+                val updatedPlan = JsonArray()
+                selected.forEach { id -> if (id == null) updatedPlan.add(JsonNull.INSTANCE) else updatedPlan.add(id) }
+                timetable.add(dayKey, updatedPlan)
+                schedule.add("timetable", timetable)
+                saveSchedule(store, store.rawConfig ?: return, "timetableUpdated")
+                return
+            }
+            val slot = slots[index].takeIf { it.isJsonObject }?.asJsonObject ?: run {
+                editSlot(index + 1)
+                return
+            }
+            val number = slot.get("slot")?.takeIf { it.isJsonPrimitive }?.asInt ?: index + 1
+            val start = slot.get("start")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            val end = slot.get("end")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            val current = subjectOptions.indexOfFirst { it.first == selected[index] } + 1
+            AlertDialog.Builder(requireContext())
+                .setTitle("#$number · $start–$end")
+                .setSingleChoiceItems(choices, current) { dialog, choice ->
+                    selected[index] = if (choice == 0) null else subjectOptions[choice - 1].first
+                    dialog.dismiss()
+                    editSlot(index + 1)
+                }
+                .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+                .show()
+        }
+        editSlot(0)
+    }
+
+    private fun manageSubjects() {
+        val store = (activity as? MainActivity)?.store ?: return
+        val config = store.rawConfig ?: return showNoConfig()
+        val schedule = config.getAsJsonObject("schedule") ?: return showNoConfig()
+        val subjects = schedule.getAsJsonArray("subjects") ?: JsonArray()
+        val entries = subjects.mapNotNull { element ->
+            if (element.isJsonObject) element.asJsonObject.get("name")?.asString else null
+        }.toMutableList()
+        entries.add("+ ${AppStrings.t(store.language, "add")}")
+        AlertDialog.Builder(requireContext())
+            .setTitle(AppStrings.t(store.language, "manageSubjects"))
+            .setItems(entries.toTypedArray()) { _, index ->
+                if (index == subjects.size()) {
+                    editSubject(store, config, schedule, null)
+                } else {
+                    val subject = subjects[index].asJsonObject
+                    val actions = arrayOf(
+                        AppStrings.t(store.language, "edit"),
+                        AppStrings.t(store.language, "delete")
+                    )
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(subject.get("name")?.asString.orEmpty())
+                        .setItems(actions) { _, action ->
+                            if (action == 0) editSubject(store, config, schedule, subject)
+                            else AlertDialog.Builder(requireContext())
+                                .setMessage(AppStrings.t(store.language, "deleteSubjectConfirm"))
+                                .setPositiveButton(AppStrings.t(store.language, "delete")) { _, _ ->
+                                    deleteSubject(store, config, schedule, subject)
+                                }
+                                .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+                                .show()
+                        }
+                        .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+                        .show()
+                }
+            }
+            .setNegativeButton(AppStrings.t(store.language, "close"), null)
+            .show()
+    }
+
+    private fun editSubject(store: ConfigStore, config: JsonObject, schedule: JsonObject, existing: JsonObject?) {
+        val lang = store.language
+        fun input(hintText: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT) =
+            TextInputEditText(requireContext()).apply {
+                hint = hintText
+                inputType = type
+                setText(value)
+            }
+
+        val name = input(AppStrings.t(lang, "subjectName"), existing?.get("name")?.asString.orEmpty())
+        val teacher = input(AppStrings.t(lang, "teacher"), existing?.get("teacher")?.asString.orEmpty())
+        val room = input(AppStrings.t(lang, "room"), existing?.get("room")?.asString.orEmpty())
+        val url = input(
+            AppStrings.t(lang, "urlHint"),
+            existing?.get("url")?.asString.orEmpty(),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        )
+        val note = input(AppStrings.t(lang, "noteHint"), existing?.get("note")?.asString.orEmpty())
+        val fields = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            listOf(name, teacher, room, url, note).forEach { addView(it) }
+        }
+        val builder = AlertDialog.Builder(requireContext())
+            .setTitle(existing?.get("name")?.asString ?: AppStrings.t(lang, "add"))
+            .setView(fields)
+            .setPositiveButton(AppStrings.t(lang, "save"), null)
+            .setNegativeButton(AppStrings.t(lang, "cancel"), null)
+        if (existing != null) {
+            builder.setNeutralButton(AppStrings.t(lang, "delete")) { _, _ ->
+                deleteSubject(store, config, schedule, existing)
+            }
+        }
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val subjectName = name.text?.toString()?.trim().orEmpty()
+                val subjectUrl = url.text?.toString()?.trim().orEmpty()
+                if (subjectName.isBlank()) {
+                    name.error = AppStrings.t(lang, "subjectName")
+                    return@setOnClickListener
+                }
+                if (subjectUrl.isNotBlank() &&
+                    !subjectUrl.startsWith("https://", true) &&
+                    !subjectUrl.startsWith("http://", true)
+                ) {
+                    url.error = AppStrings.t(lang, "invalidUrl")
+                    return@setOnClickListener
+                }
+                val subjects = schedule.getAsJsonArray("subjects")
+                    ?: JsonArray().also { schedule.add("subjects", it) }
+                val subject = existing ?: JsonObject().apply {
+                    addProperty("id", java.util.UUID.randomUUID().toString())
+                    addProperty("color", ThemePalettes.accentColor(store.accent))
+                    subjects.add(this)
+                }
+                subject.addProperty("name", subjectName)
+                subject.addProperty("teacher", teacher.text?.toString()?.trim().orEmpty())
+                subject.addProperty("room", room.text?.toString()?.trim().orEmpty())
+                subject.addProperty("url", subjectUrl)
+                subject.addProperty("note", note.text?.toString()?.trim().orEmpty())
+                if (existing != null && !subjects.contains(existing)) subjects.add(existing)
+                val subjectId = subject.get("id")?.asString ?: subjectName
+                val extras = store.getSubjectExtras()
+                val extra = extras[subjectId] ?: SubjectExtra()
+                extra.url = subjectUrl.takeIf { it.isNotBlank() }
+                extra.notes = note.text?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                extras[subjectId] = extra
+                store.saveSubjectExtras(extras)
+                saveSchedule(store, config, "subjectsUpdated")
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun deleteSubject(store: ConfigStore, config: JsonObject, schedule: JsonObject, subject: JsonObject) {
+        val id = subject.get("id")?.takeIf { it.isJsonPrimitive }?.asString
+            ?: subject.get("name")?.takeIf { it.isJsonPrimitive }?.asString
+            ?: return
+        val oldSubjects = schedule.getAsJsonArray("subjects") ?: JsonArray()
+        val keptSubjects = JsonArray()
+        oldSubjects.forEach { element ->
+            val candidateId = if (element.isJsonObject) {
+                element.asJsonObject.get("id")?.asString ?: element.asJsonObject.get("name")?.asString
+            } else null
+            if (candidateId != id) keptSubjects.add(element)
+        }
+        schedule.add("subjects", keptSubjects)
+        listOf("timetable", "timetableB").forEach { key ->
+            val timetable = schedule.getAsJsonObject(key) ?: return@forEach
+            timetable.entrySet().forEach { (_, planElement) ->
+                if (planElement.isJsonArray) {
+                    val plan = planElement.asJsonArray
+                    for (index in 0 until plan.size()) {
+                        if (plan[index].isJsonPrimitive && plan[index].asString == id) plan.set(index, JsonNull.INSTANCE)
+                    }
+                }
+            }
+        }
+        store.getSubjectExtras().also { extras ->
+            extras.remove(id)
+            store.saveSubjectExtras(extras)
+        }
+        store.getSubjectAttendance().also { attendance ->
+            attendance.remove(id)
+            store.saveSubjectAttendance(attendance)
+        }
+        saveSchedule(store, config, "subjectsUpdated")
+    }
+
+    private fun editBellTimes() {
+        val store = (activity as? MainActivity)?.store ?: return
+        val config = store.rawConfig ?: return showNoConfig()
+        val schedule = config.getAsJsonObject("schedule") ?: return showNoConfig()
+        val slots = schedule.getAsJsonArray("slots") ?: JsonArray()
+        if (slots.size() == 0) return showNoConfig()
+        val editedTimes = MutableList(slots.size()) { index ->
+            val slot = slots[index].takeIf { it.isJsonObject }?.asJsonObject
+            (slot?.get("start")?.asString.orEmpty()) to (slot?.get("end")?.asString.orEmpty())
+        }
+
+        fun editSlot(index: Int) {
+            if (index >= slots.size()) {
+                slots.forEachIndexed { slotIndex, element ->
+                    if (element.isJsonObject) {
+                        element.asJsonObject.addProperty("start", editedTimes[slotIndex].first)
+                        element.asJsonObject.addProperty("end", editedTimes[slotIndex].second)
+                    }
+                }
+                schedule.add("slots", slots)
+                saveSchedule(store, config, "timetableUpdated")
+                return
+            }
+            val slot = slots[index].takeIf { it.isJsonObject }?.asJsonObject ?: run {
+                editSlot(index + 1)
+                return
+            }
+            val start = TextInputEditText(requireContext()).apply {
+                hint = "08:30"
+                setText(editedTimes[index].first)
+            }
+            val end = TextInputEditText(requireContext()).apply {
+                hint = "09:15"
+                setText(editedTimes[index].second)
+            }
+            val fields = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(24), dp(8), dp(24), 0)
+                addView(start)
+                addView(end)
+            }
+            val number = slot.get("slot")?.asInt ?: index + 1
+            AlertDialog.Builder(requireContext())
+                .setTitle("#$number")
+                .setView(fields)
+                .setPositiveButton(AppStrings.t(store.language, "save")) { _, _ ->
+                    val startTime = runCatching { LocalTime.parse(start.text?.toString()?.trim()) }.getOrNull()
+                    val endTime = runCatching { LocalTime.parse(end.text?.toString()?.trim()) }.getOrNull()
+                    if (startTime == null || endTime == null || !endTime.isAfter(startTime)) {
+                        Toast.makeText(requireContext(), AppStrings.t(store.language, "invalidTime"), Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    editedTimes[index] = startTime.toString().take(5) to endTime.toString().take(5)
+                    editSlot(index + 1)
+                }
+                .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+                .show()
+        }
+        editSlot(0)
+    }
+
+    private fun pickExceptionDate() {
+        val store = (activity as? MainActivity)?.store ?: return
+        val today = LocalDate.now()
+        DatePickerDialog(
+            requireContext(),
+            { _, year, month, dayOfMonth -> editDateException(store, LocalDate.of(year, month + 1, dayOfMonth)) },
+            today.year,
+            today.monthValue - 1,
+            today.dayOfMonth
+        ).show()
+    }
+
+    private fun editDateException(store: ConfigStore, date: LocalDate) {
+        val config = store.rawConfig ?: return showNoConfig()
+        val schedule = config.getAsJsonObject("schedule") ?: return showNoConfig()
+        val overrides = schedule.getAsJsonObject("overrides") ?: JsonObject()
+        val iso = date.toString()
+        val existing = overrides.getAsJsonObject(iso)
+        val labels = arrayOf(
+            AppStrings.t(store.language, "dayOffSwitch"),
+            AppStrings.t(store.language, "editLessons"),
+            AppStrings.t(store.language, "resetDateOverride")
+        )
+        AlertDialog.Builder(requireContext())
+            .setTitle(AppStrings.fullDate(store.language, date))
+            .setItems(labels) { _, action ->
+                when (action) {
+                    0 -> {
+                        overrides.add(iso, JsonObject().apply {
+                            addProperty("isDayOff", true)
+                            add("slots", JsonObject())
+                        })
+                        schedule.add("overrides", overrides)
+                        saveSchedule(store, config, "timetableUpdated")
+                    }
+                    1 -> editExceptionSlot(store, config, schedule, overrides, iso, existing)
+                    2 -> {
+                        overrides.remove(iso)
+                        schedule.add("overrides", overrides)
+                        saveSchedule(store, config, "timetableUpdated")
+                    }
+                }
+            }
+            .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+            .show()
+    }
+
+    private fun editExceptionSlot(
+        store: ConfigStore,
+        config: JsonObject,
+        schedule: JsonObject,
+        overrides: JsonObject,
+        iso: String,
+        existing: JsonObject?
+    ) {
+        val slots = schedule.getAsJsonArray("slots") ?: JsonArray()
+        if (slots.size() == 0) return showNoConfig()
+        val labels = slots.mapIndexed { index, element ->
+            val slot = element.takeIf { it.isJsonObject }?.asJsonObject
+            val number = slot?.get("slot")?.asInt ?: index + 1
+            val times = "${slot?.get("start")?.asString.orEmpty()}–${slot?.get("end")?.asString.orEmpty()}"
+            "#$number · $times"
+        }.toTypedArray()
+        AlertDialog.Builder(requireContext())
+            .setTitle(AppStrings.t(store.language, "editLessons"))
+            .setItems(labels) { _, index ->
+                val slot = slots[index].takeIf { it.isJsonObject }?.asJsonObject ?: return@setItems
+                val slotNumber = slot.get("slot")?.asInt ?: index + 1
+                val subjects = schedule.getAsJsonArray("subjects") ?: JsonArray()
+                val options = subjects.mapNotNull { element ->
+                    if (element.isJsonObject) {
+                        val subject = element.asJsonObject
+                        val id = subject.get("id")?.asString ?: subject.get("name")?.asString ?: return@mapNotNull null
+                        val name = subject.get("name")?.asString ?: id
+                        id to name
+                    } else null
+                }
+                val choices = (options.map { it.second } + AppStrings.t(store.language, "cancelLesson")).toTypedArray()
+                AlertDialog.Builder(requireContext())
+                    .setTitle(labels[index])
+                    .setItems(choices) { _, choice ->
+                        val updated = existing?.deepCopy() ?: JsonObject()
+                        updated.addProperty("isDayOff", false)
+                        val slotOverrides = updated.getAsJsonObject("slots") ?: JsonObject()
+                        val slotOverride = JsonObject()
+                        if (choice == options.size) {
+                            slotOverride.addProperty("cancelled", true)
+                        } else {
+                            val (id, name) = options[choice]
+                            val subject = subjects.firstOrNull {
+                                it.isJsonObject && (it.asJsonObject.get("id")?.asString ?: it.asJsonObject.get("name")?.asString) == id
+                            }?.asJsonObject
+                            slotOverride.addProperty("subjectId", id)
+                            slotOverride.addProperty("subject", name)
+                            slotOverride.addProperty("room", subject?.get("room")?.asString ?: "")
+                        }
+                        slotOverrides.add(slotNumber.toString(), slotOverride)
+                        updated.add("slots", slotOverrides)
+                        overrides.add(iso, updated)
+                        schedule.add("overrides", overrides)
+                        saveSchedule(store, config, "timetableUpdated")
+                    }
+                    .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+                    .show()
+            }
+            .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+            .show()
+    }
+
+    private fun saveSchedule(store: ConfigStore, config: JsonObject, messageKey: String) {
+        store.rawConfig = config
+        StudentPlannerWidgetProvider.requestUpdate(requireContext())
+        (activity as? MainActivity)?.refreshTabsExcept(this)
+        refresh()
+        Toast.makeText(requireContext(), AppStrings.t(store.language, messageKey), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showNoConfig() {
+        val lang = (activity as? MainActivity)?.store?.language ?: "uk"
+        Toast.makeText(requireContext(), AppStrings.t(lang, "noData"), Toast.LENGTH_SHORT).show()
     }
 
     override fun refresh() {
         val activity = activity as? MainActivity ?: return
-        val cfg = activity.store.rawConfig
-        if (cfg == null) {
-            currentView?.text = getString(R.string.no_data)
-            nextView?.text = ""
-            return
+        val view = view ?: return
+        val store = activity.store
+        val lang = store.language
+        val today = LocalDate.now()
+        val selected = store.scheduleDate ?: today
+        val isToday = selected == today
+        val day = ScheduleEngine.resolve(store, selected)
+
+        val header = view.findViewById<TextView>(R.id.schedule_header)
+        val dateLabel = view.findViewById<TextView>(R.id.schedule_date)
+        val summary = view.findViewById<TextView>(R.id.day_summary)
+        val currentView = view.findViewById<TextView>(R.id.current_lesson)
+        val nextView = view.findViewById<TextView>(R.id.next_lesson)
+        val container = view.findViewById<LinearLayout>(R.id.lessons_container)
+        val todayButton = view.findViewById<MaterialButton>(R.id.btn_today)
+
+        val group = store.profileString("group")
+        view.findViewById<MaterialButton>(R.id.btn_prev_day).contentDescription = AppStrings.t(lang, "prevDay")
+        view.findViewById<MaterialButton>(R.id.btn_next_day).contentDescription = AppStrings.t(lang, "nextDay")
+        view.findViewById<MaterialButton>(R.id.btn_edit_timetable).text = AppStrings.t(lang, "editTimetable")
+        view.findViewById<MaterialButton>(R.id.btn_manage_subjects).text = AppStrings.t(lang, "manageSubjects")
+        view.findViewById<MaterialButton>(R.id.btn_edit_bell_times).text = AppStrings.t(lang, "editBellTimes")
+        view.findViewById<MaterialButton>(R.id.btn_edit_exceptions).text = AppStrings.t(lang, "editExceptions")
+        header.text = if (group.isBlank()) AppStrings.t(lang, "tabSchedule") else "$group · ${AppStrings.t(lang, "tabSchedule")}"
+        dateLabel.text = AppStrings.fullDate(lang, selected)
+        todayButton.text = AppStrings.t(lang, "today")
+        todayButton.isEnabled = !isToday
+        todayButton.alpha = if (isToday) 0.5f else 1f
+
+        val minutes = day.lessons.sumOf { Duration.between(it.start, it.end).toMinutes() }
+        val hours = String.format(AppStrings.locale(lang), "%.1f", minutes / 60.0)
+        summary.text = if (day.lessons.isEmpty()) {
+            AppStrings.t(lang, if (day.isSchoolDay) "noLessonsDay" else "dayOff")
+        } else {
+            "${day.lessons.size} ${AppStrings.t(lang, "statsLessons").lowercase(AppStrings.locale(lang))} · " +
+                "$hours ${AppStrings.t(lang, "statsHours").lowercase(AppStrings.locale(lang))}"
         }
-        val schedule = cfg.getAsJsonObject("schedule") ?: return
-        val slots = schedule.getAsJsonArray("slots") ?: return
-        val now = LocalTime.now()
-        val fmt = DateTimeFormatter.ofPattern("HH:mm")
 
-        var current: String? = null
-        var next: String? = null
-
-        val subjects = schedule.getAsJsonArray("subjects")
-        val subjectById = subjects?.mapNotNull { element ->
-            if (!element.isJsonObject) null else {
-                val json = element.asJsonObject
-                (json.get("id")?.asString ?: json.get("name")?.asString.orEmpty()) to json
+        if (!isToday) {
+            currentView.visibility = View.GONE
+            nextView.visibility = View.GONE
+        } else {
+            currentView.visibility = View.VISIBLE
+            nextView.visibility = View.VISIBLE
+            val now = LocalTime.now()
+            val current = ScheduleEngine.currentLesson(day, now)
+            val next = ScheduleEngine.nextLesson(day, now)
+            val activeBreak = ScheduleEngine.activeBreak(day, now)
+            val accent = accentColor()
+            currentView.setTextColor(accent)
+            currentView.text = when {
+                current != null -> AppStrings.t(lang, "widgetNow", lessonText(current, lang, store))
+                activeBreak != null -> AppStrings.t(
+                    lang, "widgetBreak",
+                    AppStrings.time(lang, activeBreak.start.hour, activeBreak.start.minute, store.use12Hour),
+                    AppStrings.time(lang, activeBreak.end.hour, activeBreak.end.minute, store.use12Hour)
+                )
+                !day.isSchoolDay -> AppStrings.t(lang, "widgetDayOff")
+                day.lessons.isEmpty() -> AppStrings.t(lang, "widgetNoLessons")
+                else -> AppStrings.t(lang, "widgetFree")
             }
-        }?.toMap().orEmpty()
-        val dayOfWeek = LocalDate.now().dayOfWeek.value % 7
-        val daySlots = schedule.getAsJsonObject("timetable")?.getAsJsonArray(dayOfWeek.toString())
-        val settings = cfg.getAsJsonObject("settings")
-        val layout = settings?.getAsJsonObject("layout")
-        val showRooms = layout?.get("showRooms")?.asBoolean ?: true
-        val showTeachers = layout?.get("showTeachers")?.asBoolean ?: false
-
-        for (i in 0 until slots.size()) {
-            val slot = slots[i].asJsonObject
-            val start = LocalTime.parse(slot.get("start").asString, fmt)
-            val end = LocalTime.parse(slot.get("end").asString, fmt)
-            val id = if (daySlots != null && i < daySlots.size()) {
-                daySlots[i].takeUnless { it.isJsonNull }?.asString
-            } else null
-            val subject = id?.let { subjectById[it] }
-            val name = subject?.get("name")?.asString ?: "Заняття ${i + 1}"
-            val details = listOfNotNull(
-                if (showRooms) subject?.get("room")?.asString?.takeIf { it.isNotBlank() } else null,
-                if (showTeachers) subject?.get("teacher")?.asString?.takeIf { it.isNotBlank() } else null
-            ).joinToString(" · ")
-            val label = "$name  ${slot.get("start").asString}–${slot.get("end").asString}" +
-                if (details.isNotBlank()) " · $details" else ""
-            if (!now.isBefore(start) && now.isBefore(end)) {
-                current = label
-            } else if (now.isBefore(start) && next == null) {
-                next = label
+            nextView.text = when {
+                current != null -> AppStrings.t(
+                    lang, "widgetNext",
+                    next?.let { lessonText(it, lang, store) } ?: AppStrings.t(lang, "widgetEndOfDay")
+                )
+                next != null -> AppStrings.t(lang, "widgetNext", lessonText(next, lang, store))
+                else -> AppStrings.t(lang, "widgetEndOfDay")
             }
         }
-        val breaks = schedule.getAsJsonArray("breaks")
-        val inBreak = breaks?.any { element ->
-            if (!element.isJsonObject) false else {
-                val breakJson = element.asJsonObject
-                val start = breakJson.get("start")?.asString?.let { LocalTime.parse(it, fmt) }
-                val end = breakJson.get("end")?.asString?.let { LocalTime.parse(it, fmt) }
-                start != null && end != null && !now.isBefore(start) && now.isBefore(end)
+
+        container.removeAllViews()
+        if (day.lessons.isEmpty()) {
+            container.addView(placeholderRow(AppStrings.t(lang, if (day.isSchoolDay) "noLessonsDay" else "dayOff")))
+        } else {
+            val now = LocalTime.now()
+            day.lessons.forEachIndexed { index, lesson ->
+                val isCurrent = isToday && !now.isBefore(lesson.start) && now.isBefore(lesson.end)
+                container.addView(
+                    lessonRow(lesson, isCurrent, store) {
+                        val subject = lesson.subjectId?.let { ScheduleEngine.subjects(store)[it] }
+                        if (subject != null) {
+                            editSubjectLink(
+                                lesson.subjectId ?: "",
+                                lesson.name,
+                                store.getSubjectExtras()[lesson.subjectId ?: ""],
+                                subject
+                            )
+                        }
+                    }
+                )
+                if (index < day.lessons.size - 1) {
+                    val nextLesson = day.lessons[index + 1]
+                    val brk = day.breaks.firstOrNull {
+                        !it.start.isBefore(lesson.end) && !it.end.isAfter(nextLesson.start)
+                    }
+                    if (brk != null) {
+                        val label = AppStrings.t(
+                            lang, "widgetBreak",
+                            AppStrings.time(lang, brk.start.hour, brk.start.minute, store.use12Hour),
+                            AppStrings.time(lang, brk.end.hour, brk.end.minute, store.use12Hour)
+                        )
+                        container.addView(breakRow(label))
+                    }
+                }
             }
-        } ?: false
-        currentView?.text = if (current != null) "Зараз: $current" else if (inBreak) "Зараз: перерва" else "Зараз: вільний час"
-        nextView?.text = if (next != null) "Далі: $next" else "Далі: кінець дня"
-        header?.text = cfg.getAsJsonObject("profile")?.get("group")?.asString ?: "Розклад"
-        renderSubjectLinks(subjects, activity.store.getSubjectExtras())
+        }
+
+        renderSubjectLinks(store, lang, view.findViewById(R.id.subject_links))
+        StudentPlannerWidgetProvider.requestUpdate(requireContext())
     }
 
-    private fun renderSubjectLinks(subjects: com.google.gson.JsonArray?, extras: Map<String, SubjectExtra>) {
-        val container = subjectLinks ?: return
+    private fun lessonText(lesson: Lesson, lang: String, store: ConfigStore): String {
+        val details = mutableListOf<String>()
+        if (store.showRooms && lesson.room.isNotBlank()) details.add(lesson.room)
+        if (store.showTeachers && lesson.teacher.isNotBlank()) details.add(lesson.teacher)
+        val suffix = if (details.isEmpty()) "" else " · ${details.joinToString(" · ")}"
+        return "${lesson.name}$suffix"
+    }
+
+    private fun lessonRow(lesson: Lesson, isCurrent: Boolean, store: ConfigStore, onClick: () -> Unit): View {
+        val context = requireContext()
+        val lang = store.language
+        val accent = accentColor()
+        val surface = surfaceColor()
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = WidgetBackground.cardDrawable(
+                ThemePalettes.toHex(if (isCurrent) ColorUtils.blendARGB(surface, accent, 0.14f) else surface),
+                WidgetBackground.radiusDp(store.cardRadius)
+            )
+        }
+        val bar = View(context).apply {
+            setBackgroundColor(accent)
+        }
+        row.addView(bar, LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            marginEnd = dp(10)
+        })
+        val timeColumn = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val start = AppStrings.time(lang, lesson.start.hour, lesson.start.minute, store.use12Hour)
+        val end = AppStrings.time(lang, lesson.end.hour, lesson.end.minute, store.use12Hour)
+        timeColumn.addView(TextView(context).apply {
+            text = start
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(if (isCurrent) accent else onSurfaceColor())
+        })
+        timeColumn.addView(TextView(context).apply {
+            text = end
+            textSize = 11f
+            setTextColor(secondaryColor())
+        })
+        row.addView(timeColumn, LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(10)
+        })
+
+        val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        info.addView(TextView(context).apply {
+            text = lesson.name
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(if (isCurrent) accent else onSurfaceColor())
+        })
+        val details = mutableListOf<String>()
+        if (store.showRooms && lesson.room.isNotBlank()) details.add(lesson.room)
+        if (store.showTeachers && lesson.teacher.isNotBlank()) details.add(lesson.teacher)
+        if (lesson.isOverride) details.add("!")
+        if (details.isNotEmpty()) {
+            info.addView(TextView(context).apply {
+                text = details.joinToString(" · ")
+                textSize = 12f
+                setTextColor(secondaryColor())
+            })
+        }
+        row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        if (isCurrent) {
+            row.addView(TextView(context).apply {
+                text = "▶"
+                textSize = 14f
+                setTextColor(accent)
+            })
+        }
+        row.setOnClickListener { onClick() }
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.bottomMargin = dp(6)
+        row.layoutParams = params
+        return row
+    }
+
+    private fun placeholderRow(text: String): View = TextView(requireContext()).apply {
+        this.text = text
+        textSize = 14f
+        setTextColor(secondaryColor())
+        setPadding(dp(4), dp(12), dp(4), dp(12))
+    }
+
+    private fun breakRow(text: String): View = TextView(requireContext()).apply {
+        this.text = text
+        textSize = 11f
+        setTextColor(secondaryColor())
+        setPadding(dp(16), dp(2), dp(4), dp(8))
+    }
+
+    private fun renderSubjectLinks(store: ConfigStore, lang: String, container: LinearLayout?) {
+        container ?: return
         container.removeAllViews()
-        subjects?.forEach { element ->
+        val subjects = store.rawConfig?.let { cfg ->
+            cfg.getAsJsonObject("schedule")?.let { schedule ->
+                if (schedule.has("subjects") && schedule.get("subjects").isJsonArray) {
+                    schedule.getAsJsonArray("subjects")
+                } else null
+            }
+        } ?: return
+        val extras = store.getSubjectExtras()
+        subjects.forEach { element ->
             if (!element.isJsonObject) return@forEach
             val subject = element.asJsonObject
             val id = subject.get("id")?.asString ?: subject.get("name")?.asString.orEmpty()
+            if (id.isBlank()) return@forEach
             val name = subject.get("name")?.asString ?: id
             val extra = extras[id]
             val url = extra?.url?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
@@ -119,8 +741,8 @@ class ScheduleFragment : Fragment(), Refreshable {
             val room = subject.get("room")?.asString.orEmpty()
             val row = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(12, 8, 4, 8)
-                setBackgroundColor(0x11000000)
+                setPadding(dp(12), dp(8), dp(4), dp(8))
+                setBackgroundColor(surfaceColor())
             }
             val details = TextView(requireContext()).apply {
                 text = buildString {
@@ -129,20 +751,23 @@ class ScheduleFragment : Fragment(), Refreshable {
                     if (note.isNotBlank()) append("\n$note")
                     if (url != null) append("\n↗ $url")
                 }
-                setPadding(0, 8, 8, 8)
-                textSize = 14f
+                setPadding(0, dp(6), dp(8), dp(6))
+                textSize = 13f
                 if (url != null) {
                     setOnClickListener {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     }
                 }
             }
             row.addView(details, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(MaterialButton(requireContext()).apply {
-                text = "Змінити"
+                text = AppStrings.t(lang, "edit")
+                textSize = 11f
                 setOnClickListener { editSubjectLink(id, name, extra, subject) }
             })
-            container.addView(row)
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            params.bottomMargin = dp(6)
+            container.addView(row, params)
         }
     }
 
@@ -152,31 +777,32 @@ class ScheduleFragment : Fragment(), Refreshable {
         extra: SubjectExtra?,
         subject: com.google.gson.JsonObject
     ) {
+        val lang = (activity as? MainActivity)?.store?.language ?: "uk"
         val urlInput = TextInputEditText(requireContext()).apply {
-            hint = "https://…"
+            hint = AppStrings.t(lang, "urlHint")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setText(extra?.url ?: subject.get("url")?.asString.orEmpty())
         }
         val noteInput = TextInputEditText(requireContext()).apply {
-            hint = "Нотатка або аудиторія"
+            hint = AppStrings.t(lang, "noteHint")
             setText(extra?.notes ?: subject.get("note")?.asString.orEmpty())
         }
         val fields = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 8, 24, 0)
+            setPadding(dp(24), dp(8), dp(24), 0)
             addView(urlInput)
             addView(noteInput)
         }
         AlertDialog.Builder(requireContext())
             .setTitle(subjectName)
             .setView(fields)
-            .setPositiveButton("Зберегти") { _, _ ->
+            .setPositiveButton(AppStrings.t(lang, "save")) { _, _ ->
                 val url = urlInput.text?.toString()?.trim().orEmpty()
                 if (url.isNotEmpty() && !url.startsWith("https://", true) && !url.startsWith("http://", true)) {
-                    Toast.makeText(requireContext(), "Посилання має починатися з http:// або https://", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), AppStrings.t(lang, "invalidUrl"), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                val store = (activity as MainActivity).store
+                val store = (activity as? MainActivity)?.store ?: return@setPositiveButton
                 val extras = store.getSubjectExtras()
                 val updated = extras[subjectId] ?: SubjectExtra()
                 updated.url = url.takeIf { it.isNotBlank() }
@@ -187,7 +813,28 @@ class ScheduleFragment : Fragment(), Refreshable {
                 refresh()
                 StudentPlannerWidgetProvider.requestUpdate(requireContext())
             }
-            .setNegativeButton("Скасувати", null)
+            .setNegativeButton(AppStrings.t(lang, "cancel"), null)
             .show()
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun themeColor(attr: Int): Int {
+        val typed = TypedValue()
+        requireContext().theme.resolveAttribute(attr, typed, true)
+        return if (typed.resourceId != 0) {
+            ContextCompat.getColor(requireContext(), typed.resourceId)
+        } else {
+            typed.data
+        }
+    }
+
+    private fun accentColor(): Int = themeColor(com.google.android.material.R.attr.colorPrimary)
+
+    private fun surfaceColor(): Int = themeColor(com.google.android.material.R.attr.colorSurfaceVariant)
+
+    private fun onSurfaceColor(): Int = themeColor(com.google.android.material.R.attr.colorOnSurface)
+
+    private fun secondaryColor(): Int = themeColor(android.R.attr.textColorSecondary)
 }

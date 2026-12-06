@@ -10,6 +10,7 @@
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/grades_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/tab_grades"
@@ -34,10 +35,12 @@
             android:text="Ціль: —" />
 
         <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/layout_gpa_target"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:hint="@string/gpa_target">
+
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/input_gpa_target"
                 android:layout_width="match_parent"
@@ -46,6 +49,7 @@
         </com.google.android.material.textfield.TextInputLayout>
 
         <TextView
+            android:id="@+id/attendance_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -62,10 +66,12 @@
             android:text="Відвідано: 0 / Пропусків: 0" />
 
         <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/layout_attendance_limit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:hint="@string/attendance_safe_limit">
+
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/input_attendance_limit"
                 android:layout_width="match_parent"
@@ -76,27 +82,28 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="12dp">
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_present"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:layout_marginEnd="8dp"
+                android:layout_weight="1"
                 android:text="+ Відвідування" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_absent"
+                style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                style="@style/Widget.Material3.Button.OutlinedButton"
                 android:text="+ Пропуск" />
         </LinearLayout>
 
         <TextView
+            android:id="@+id/exams_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
@@ -104,13 +111,12 @@
             android:textSize="16sp"
             android:textStyle="bold" />
 
-        <TextView
+        <LinearLayout
             android:id="@+id/exams_list"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Немає запланованих іспитів"
-            android:textSize="14sp" />
+            android:orientation="vertical" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_add_exam"
@@ -119,11 +125,19 @@
             android:layout_marginTop="6dp"
             android:text="+ Додати іспит" />
 
+        <TextView
+            android:id="@+id/subjects_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
         <LinearLayout
             android:id="@+id/subjects_grades"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="8dp"
             android:orientation="vertical" />
 
     </LinearLayout>

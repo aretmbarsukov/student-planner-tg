@@ -1,186 +1,768 @@
 package com.studentplanner.widget
 
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
-import android.widget.Spinner
 import android.widget.ArrayAdapter
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
+import com.google.android.material.textfield.TextInputEditText
+import java.time.LocalDate
+import java.util.Locale
 
 class DesignFragment : Fragment(), Refreshable {
 
+    private var root: LinearLayout? = null
     private var themesList: RecyclerView? = null
-    private var status: TextView? = null
-    private var heroMode: Spinner? = null
-    private var leftBlock: Spinner? = null
-    private var rightBlock: Spinner? = null
-    private var statTileSpinners = emptyList<Spinner>()
-    private var switches = emptyList<Pair<String, MaterialSwitch>>()
-    private var loading = false
-    private val heroModes = listOf("ring", "compact", "minimal_text", "hidden")
-    private val blockIds = listOf("", "timeline", "tasks", "exams", "next_day", "free_windows")
-    private val statTileIds = listOf("tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance")
+    private var preview: TextView? = null
+    private var title: TextView? = null
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        return inflater.inflate(R.layout.fragment_design, container, false)
-    }
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(R.layout.fragment_design, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        root = view.findViewById(R.id.design_container)
         themesList = view.findViewById(R.id.themes_list)
-        status = view.findViewById(R.id.import_status)
+        title = view.findViewById(R.id.design_title)
         themesList?.layoutManager = GridLayoutManager(requireContext(), 2)
-        heroMode = view.findViewById(R.id.hero_mode_spinner)
-        leftBlock = view.findViewById(R.id.left_block_spinner)
-        rightBlock = view.findViewById(R.id.right_block_spinner)
-        heroMode?.adapter = adapter(listOf("Повний + кільце", "Компактна смуга", "Мінімальний текст", "Приховати"))
-        leftBlock?.adapter = adapter(listOf("Ліва колонка: немає", "Ліва: розклад", "Ліва: завдання", "Ліва: іспити", "Ліва: наступний день", "Ліва: вільні вікна"))
-        rightBlock?.adapter = adapter(listOf("Права колонка: немає", "Права: розклад", "Права: завдання", "Права: іспити", "Права: наступний день", "Права: вільні вікна"))
-        statTileSpinners = listOf(
-            view.findViewById(R.id.stat_tile_one),
-            view.findViewById(R.id.stat_tile_two),
-            view.findViewById(R.id.stat_tile_three)
-        )
-        val statLabels = listOf("Завдання", "Іспити", "Навантаження", "Серія", "Занять лишилось", "Середній бал", "Відвідування")
-        statTileSpinners.forEach { spinner -> spinner.adapter = adapter(statLabels) }
-        switches = listOf(
-            "showStatsRow" to view.findViewById(R.id.stats_row_switch),
-            "showBreaks" to view.findViewById(R.id.show_breaks_switch),
-            "showRooms" to view.findViewById(R.id.show_rooms_switch),
-            "showTeachers" to view.findViewById(R.id.show_teachers_switch),
-            "showFooter" to view.findViewById(R.id.show_footer_switch)
-        )
-        val changed = { if (!loading) persistLayout() }
-        heroMode?.onItemSelectedListener = selectionListener { changed() }
-        leftBlock?.onItemSelectedListener = selectionListener { changed() }
-        rightBlock?.onItemSelectedListener = selectionListener { changed() }
-        statTileSpinners.forEach { spinner -> spinner.onItemSelectedListener = selectionListener { changed() } }
-        switches.forEach { (_, toggle) -> toggle.setOnCheckedChangeListener { _, _ -> changed() } }
-
-        view.findViewById<MaterialButton>(R.id.btn_import_clipboard).setOnClickListener {
-            (activity as? MainActivity)?.importFromClipboard()
-            status?.text = "Спроба імпорту з буфера…"
-        }
-        view.findViewById<MaterialButton>(R.id.btn_import_file).setOnClickListener {
-            (activity as? MainActivity)?.importFromFile()
-        }
-        view.findViewById<MaterialButton>(R.id.btn_share_preset).setOnClickListener {
-            (activity as? MainActivity)?.sharePreset()
-        }
         refresh()
     }
 
     override fun refresh() {
         val activity = activity as? MainActivity ?: return
-        val current = activity.store.themeId
+        val store = activity.store
+        val lang = store.language
+        title?.text = AppStrings.t(lang, "tabDesign")
+        renderThemes(store, lang)
+        buildSettings(store, lang)
+    }
+
+    // ------------------------------------------------------------------
+    // Theme grid
+    // ------------------------------------------------------------------
+
+    private fun renderThemes(store: ConfigStore, lang: String) {
+        val current = store.themeId
         themesList?.adapter = object : RecyclerView.Adapter<ThemeVH>() {
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ThemeVH {
                 val card = MaterialCardView(parent.context).apply {
                     layoutParams = ViewGroup.MarginLayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).also {
-                        it.setMargins(8, 8, 8, 8)
-                    }
-                    radius = 16f
-                    cardElevation = 2f
-                    setContentPadding(24, 24, 24, 24)
+                    ).also { it.setMargins(dp(4), dp(4), dp(4), dp(4)) }
+                    radius = dp(14).toFloat()
+                    cardElevation = 0f
+                    setContentPadding(dp(12), dp(12), dp(12), dp(12))
                 }
-                val tv = TextView(parent.context).apply {
-                    textSize = 13f
-                    setTextColor(Color.WHITE)
+                val box = LinearLayout(parent.context).apply { orientation = LinearLayout.VERTICAL }
+                val name = TextView(parent.context).apply {
+                    textSize = 12f
+                    setTypeface(typeface, Typeface.BOLD)
                 }
-                card.addView(tv)
-                return ThemeVH(card, tv)
+                val dots = TextView(parent.context).apply {
+                    textSize = 14f
+                    letterSpacing = 0.1f
+                }
+                box.addView(name)
+                box.addView(dots)
+                card.addView(box)
+                return ThemeVH(card, name, dots)
             }
+
             override fun getItemCount() = ThemePalettes.ALL.size
+
             override fun onBindViewHolder(holder: ThemeVH, position: Int) {
-                val t = ThemePalettes.ALL[position]
-                holder.tv.text = t.name
-                holder.card.setCardBackgroundColor(Color.parseColor(t.accent))
-                holder.card.strokeWidth = if (t.id == current) 6 else 0
+                val palette = ThemePalettes.ALL[position]
+                val textColor = if (ThemePalettes.isDark(palette.background)) Color.WHITE else Color.parseColor("#111214")
+                holder.name.text = palette.name
+                holder.name.setTextColor(textColor)
+                holder.dots.text = "● ● ●"
+                holder.dots.setTextColor(Color.parseColor(palette.accent))
+                holder.card.setCardBackgroundColor(Color.parseColor(palette.background))
+                holder.card.strokeWidth = if (palette.id == current) dp(3) else dp(1)
+                holder.card.strokeColor = if (palette.id == current) {
+                    Color.parseColor(palette.accent)
+                } else {
+                    Color.parseColor(palette.border)
+                }
                 holder.card.setOnClickListener {
-                    activity.store.themeId = t.id
-                    persistLayout()
-                    StudentPlannerWidgetProvider.requestUpdate(requireContext())
-                    notifyDataSetChanged()
+                    store.themeId = palette.id
+                    onSettingChanged(store, rebuild = true)
                 }
             }
         }
-        restoreLayout()
-        status?.text = if (activity.store.rawConfig != null) "Конфігурацію завантажено" else getString(R.string.no_data)
     }
 
-    private fun adapter(labels: List<String>) = ArrayAdapter(
-        requireContext(),
-        android.R.layout.simple_spinner_item,
-        labels
-    ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    class ThemeVH(val card: MaterialCardView, val name: TextView, val dots: TextView) :
+        RecyclerView.ViewHolder(card)
 
-    private fun selectionListener(onChange: () -> Unit) =
-        object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(
-                parent: android.widget.AdapterView<*>?,
-                view: android.view.View?,
-                position: Int,
-                id: Long
-            ) = onChange()
-        }
+    // ------------------------------------------------------------------
+    // Settings UI
+    // ------------------------------------------------------------------
 
-    private fun restoreLayout() {
-        val cfg = (activity as? MainActivity)?.store?.rawConfig
-        val settings = cfg?.getAsJsonObject("settings")
-        val layout = settings?.getAsJsonObject("layout")
-        loading = true
-        heroMode?.setSelection(heroModes.indexOf(layout?.get("heroMode")?.asString).coerceAtLeast(0))
-        fun firstBlock(key: String) = layout?.getAsJsonArray(key)?.firstOrNull()?.asString ?: ""
-        leftBlock?.setSelection(blockIds.indexOf(firstBlock("leftBlocks")).coerceAtLeast(0))
-        rightBlock?.setSelection(blockIds.indexOf(firstBlock("rightBlocks")).coerceAtLeast(0))
-        val savedTiles = layout?.getAsJsonArray("statTiles")?.mapNotNull { it.asString }
-            ?: listOf("tasks", "exams", "load")
-        statTileSpinners.forEachIndexed { index, spinner ->
-            spinner.setSelection(statTileIds.indexOf(savedTiles.getOrElse(index) { statTileIds[index] }).coerceAtLeast(0))
-        }
-        switches.forEach { (key, toggle) ->
-            toggle.isChecked = layout?.get(key)?.asBoolean ?: (key != "showTeachers")
-        }
-        loading = false
-    }
+    private fun buildSettings(store: ConfigStore, lang: String) {
+        val container = root ?: return
+        container.removeAllViews()
 
-    private fun persistLayout() {
-        val activity = activity as? MainActivity ?: return
-        val cfg = activity.store.rawConfig ?: JsonObject()
-        val settings = cfg.getAsJsonObject("settings") ?: JsonObject().also { cfg.add("settings", it) }
-        val layout = JsonObject()
-        layout.addProperty("heroMode", heroModes.getOrElse(heroMode?.selectedItemPosition ?: 0) { "ring" })
-        val left = blockIds.getOrElse(leftBlock?.selectedItemPosition ?: 0) { "" }
-        val right = blockIds.getOrElse(rightBlock?.selectedItemPosition ?: 0) { "" }
-        layout.add("leftBlocks", JsonArray().apply { if (left.isNotEmpty()) add(left) })
-        layout.add("rightBlocks", JsonArray().apply { if (right.isNotEmpty() && right != left) add(right) })
-        layout.add("statTiles", JsonArray().apply {
-            statTileSpinners.forEach { spinner ->
-                val tile = statTileIds.getOrElse(spinner.selectedItemPosition) { "tasks" }
-                if (!contains(com.google.gson.JsonPrimitive(tile))) add(tile)
-            }
+        section(container, AppStrings.t(lang, "widgetPreview"))
+        preview = TextView(requireContext()).apply {
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            textSize = 12f
+        }
+        container.addView(preview, matchWrap(dp(4)))
+        updatePreview(store, lang)
+
+        section(container, AppStrings.t(lang, "widgetSize"))
+        container.addView(chipRow(
+            sizes(lang),
+            store.widgetSizePreset
+        ) { value ->
+            store.widgetSizePreset = value
+            onSettingChanged(store, rebuild = true)
         })
-        switches.forEach { (key, toggle) -> layout.addProperty(key, toggle.isChecked) }
-        settings.add("layout", layout)
-        settings.addProperty("theme", activity.store.themeId)
-        cfg.add("settings", settings)
-        activity.store.rawConfig = cfg
-        StudentPlannerWidgetProvider.requestUpdate(requireContext())
+        section(container, AppStrings.t(lang, "lessonsToShow"))
+        container.addView(chipRow(
+            listOf(
+                "-1" to AppStrings.t(lang, "sizeAuto"),
+                "1" to AppStrings.t(lang, "lesson1"),
+                "2" to AppStrings.t(lang, "lesson2"),
+                "0" to AppStrings.t(lang, "lessonAll")
+            ),
+            store.lessonsPerDay.toString()
+        ) { value ->
+            store.lessonsPerDay = value.toInt()
+            onSettingChanged(store, rebuild = true)
+        })
+        container.addView(hint(container, AppStrings.t(lang, "sizeHint")))
+
+        section(container, AppStrings.t(lang, "accent"))
+        container.addView(chipRow(
+            ThemePalettes.ACCENTS.keys.map { id ->
+                id to AppStrings.t(lang, "accent" + id.replaceFirstChar { it.uppercase() })
+            },
+            store.accent
+        ) { value ->
+            store.accent = value
+            onSettingChanged(store, rebuild = true)
+        })
+
+        section(container, AppStrings.t(lang, "background"))
+        container.addView(chipRow(
+            listOf("clean" to AppStrings.t(lang, "bgClean"), "glow" to AppStrings.t(lang, "bgGlow")),
+            store.bgStyle
+        ) { value ->
+            store.bgStyle = value
+            onSettingChanged(store, rebuild = true)
+        })
+
+        section(container, AppStrings.t(lang, "backgroundPhoto"))
+        val photoActions = LinearLayout(requireContext()).apply { orientation = LinearLayout.HORIZONTAL }
+        photoActions.addView(MaterialButton(requireContext()).apply {
+            text = AppStrings.t(lang, "choosePhoto")
+            setOnClickListener { (activity as? MainActivity)?.chooseBackgroundPhoto() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        photoActions.addView(MaterialButton(requireContext(), null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = AppStrings.t(lang, "clearPhoto")
+            isEnabled = store.backgroundImageUri.isNotBlank()
+            setOnClickListener { (activity as? MainActivity)?.clearBackgroundPhoto() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        container.addView(photoActions, matchWrap(dp(4)))
+
+        section(container, AppStrings.t(lang, "cornerRadius"))
+        container.addView(chipRow(
+            listOf(
+                "sharp" to AppStrings.t(lang, "radiusSharp"),
+                "rounded" to AppStrings.t(lang, "radiusRounded"),
+                "pill" to AppStrings.t(lang, "radiusPill")
+            ),
+            store.cardRadius
+        ) { value ->
+            store.cardRadius = value
+            onSettingChanged(store, rebuild = true)
+        })
+
+        section(container, AppStrings.t(lang, "heroMode"))
+        spinnerRow(container, AppStrings.t(lang, "heroMode"), listOf(
+            "ring" to AppStrings.t(lang, "heroRing"),
+            "compact" to AppStrings.t(lang, "heroCompact"),
+            "minimal_text" to AppStrings.t(lang, "heroMinimal"),
+            "hidden" to AppStrings.t(lang, "heroHidden")
+        ), store.heroMode) { value ->
+            store.heroMode = value
+            onSettingChanged(store, rebuild = false)
+        }
+
+        switchRow(container, AppStrings.t(lang, "showStatsRow"), store.showStatsRow) { value ->
+            store.showStatsRow = value
+            onSettingChanged(store, rebuild = false)
+        }
+
+        val tileOptions = listOf(
+            "tasks" to AppStrings.t(lang, "statTasks"),
+            "exams" to AppStrings.t(lang, "statExams"),
+            "load" to AppStrings.t(lang, "statLoad"),
+            "streak" to AppStrings.t(lang, "statStreak"),
+            "lessons_left" to AppStrings.t(lang, "statLessonsLeft"),
+            "gpa" to AppStrings.t(lang, "statGpa"),
+            "attendance" to AppStrings.t(lang, "statAttendance")
+        )
+        listOf(
+            0 to AppStrings.t(lang, "tile1"),
+            1 to AppStrings.t(lang, "tile2"),
+            2 to AppStrings.t(lang, "tile3")
+        ).forEach { (index, label) ->
+            spinnerRow(container, label, tileOptions, store.statTiles.getOrElse(index) { "tasks" }) { value ->
+                val tiles = store.statTiles.toMutableList()
+                while (tiles.size < 3) tiles.add("tasks")
+                tiles[index] = value
+                store.statTiles = tiles
+                onSettingChanged(store, rebuild = false)
+            }
+        }
+
+        section(container, AppStrings.t(lang, "layoutBlocks"))
+        row(container, AppStrings.t(lang, "layoutBlocks"), blockSummary(store, lang)) {
+            manageBlocks(store, lang)
+        }
+
+        switchRow(container, AppStrings.t(lang, "showBreaks"), store.showBreaks) {
+            store.showBreaks = it; onSettingChanged(store, false)
+        }
+        switchRow(container, AppStrings.t(lang, "showRooms"), store.showRooms) {
+            store.showRooms = it; onSettingChanged(store, false)
+        }
+        switchRow(container, AppStrings.t(lang, "showTeachers"), store.showTeachers) {
+            store.showTeachers = it; onSettingChanged(store, false)
+        }
+        switchRow(container, AppStrings.t(lang, "showFooter"), store.showFooter) {
+            store.showFooter = it; onSettingChanged(store, false)
+        }
+
+        section(container, AppStrings.t(lang, "nightMode"))
+        spinnerRow(container, AppStrings.t(lang, "nightMode"), listOf(
+            "after_classes" to AppStrings.t(lang, "nightAfterClasses"),
+            "fixed_hour" to AppStrings.t(lang, "nightFixed")
+        ), store.nightModeTrigger) { value ->
+            store.nightModeTrigger = value
+            onSettingChanged(store, false)
+        }
+        numberRow(container, AppStrings.t(lang, "nightStart"), store.nightStartHour.toString()) { value ->
+            store.nightStartHour = value
+            onSettingChanged(store, false)
+        }
+        numberRow(container, AppStrings.t(lang, "morningEnd"), store.morningEndHour.toString()) { value ->
+            store.morningEndHour = value
+            onSettingChanged(store, false)
+        }
+
+        section(container, AppStrings.t(lang, "profile"))
+        editRow(container, AppStrings.t(lang, "profileName"), store.profileString("name")) {
+            editText(store, "name", AppStrings.t(lang, "profileName"), store.profileString("name"))
+        }
+        editRow(container, AppStrings.t(lang, "profileGroup"), store.profileString("group")) {
+            editText(store, "group", AppStrings.t(lang, "profileGroup"), store.profileString("group"))
+        }
+        editRow(container, AppStrings.t(lang, "profileSchool"),
+            store.profileString("institution").ifBlank { store.profileString("course") }) {
+            editText(
+                store, "institution", AppStrings.t(lang, "profileSchool"),
+                store.profileString("institution").ifBlank { store.profileString("course") }
+            )
+        }
+        editRow(container, AppStrings.t(lang, "profileDefaultRoom"), store.profileString("defaultRoom")) {
+            editText(store, "defaultRoom", AppStrings.t(lang, "profileDefaultRoom"), store.profileString("defaultRoom"))
+        }
+
+        section(container, AppStrings.t(lang, "goals"))
+        numberRow(container, AppStrings.t(lang, "weeklyTaskGoal"), store.weeklyTaskGoal.toString()) {
+            store.weeklyTaskGoal = it; onSettingChanged(store, false)
+        }
+        numberRow(container, AppStrings.t(lang, "weeklyStudyGoal"), store.weeklyStudyGoalHours.toString()) {
+            store.weeklyStudyGoalHours = it; onSettingChanged(store, false)
+        }
+        decimalRow(container, AppStrings.t(lang, "gpaTarget"),
+            if (store.gpaTarget > 0) "%.2f".format(store.gpaTarget) else "") {
+            store.gpaTarget = it; onSettingChanged(store, false)
+        }
+        numberRow(container, AppStrings.t(lang, "attendanceLimit"), store.attendanceLimit.toString()) {
+            store.attendanceLimit = it; onSettingChanged(store, false)
+        }
+
+        section(container, AppStrings.t(lang, "language"))
+        spinnerRow(container, AppStrings.t(lang, "language"), listOf(
+            "uk" to AppStrings.t(lang, "langUk"),
+            "ru" to AppStrings.t(lang, "langRu"),
+            "en" to AppStrings.t(lang, "langEn"),
+            "es" to AppStrings.t(lang, "langEs")
+        ), store.language) { value ->
+            store.language = value
+            (activity as? MainActivity)?.onLanguageChanged()
+        }
+
+        switchRow(container, AppStrings.t(lang, "use12h"), store.use12Hour) {
+            store.use12Hour = it; onSettingChanged(store, false)
+        }
+        switchRow(container, AppStrings.t(lang, "showBattery"), store.showBattery) {
+            store.showBattery = it; onSettingChanged(store, false)
+        }
+
+        section(container, AppStrings.t(lang, "debugState"))
+        spinnerRow(container, AppStrings.t(lang, "debugState"), listOf(
+            "" to AppStrings.t(lang, "debugOff"),
+            "in_lesson" to AppStrings.t(lang, "debugInLesson"),
+            "big_break" to AppStrings.t(lang, "debugBreak"),
+            "weekend_recap" to AppStrings.t(lang, "debugWeekend"),
+            "exam_tomorrow" to AppStrings.t(lang, "debugExam")
+        ), store.debugState) { value ->
+            store.debugState = value
+            onSettingChanged(store, false)
+        }
+
+        section(container, AppStrings.t(lang, "importSection"))
+        val actions = LinearLayout(requireContext()).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(MaterialButton(requireContext()).apply {
+            text = AppStrings.t(lang, "importClipboard")
+            setOnClickListener { (activity as? MainActivity)?.importFromClipboard() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        actions.addView(MaterialButton(requireContext(), null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = AppStrings.t(lang, "importFile")
+            setOnClickListener { (activity as? MainActivity)?.importFromFile() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        container.addView(actions)
+        val exportActions = LinearLayout(requireContext()).apply { orientation = LinearLayout.HORIZONTAL }
+        exportActions.addView(MaterialButton(requireContext(), null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = AppStrings.t(lang, "exportConfig")
+            setOnClickListener { (activity as? MainActivity)?.exportConfig() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        exportActions.addView(MaterialButton(requireContext(), null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = AppStrings.t(lang, "sharePreset")
+            setOnClickListener { (activity as? MainActivity)?.sharePreset() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        container.addView(exportActions, matchWrap(dp(8)))
+        container.addView(hint(container,
+            if (store.rawConfig != null) AppStrings.t(lang, "loaded") else AppStrings.t(lang, "noData")))
     }
 
-    class ThemeVH(val card: MaterialCardView, val tv: TextView) : RecyclerView.ViewHolder(card)
+    // ------------------------------------------------------------------
+    // Preview
+    // ------------------------------------------------------------------
+
+    private fun updatePreview(store: ConfigStore, lang: String) {
+        val view = preview ?: return
+        val palette = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId), store.accent)
+        val layout = store.layoutSnapshot()
+        view.setTextColor(Color.parseColor(palette.primaryText))
+        view.background = WidgetBackground.cardDrawable(palette.card, WidgetBackground.radiusDp(store.cardRadius))
+
+        val size = WidgetSizing.fromPreset(store.widgetSizePreset) ?: WidgetSizeProfile.TALL
+        val today = LocalDate.now()
+        var date = today
+        var day = ScheduleEngine.resolve(store, date)
+        if (day.lessons.isEmpty()) {
+            date = ScheduleEngine.findNextSchoolDate(store, today, 1, requireLessons = true)
+            day = ScheduleEngine.resolve(store, date)
+        }
+        val capacity = if (layout.lessonsPerDay > 0) {
+            minOf(size.lessonCapacity, layout.lessonsPerDay)
+        } else {
+            size.lessonCapacity
+        }
+        val builder = SpannableStringBuilder()
+        fun append(text: String, color: String, bold: Boolean = false, sizeSp: Float? = null) {
+            val start = builder.length
+            builder.append(text)
+            builder.setSpan(
+                ForegroundColorSpan(Color.parseColor(color)),
+                start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            if (bold) builder.setSpan(StyleSpan(Typeface.BOLD), start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (sizeSp != null) builder.setSpan(
+                android.text.style.RelativeSizeSpan(sizeSp),
+                start, builder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        val group = store.profileString("group").ifBlank { AppStrings.t(lang, "appName") }
+        append(group, palette.primaryText, true)
+        append("   ${AppStrings.shortDate(lang, date)}\n", palette.secondaryText)
+        if (layout.heroMode != "hidden") {
+            val current = if (date == today) ScheduleEngine.currentLesson(day, java.time.LocalTime.now()) else null
+            val next = if (date == today) ScheduleEngine.nextLesson(day, java.time.LocalTime.now()) else null
+            val first = current ?: next ?: day.lessons.firstOrNull()
+            if (first != null) {
+                append(lessonLine(first, store, lang), palette.accent, true, 1.15f)
+                append("\n", palette.primaryText)
+            } else {
+                append(AppStrings.t(lang, "widgetNoLessons") + "\n", palette.secondaryText)
+            }
+        }
+        if (capacity >= 2) {
+            day.lessons.take(capacity).forEach { lesson ->
+                append((if (lesson == day.lessons.firstOrNull()) "▶ " else "   ") + lessonLine(lesson, store, lang) + "\n",
+                    palette.primaryText, false, 0.95f)
+            }
+        }
+        if (size.showsStats && layout.showStatsRow) {
+            val tileNames = mapOf(
+                "tasks" to AppStrings.t(lang, "statTasks"),
+                "exams" to AppStrings.t(lang, "statExams"),
+                "load" to AppStrings.t(lang, "statLoad"),
+                "streak" to AppStrings.t(lang, "statStreak"),
+                "lessons_left" to AppStrings.t(lang, "statLessonsLeft"),
+                "gpa" to AppStrings.t(lang, "statGpa"),
+                "attendance" to AppStrings.t(lang, "statAttendance")
+            )
+            val activeTasks = store.getTasks().count { !it.done }
+            val upcomingExams = ScheduleEngine.examEntries(store).count {
+                it.grade == null && it.date != null && it.date >= today
+            }
+            val tileValues = mapOf(
+                "tasks" to activeTasks.toString(),
+                "exams" to upcomingExams.toString(),
+                "load" to day.lessons.size.toString(),
+                "streak" to ScheduleEngine.streak(store, today).toString(),
+                "lessons_left" to day.lessons.size.toString(),
+                "gpa" to (ScheduleEngine.averageGrade(store)?.let { "%.1f".format(Locale.US, it) } ?: "—"),
+                "attendance" to (ScheduleEngine.attendancePercent(store)?.let { "$it%" } ?: "—")
+            )
+            val stats = layout.statTiles.take(3).joinToString("   ") { id ->
+                "${tileNames[id] ?: id} ${tileValues[id] ?: "—"}"
+            }
+            append("$stats\n", palette.secondaryText, true, 0.9f)
+        }
+        if (size.showsBlocks) {
+            val left = layout.leftBlocks.joinToString(" · ") { blockLabel(it, lang) }
+            val right = layout.rightBlocks.joinToString(" · ") { blockLabel(it, lang) }
+            if (left.isNotEmpty()) append("${AppStrings.t(lang, "leftColumn")}: $left\n", palette.secondaryText, false, 0.85f)
+            if (right.isNotEmpty()) append("${AppStrings.t(lang, "rightColumn")}: $right\n", palette.secondaryText, false, 0.85f)
+        }
+        if (size.showsFooter && layout.showFooter) {
+            append("${AppStrings.shortDate(lang, date)} · ${day.lessons.size} ${AppStrings.t(lang, "statsLessons").lowercase(Locale.getDefault())}",
+                palette.secondaryText, false, 0.85f)
+        }
+        view.text = builder
+    }
+
+    private fun lessonLine(lesson: Lesson, store: ConfigStore, lang: String): String {
+        val start = AppStrings.time(lang, lesson.start.hour, lesson.start.minute, store.use12Hour)
+        val end = AppStrings.time(lang, lesson.end.hour, lesson.end.minute, store.use12Hour)
+        val details = mutableListOf<String>()
+        if (store.showRooms && lesson.room.isNotBlank()) details.add(lesson.room)
+        val suffix = if (details.isEmpty()) "" else " · ${details.joinToString(" · ")}"
+        return "$start–$end  ${lesson.name}$suffix"
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private fun onSettingChanged(store: ConfigStore, rebuild: Boolean) {
+        StudentPlannerWidgetProvider.requestUpdate(requireContext())
+        (activity as? MainActivity)?.refreshTabsExcept(this)
+        if (rebuild) {
+            refresh()
+        } else {
+            updatePreview(store, store.language)
+        }
+    }
+
+    private fun section(container: LinearLayout, text: String) {
+        container.addView(TextView(requireContext()).apply {
+            this.text = text
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(UiKit.onSurface(requireContext()))
+            setPadding(0, dp(22), 0, dp(6))
+        })
+    }
+
+    private fun hint(parent: ViewGroup?, text: String): TextView =
+        TextView(requireContext()).apply {
+            this.text = text
+            textSize = 11f
+            setTextColor(UiKit.secondary(requireContext()))
+            setPadding(0, dp(4), 0, dp(4))
+        }
+
+    private fun row(container: LinearLayout, label: String, value: String, onClick: () -> Unit) {
+        val row = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(UiKit.surface(requireContext()))
+            setOnClickListener { onClick() }
+        }
+        row.addView(TextView(requireContext()).apply {
+            text = label
+            textSize = 14f
+            setTextColor(UiKit.onSurface(requireContext()))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(TextView(requireContext()).apply {
+            text = value.ifBlank { "—" }
+            textSize = 13f
+            setTextColor(UiKit.secondary(requireContext()))
+            gravity = Gravity.END
+        })
+        container.addView(row, matchWrap(dp(3)))
+    }
+
+    private fun editRow(container: LinearLayout, label: String, value: String, onClick: () -> Unit) {
+        row(container, label, value, onClick)
+    }
+
+    private fun switchRow(container: LinearLayout, label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        val switch = MaterialSwitch(requireContext()).apply {
+            text = label
+            isChecked = checked
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        switch.setOnCheckedChangeListener { _, value -> onChange(value) }
+        container.addView(switch, matchWrap(dp(2)))
+    }
+
+    private fun spinnerRow(
+        container: LinearLayout,
+        label: String,
+        options: List<Pair<String, String>>,
+        selected: String,
+        onChange: (String) -> Unit
+    ) {
+        container.addView(TextView(requireContext()).apply {
+            text = label
+            textSize = 12f
+            setTextColor(UiKit.secondary(requireContext()))
+            setPadding(0, dp(8), 0, 0)
+        })
+        val spinner = Spinner(requireContext())
+        spinner.adapter = ArrayAdapter(
+            requireContext(),
+            android.R.layout.simple_spinner_item,
+            options.map { it.second }
+        ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        spinner.setSelection(options.indexOfFirst { it.first == selected }.coerceAtLeast(0))
+        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val value = options.getOrNull(position)?.first ?: return
+                if (value != selected) onChange(value)
+            }
+        }
+        container.addView(spinner, matchWrap(0))
+    }
+
+    private fun numberRow(container: LinearLayout, label: String, value: String, onChange: (Int) -> Unit) {
+        row(container, label, value) {
+            val input = TextInputEditText(requireContext()).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText(value)
+            }
+            AlertDialog.Builder(requireContext())
+                .setTitle(label)
+                .setView(input)
+                .setPositiveButton(AppStrings.t((activity as? MainActivity)?.store?.language ?: "uk", "save")) { _, _ ->
+                    input.text?.toString()?.toIntOrNull()?.let(onChange)
+                }
+                .setNegativeButton(AppStrings.t((activity as? MainActivity)?.store?.language ?: "uk", "cancel"), null)
+                .show()
+        }
+    }
+
+    private fun decimalRow(container: LinearLayout, label: String, value: String, onChange: (Double) -> Unit) {
+        row(container, label, value) {
+            val input = TextInputEditText(requireContext()).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setText(value)
+            }
+            AlertDialog.Builder(requireContext())
+                .setTitle(label)
+                .setView(input)
+                .setPositiveButton(AppStrings.t((activity as? MainActivity)?.store?.language ?: "uk", "save")) { _, _ ->
+                    input.text?.toString()?.replace(",", ".")?.toDoubleOrNull()?.let(onChange)
+                }
+                .setNegativeButton(AppStrings.t((activity as? MainActivity)?.store?.language ?: "uk", "cancel"), null)
+                .show()
+        }
+    }
+
+    private fun editText(store: ConfigStore, key: String, label: String, current: String) {
+        val input = TextInputEditText(requireContext()).apply { setText(current) }
+        AlertDialog.Builder(requireContext())
+            .setTitle(label)
+            .setView(input)
+            .setPositiveButton(AppStrings.t(store.language, "save")) { _, _ ->
+                store.setProfileString(key, input.text?.toString()?.trim().orEmpty())
+                onSettingChanged(store, rebuild = true)
+            }
+            .setNegativeButton(AppStrings.t(store.language, "cancel"), null)
+            .show()
+    }
+
+    private fun manageBlocks(store: ConfigStore, lang: String) {
+        val all = listOf("timeline", "tasks", "exams", "next_day", "free_windows")
+        val labels = all.map { id ->
+            val column = when {
+                id in store.leftBlocks -> AppStrings.t(lang, "leftColumn")
+                id in store.rightBlocks -> AppStrings.t(lang, "rightColumn")
+                else -> AppStrings.t(lang, "blockNone")
+            }
+            "${blockLabel(id, lang)} · $column"
+        }.toTypedArray()
+        AlertDialog.Builder(requireContext())
+            .setTitle(AppStrings.t(lang, "layoutBlocks"))
+            .setItems(labels) { _, which -> editBlock(store, all[which], lang) }
+            .setNegativeButton(AppStrings.t(lang, "close"), null)
+            .show()
+    }
+
+    private fun editBlock(store: ConfigStore, blockId: String, lang: String) {
+        val left = store.leftBlocks.toMutableList()
+        val right = store.rightBlocks.toMutableList()
+        val current = when {
+            blockId in left -> "left"
+            blockId in right -> "right"
+            else -> "off"
+        }
+        val currentList = if (current == "left") left else right
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (current == "off") {
+            actions += AppStrings.t(lang, "moveLeft") to {
+                store.leftBlocks = (store.leftBlocks + blockId).distinct()
+            }
+            actions += AppStrings.t(lang, "moveRight") to {
+                store.rightBlocks = (store.rightBlocks + blockId).distinct()
+            }
+        } else {
+            actions += AppStrings.t(lang, "blockOff") to {
+                store.leftBlocks = store.leftBlocks.filterNot { it == blockId }
+                store.rightBlocks = store.rightBlocks.filterNot { it == blockId }
+            }
+            if (current != "left") actions += AppStrings.t(lang, "moveLeft") to {
+                store.leftBlocks = (store.leftBlocks + blockId).distinct()
+            }
+            if (current != "right") actions += AppStrings.t(lang, "moveRight") to {
+                store.rightBlocks = (store.rightBlocks + blockId).distinct()
+            }
+            val index = currentList.indexOf(blockId)
+            if (index > 0) actions += AppStrings.t(lang, "moveUp") to {
+                val reordered = currentList.toMutableList()
+                java.util.Collections.swap(reordered, index, index - 1)
+                if (current == "left") store.leftBlocks = reordered else store.rightBlocks = reordered
+            }
+            if (index >= 0 && index < currentList.lastIndex) actions += AppStrings.t(lang, "moveDown") to {
+                val reordered = currentList.toMutableList()
+                java.util.Collections.swap(reordered, index, index + 1)
+                if (current == "left") store.leftBlocks = reordered else store.rightBlocks = reordered
+            }
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(blockLabel(blockId, lang))
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                actions[which].second()
+                onSettingChanged(store, rebuild = true)
+            }
+            .setNegativeButton(AppStrings.t(lang, "cancel"), null)
+            .show()
+    }
+
+    private fun blockSummary(store: ConfigStore, lang: String): String {
+        val left = if (store.leftBlocks.isEmpty()) AppStrings.t(lang, "blockNone")
+        else store.leftBlocks.joinToString(", ") { blockLabel(it, lang) }
+        val right = if (store.rightBlocks.isEmpty()) AppStrings.t(lang, "blockNone")
+        else store.rightBlocks.joinToString(", ") { blockLabel(it, lang) }
+        return "${AppStrings.t(lang, "leftColumn")}: $left\n${AppStrings.t(lang, "rightColumn")}: $right"
+    }
+
+    private fun blockLabel(id: String, lang: String): String = when (id) {
+        "timeline" -> AppStrings.t(lang, "blockTimeline")
+        "tasks" -> AppStrings.t(lang, "blockTasks")
+        "exams" -> AppStrings.t(lang, "blockExams")
+        "next_day" -> AppStrings.t(lang, "blockNextDay")
+        "free_windows" -> AppStrings.t(lang, "blockFreeWindows")
+        else -> id
+    }
+
+    private fun sizes(lang: String): List<Pair<String, String>> = listOf(
+        "auto" to AppStrings.t(lang, "sizeAuto"),
+        "2x2" to "2 × 2",
+        "4x2" to "4 × 2",
+        "4x4" to "4 × 4",
+        "4x6" to "4 × 6"
+    )
+
+    private fun chipRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit): View {
+        val context = requireContext()
+        val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val buttons = mutableListOf<MaterialButton>()
+        val accent = UiKit.accent(context)
+        val surface = UiKit.surface(context)
+        val onSurface = UiKit.onSurface(context)
+        val contrast = if (ColorUtils.calculateLuminance(accent) > 0.5) Color.BLACK else Color.WHITE
+        fun applySelection(value: String) {
+            buttons.forEach { button ->
+                val active = button.tag == value
+                button.backgroundTintList = ColorStateList.valueOf(if (active) accent else surface)
+                button.setTextColor(if (active) contrast else onSurface)
+                button.strokeWidth = if (active) dp(2) else dp(1)
+                button.strokeColor = ColorStateList.valueOf(if (active) accent else UiKit.secondary(context))
+            }
+        }
+        options.forEach { (value, label) ->
+            val button = MaterialButton(
+                context,
+                null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
+                text = label
+                isAllCaps = false
+                textSize = 12f
+                tag = value
+                minWidth = 0
+                insetTop = 0
+                insetBottom = 0
+                setPadding(dp(14), 0, dp(14), 0)
+                setOnClickListener {
+                    onSelect(value)
+                    applySelection(value)
+                }
+            }
+            buttons.add(button)
+            row.addView(button)
+        }
+        applySelection(selected)
+        scroll.addView(row)
+        return scroll
+    }
+
+    private fun matchWrap(bottomMargin: Int): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { this.bottomMargin = bottomMargin }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

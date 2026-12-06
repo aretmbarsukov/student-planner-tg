@@ -9,3 +9,4 @@ StudentPlanner.apk
 local.properties
 *.jks
 *.keystore
+.tooling/
