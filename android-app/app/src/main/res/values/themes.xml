@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.StudentPlanner" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#2481cc</item>
-        <item name="colorPrimaryContainer">#d0e6f8</item>
+        <item name="colorPrimary">#2563EB</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="colorPrimaryContainer">#DBEAFE</item>
+        <item name="colorOnPrimaryContainer">#1E3A8A</item>
+        <item name="colorSecondary">#4F46E5</item>
+        <item name="colorSecondaryContainer">#E0E7FF</item>
+        <item name="colorOnSecondaryContainer">#1E1B4B</item>
+        <item name="android:colorBackground">#F3F5FA</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorSurfaceVariant">#E8EDF6</item>
+        <item name="colorOnSurface">#111827</item>
+        <item name="colorOnSurfaceVariant">#6B7280</item>
+        <item name="colorOutline">#D6DFEC</item>
+        <item name="android:statusBarColor">#F3F5FA</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 

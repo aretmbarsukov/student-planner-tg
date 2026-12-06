@@ -17,7 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.textfield.TextInputEditText
 import java.time.LocalDate
 
@@ -26,19 +26,21 @@ class TasksFragment : Fragment(), Refreshable {
     private var list: RecyclerView? = null
     private var header: TextView? = null
     private var summary: TextView? = null
+    private var emptyView: TextView? = null
     private val tasks = mutableListOf<TaskItem>()
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        return inflater.inflate(R.layout.fragment_tasks, container, false)
-    }
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(R.layout.fragment_tasks, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         list = view.findViewById(R.id.tasks_list)
         header = view.findViewById(R.id.tasks_header)
         summary = view.findViewById(R.id.tasks_summary)
+        emptyView = view.findViewById(R.id.tasks_empty)
         list?.layoutManager = LinearLayoutManager(requireContext())
-        view.findViewById<FloatingActionButton>(R.id.fab_add_task).setOnClickListener { showTaskDialog(null) }
+        view.findViewById<ExtendedFloatingActionButton>(R.id.fab_add_task)
+            .setOnClickListener { showTaskDialog(null) }
         refresh()
     }
 
@@ -56,6 +58,8 @@ class TasksFragment : Fragment(), Refreshable {
         val stats = ScheduleEngine.weekStats(store)
         summary?.text = "${AppStrings.t(lang, "statsTasksDone")}: ${stats.doneThisWeek}/${stats.taskGoal} · " +
             "${AppStrings.t(lang, "taskDeleteHint")}"
+        emptyView?.visibility = if (tasks.isEmpty()) View.VISIBLE else View.GONE
+        list?.visibility = if (tasks.isEmpty()) View.GONE else View.VISIBLE
 
         list?.adapter = object : RecyclerView.Adapter<VH>() {
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {

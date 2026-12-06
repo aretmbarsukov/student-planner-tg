@@ -333,10 +333,12 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             // ---- Hero -----------------------------------------------------
             val heroMode = layout.heroMode
             if (heroMode == "hidden") {
+                views.setViewVisibility(R.id.widget_hero_card, View.GONE)
                 views.setViewVisibility(R.id.widget_current, View.GONE)
                 views.setViewVisibility(R.id.widget_timer, View.GONE)
                 views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
             } else {
+                views.setViewVisibility(R.id.widget_hero_card, View.VISIBLE)
                 val hero: String
                 val secondary: String
                 if (!day.isSchoolDay) {
@@ -368,6 +370,14 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_current, View.VISIBLE)
                 views.setTextViewText(R.id.widget_current, hero)
                 views.setTextColor(R.id.widget_current, accent)
+                views.setTextViewText(
+                    R.id.widget_status_pill,
+                    when {
+                        current != null -> "● ${AppStrings.t(lang, "widgetNow", current.name).uppercase(AppStrings.locale(lang))}"
+                        next != null -> "⏭ ${AppStrings.t(lang, "widgetNext", next.name).uppercase(AppStrings.locale(lang))}"
+                        else -> AppStrings.t(lang, "widgetFree").uppercase(AppStrings.locale(lang))
+                    }
+                )
                 val heroSize = when {
                     heroMode == "minimal_text" -> 18f
                     heroMode == "compact" -> 14f
@@ -485,14 +495,22 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             )
             if (size.showsStats && layout.showStatsRow) {
                 views.setViewVisibility(R.id.widget_stats, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_stats_row, View.VISIBLE)
                 views.setTextViewText(
                     R.id.widget_stats,
                     layout.statTiles.take(3).joinToString("   ") { id ->
                         "${tileNames[id] ?: id} ${tileValues[id] ?: "—"}"
                     }
                 )
+                val valueIds = listOf(R.id.widget_kpi_1_val, R.id.widget_kpi_2_val, R.id.widget_kpi_3_val)
+                val labelIds = listOf(R.id.widget_kpi_1_lbl, R.id.widget_kpi_2_lbl, R.id.widget_kpi_3_lbl)
+                layout.statTiles.take(3).forEachIndexed { index, id ->
+                    views.setTextViewText(valueIds[index], tileValues[id] ?: "—")
+                    views.setTextViewText(labelIds[index], tileNames[id] ?: id)
+                }
             } else {
                 views.setViewVisibility(R.id.widget_stats, View.GONE)
+                views.setViewVisibility(R.id.widget_stats_row, View.GONE)
             }
 
             // ---- Optional blocks / columns ---------------------------------
@@ -519,6 +537,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 if (leftLines.isNotEmpty() && rightLines.isNotEmpty()) {
                     views.setViewVisibility(R.id.widget_columns, View.VISIBLE)
                     views.setViewVisibility(R.id.widget_content, View.GONE)
+                    views.setViewVisibility(R.id.widget_content_card, View.GONE)
                     views.setTextViewText(R.id.widget_left_column, leftLines.joinToString("\n"))
                     views.setTextViewText(R.id.widget_right_column, rightLines.joinToString("\n"))
                 } else {
@@ -550,9 +569,11 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             }
             if (contentLines.isNotEmpty() && size.showsBlocks) {
                 views.setViewVisibility(R.id.widget_content, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_content_card, View.VISIBLE)
                 views.setTextViewText(R.id.widget_content, contentLines.distinct().joinToString("\n"))
-            } else if (contentLines.isEmpty()) {
+            } else {
                 views.setViewVisibility(R.id.widget_content, View.GONE)
+                views.setViewVisibility(R.id.widget_content_card, View.GONE)
             }
 
             // ---- Footer ----------------------------------------------------

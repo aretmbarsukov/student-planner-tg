@@ -53,6 +53,18 @@ class ScheduleFragment : Fragment(), Refreshable {
         view.findViewById<MaterialButton>(R.id.btn_share_schedule).setOnClickListener {
             (activity as? MainActivity)?.sharePreset()
         }
+        view.findViewById<MaterialButton>(R.id.btn_pin_widget_top).setOnClickListener {
+            (activity as? MainActivity)?.pinWidgetToHomeScreen()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_onboard_file).setOnClickListener {
+            (activity as? MainActivity)?.importFromFile()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_onboard_clipboard).setOnClickListener {
+            (activity as? MainActivity)?.importFromClipboard()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_onboard_demo).setOnClickListener {
+            (activity as? MainActivity)?.loadDemoSchedule()
+        }
         refresh()
     }
 
@@ -512,6 +524,11 @@ class ScheduleFragment : Fragment(), Refreshable {
         val view = view ?: return
         val store = activity.store
         val lang = store.language
+        val configured = store.rawConfig != null
+        view.findViewById<View>(R.id.onboarding_card).visibility = if (configured) View.GONE else View.VISIBLE
+        view.findViewById<View>(R.id.schedule_content).visibility = if (configured) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.week_toggle_row).visibility = View.GONE
+        view.findViewById<View>(R.id.day_chips_row).visibility = View.GONE
         val today = LocalDate.now()
         val selected = store.scheduleDate ?: today
         val isToday = selected == today
@@ -533,6 +550,8 @@ class ScheduleFragment : Fragment(), Refreshable {
         view.findViewById<MaterialButton>(R.id.btn_edit_bell_times).text = AppStrings.t(lang, "editBellTimes")
         view.findViewById<MaterialButton>(R.id.btn_edit_exceptions).text = AppStrings.t(lang, "editExceptions")
         header.text = if (group.isBlank()) AppStrings.t(lang, "tabSchedule") else "$group · ${AppStrings.t(lang, "tabSchedule")}"
+        view.findViewById<TextView>(R.id.schedule_subtitle).text =
+            if (isToday) AppStrings.fullDate(lang, today) else AppStrings.fullDate(lang, selected)
         dateLabel.text = AppStrings.fullDate(lang, selected)
         todayButton.text = AppStrings.t(lang, "today")
         todayButton.isEnabled = !isToday

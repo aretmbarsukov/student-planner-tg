@@ -46,6 +46,21 @@ class DesignFragment : Fragment(), Refreshable {
         themesList = view.findViewById(R.id.themes_list)
         title = view.findViewById(R.id.design_title)
         themesList?.layoutManager = GridLayoutManager(requireContext(), 2)
+        view.findViewById<MaterialButton>(R.id.btn_pin_widget).setOnClickListener {
+            (activity as? MainActivity)?.pinWidgetToHomeScreen()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_import_file).setOnClickListener {
+            (activity as? MainActivity)?.importFromFile()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_import_clipboard).setOnClickListener {
+            (activity as? MainActivity)?.importFromClipboard()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_share_preset).setOnClickListener {
+            (activity as? MainActivity)?.sharePreset()
+        }
+        view.findViewById<MaterialButton>(R.id.btn_load_demo).setOnClickListener {
+            (activity as? MainActivity)?.loadDemoSchedule()
+        }
         refresh()
     }
 
@@ -54,6 +69,18 @@ class DesignFragment : Fragment(), Refreshable {
         val store = activity.store
         val lang = store.language
         title?.text = AppStrings.t(lang, "tabDesign")
+        val palette = ThemePalettes.byId(store.themeId)
+        view?.findViewById<TextView>(R.id.preview_group)?.apply {
+            text = store.profileString("group", "Student Planner")
+            setTextColor(Color.parseColor(palette.primaryText))
+        }
+        view?.findViewById<TextView>(R.id.preview_badge)?.setTextColor(Color.parseColor(palette.accent))
+        view?.findViewById<TextView>(R.id.preview_subject)?.setTextColor(Color.parseColor(palette.primaryText))
+        view?.findViewById<TextView>(R.id.preview_next)?.setTextColor(Color.parseColor(palette.secondaryText))
+        view?.findViewById<LinearLayout>(R.id.preview_hero)?.setBackgroundColor(Color.parseColor(palette.card))
+        view?.findViewById<LinearLayout>(R.id.widget_preview_card)?.setBackgroundColor(Color.parseColor(palette.background))
+        view?.findViewById<TextView>(R.id.import_status)?.text =
+            if (store.rawConfig == null) AppStrings.t(lang, "noConfig") else "Конфігурація активна"
         renderThemes(store, lang)
         buildSettings(store, lang)
     }

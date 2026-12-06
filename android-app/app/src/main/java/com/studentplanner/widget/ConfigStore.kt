@@ -2,6 +2,7 @@ package com.studentplanner.widget
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Base64
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -583,9 +584,25 @@ class ConfigStore(context: Context) {
     // Import / export
     // ---------------------------------------------------------------------
 
+    fun importAny(input: String): Boolean {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.startsWith("SP1:", ignoreCase = true)) {
+            return try {
+                val payload = trimmed.substring(4).trim()
+                val decoded = String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
+                importFromJson(decoded)
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return importFromJson(trimmed)
+    }
+
     fun importFromJson(json: String): Boolean {
         return try {
             val obj = JsonParser.parseString(json).asJsonObject
+            if (!obj.has("schedule")) return false
             rawConfig = obj
             val settings = obj.child("settings")
             if (settings != null) {
@@ -661,7 +678,7 @@ class ConfigStore(context: Context) {
         val json = exportConfigJson()
         if (json.isBlank()) return ""
         val bytes = json.toByteArray(Charsets.UTF_8)
-        return android.util.Base64.encodeToString(
+        return "SP1:" + android.util.Base64.encodeToString(
             bytes,
             android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP
         )
@@ -712,5 +729,66 @@ class ConfigStore(context: Context) {
             val profile = cfg.child("profile") ?: JsonObject().also { cfg.add("profile", it) }
             profile.addProperty(key, value)
         }
+    }
+
+    companion object {
+        fun buildDemoConfigJson(): String = """
+        {
+          "schemaVersion": 3,
+          "isConfigured": true,
+          "profile": { "group": "10-А · Демо", "defaultRoom": "204" },
+          "schedule": {
+            "activeDays": [1, 2, 3, 4, 5],
+            "slots": [
+              { "start": "08:30", "end": "09:15" },
+              { "start": "09:25", "end": "10:10" },
+              { "start": "10:25", "end": "11:10" },
+              { "start": "11:30", "end": "12:15" },
+              { "start": "12:25", "end": "13:10" }
+            ],
+            "breaks": [
+              { "afterSlot": 3, "start": "11:10", "end": "11:30", "label": "Велика перерва" }
+            ],
+            "subjects": [
+              { "id": "math", "name": "Математика", "teacher": "Олена Коваленко", "room": "204", "color": "#38BDF8" },
+              { "id": "phys", "name": "Фізика", "teacher": "Ігор Мельник", "room": "305", "color": "#A78BFA" },
+              { "id": "eng", "name": "Англійська", "teacher": "Анна Савченко", "room": "112", "color": "#34D399" },
+              { "id": "hist", "name": "Історія", "teacher": "Тарас Бондар", "room": "218", "color": "#FBBF24" },
+              { "id": "cs", "name": "Інформатика", "teacher": "Денис Литвин", "room": "401", "color": "#FB7185" }
+            ],
+            "timetable": {
+              "1": ["math", "eng", "phys", "cs", "hist"],
+              "2": ["phys", "math", "hist", "eng", null],
+              "3": ["cs", "math", "eng", "phys", "hist"],
+              "4": ["eng", "hist", "math", "cs", null],
+              "5": ["math", "phys", "cs", "eng", null]
+            },
+            "alternatingWeeks": false
+          },
+          "tasks": [
+            { "id": "demo1", "title": "Підготувати конспект з фізики", "done": false },
+            { "id": "demo2", "title": "Зробити вправу 14 з математики", "done": false }
+          ],
+          "exams": [
+            { "id": "exam1", "subject": "Математика", "dateISO": "${java.time.LocalDate.now().plusDays(4)}", "topic": "Похідна та інтеграл", "grade": "" }
+          ],
+          "settings": {
+            "theme": "aurora",
+            "gpaTarget": 9.0,
+            "attendanceLimit": 3,
+            "layout": {
+              "heroMode": "ring",
+              "showStatsRow": true,
+              "statTiles": ["tasks", "exams", "lessons_left"],
+              "leftBlocks": ["timeline", "free_windows"],
+              "rightBlocks": ["tasks", "exams"],
+              "showBreaks": true,
+              "showRooms": true,
+              "showTeachers": true,
+              "showFooter": true
+            }
+          }
+        }
+        """.trimIndent()
     }
 }
