@@ -51,6 +51,34 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const CONFIG_MARKER = /\/\*__USER_CONFIG__\*\/\s*null/;
 const LANGS = ["uk", "ru", "en"];
 
+// Telegram webhook authentication. A generated fallback keeps the endpoint
+// closed even when the environment variable is missing; set WEBHOOK_SECRET in
+// production so the value survives restarts and multiple instances.
+const WEBHOOK_SECRET = (process.env.WEBHOOK_SECRET || "").trim() ||
+  crypto.randomBytes(32).toString("hex");
+const MAX_INIT_DATA_LENGTH = 8192;
+const MAX_CONFIG_BYTES = 512 * 1024;
+const MAX_LESSONS_PER_DAY = 24;
+const MAX_SUBJECTS = 300;
+const MAX_EXAMS = 300;
+const MAX_GRADES = 500;
+const MAX_PRESET_BYTES = 1024 * 1024;
+
+function boundedString(value, maxLength) {
+  return String(value == null ? "" : value).slice(0, maxLength);
+}
+
+// Embed a value inside a <script> block without allowing "</script>" or
+// HTML comment sequences to break out of the JavaScript context.
+function jsonForInlineScript(value) {
+  return JSON.stringify(value === undefined ? null : value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 function isAdmin(ctxOrUser) {
   const user = ctxOrUser && (ctxOrUser.from || ctxOrUser.user || ctxOrUser);
   if (!user || user.id === undefined || user.id === null) return false;
@@ -74,7 +102,7 @@ function readUsers() {
 function writeUsers(users) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temporaryPath = `${USERS_PATH}.tmp`;
-  fs.writeFileSync(temporaryPath, `${JSON.stringify(users, null, 2)}\n`, "utf8");
+  fs.writeFileSync(temporaryPath, `${JSON.stringify(users, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   fs.renameSync(temporaryPath, USERS_PATH);
 }
 
@@ -98,9 +126,9 @@ function trackUser(user, lang, platform) {
     };
     users.push(record);
   }
-  record.username = String(user.username || record.username || "").replace(/^@/, "");
-  record.firstName = String(user.first_name || user.firstName || record.firstName || "");
-  record.lastName = String(user.last_name || user.lastName || record.lastName || "");
+  record.username = boundedString(user.username || record.username || "", 64).replace(/^@/, "");
+  record.firstName = boundedString(user.first_name || user.firstName || record.firstName || "", 128);
+  record.lastName = boundedString(user.last_name || user.lastName || record.lastName || "", 128);
   record.lang = LANGS.includes(lang) ? lang : (record.lang || "en");
   record.platform = platform === "android" || platform === "ios" ? platform : (record.platform || "ios");
   record.lastSeen = now;
@@ -682,9 +710,10 @@ function createSubjectRegistry(rawSubjects, defaultRoom) {
   }
 
   function register(name, extra = {}) {
-    const cleanName = String(name == null ? "" : name).trim();
+    const cleanName = boundedString(name == null ? "" : name, 120).trim();
     if (!cleanName) return null;
     const key = normalizeWord(cleanName);
+    if (subjects.length >= MAX_SUBJECTS) return byName.get(key) || null;
     if (byName.has(key) && !extra.id) {
       const existing = byName.get(key);
       if (!existing.teacher && extra.teacher) existing.teacher = String(extra.teacher);
@@ -695,19 +724,19 @@ function createSubjectRegistry(rawSubjects, defaultRoom) {
       return existing;
     }
 
-    let id = extra.id ? String(extra.id).trim() : "";
+    let id = extra.id ? boundedString(extra.id, 64).trim() : "";
     if (!id || byId.has(id)) id = makeSubjectId(cleanName, subjects.length + 1);
     while (byId.has(id)) id = `${makeSubjectId(cleanName, subjects.length + 1)}${subjects.length}`;
 
-    const note = String(extra.note || "");
+    const note = boundedString(extra.note || "", 500);
     const subject = {
       id,
       name: cleanName,
-      teacher: String(extra.teacher || ""),
-      room: String(extra.room || extra.classroom || extra.auditorium || note || defaultRoom || ""),
+      teacher: boundedString(extra.teacher || "", 120),
+      room: boundedString(extra.room || extra.classroom || extra.auditorium || note || defaultRoom || "", 120),
       color: normalizeColor(extra.color) || nextColor(),
       note,
-      url: String(extra.url || "")
+      url: boundedString(extra.url || "", 2048)
     };
     subjects.push(subject);
     byName.set(key, subject);
@@ -716,7 +745,7 @@ function createSubjectRegistry(rawSubjects, defaultRoom) {
   }
 
   if (Array.isArray(rawSubjects)) {
-    for (const item of rawSubjects) {
+    for (const item of rawSubjects.slice(0, MAX_SUBJECTS * 2)) {
       if (typeof item === "string") {
         register(item);
       } else if (item && typeof item === "object") {
@@ -725,7 +754,7 @@ function createSubjectRegistry(rawSubjects, defaultRoom) {
       }
     }
   } else if (rawSubjects && typeof rawSubjects === "object") {
-    for (const [name, value] of Object.entries(rawSubjects)) {
+    for (const [name, value] of Object.entries(rawSubjects).slice(0, MAX_SUBJECTS * 2)) {
       if (value && typeof value === "object") register(name, value);
       else if (typeof value === "string" && value.trim()) register(value, { name });
     }
@@ -764,14 +793,20 @@ function parseCellList(list, registry, defaultRoom, slotCount) {
     );
 
     if (positional) {
-      for (const item of list) {
+      for (const item of list.slice(0, MAX_LESSONS_PER_DAY * 4)) {
         const period = Number(item && (item.period ?? item.slot ?? item.lesson));
         if (!Number.isFinite(period) || period < 1) continue;
+        const target = Math.trunc(period) - 1;
+        // Reject absurd lesson indexes instead of allocating a sparse array
+        // with billions of slots (CPU/memory denial of service).
+        if (target < 0 || target >= MAX_LESSONS_PER_DAY) continue;
         const cell = item.subject || item.name || item.title || item;
-        out[Math.trunc(period) - 1] = cellToSubjectId(cell, registry, defaultRoom);
+        out[target] = cellToSubjectId(cell, registry, defaultRoom);
       }
     } else {
-      for (const item of list) out.push(cellToSubjectId(item, registry, defaultRoom));
+      for (const item of list.slice(0, MAX_LESSONS_PER_DAY)) {
+        out.push(cellToSubjectId(item, registry, defaultRoom));
+      }
     }
   } else if (list && typeof list === "object") {
     const entries = Object.entries(list).sort((a, b) => {
@@ -780,7 +815,9 @@ function parseCellList(list, registry, defaultRoom, slotCount) {
       if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
       return 0;
     });
-    for (const [, value] of entries) out.push(cellToSubjectId(value, registry, defaultRoom));
+    for (const [, value] of entries.slice(0, MAX_LESSONS_PER_DAY)) {
+      out.push(cellToSubjectId(value, registry, defaultRoom));
+    }
   }
 
   for (let i = 0; i < out.length; i++) {
@@ -813,7 +850,7 @@ function parseWeek(rawWeek, registry, defaultRoom, slotCount) {
       return week;
     }
 
-    for (const item of rawWeek) {
+    for (const item of rawWeek.slice(0, 1000)) {
       if (!item || typeof item !== "object" || Array.isArray(item)) continue;
       const day = toDayNumber(item.day ?? item.weekday ?? item.dayOfWeek ?? item.dayIndex);
       if (day === null) continue;
@@ -822,7 +859,8 @@ function parseWeek(rawWeek, registry, defaultRoom, slotCount) {
       if (Number.isFinite(period) && period >= 1) {
         const list = week[String(day)];
         const target = Math.trunc(period) - 1;
-        while (list.length <= target) list.push(null);
+        if (target >= MAX_LESSONS_PER_DAY) continue;
+        while (list.length <= target && list.length < MAX_LESSONS_PER_DAY) list.push(null);
         list[target] = cellToSubjectId(item.subject || item.name || item.title || item, registry, defaultRoom);
       } else {
         applyDay(day, item.lessons ?? item.subjects ?? item.classes ?? item.periods ?? item.slots ?? []);
@@ -872,7 +910,9 @@ function normalizeActiveDays(rawDays, week, alternateWeek) {
 }
 
 function normalizeSlots(rawSlots, startTime, duration, gap, extraBreaks, minimumCount) {
-  const explicit = Array.isArray(rawSlots) ? rawSlots.filter(Boolean) : [];
+  const explicit = Array.isArray(rawSlots)
+    ? rawSlots.filter(Boolean).slice(0, MAX_LESSONS_PER_DAY)
+    : [];
   const slots = [];
   const startMinutes = toMinutes(parseTime(startTime) || "08:30");
 
@@ -889,11 +929,11 @@ function normalizeSlots(rawSlots, startTime, duration, gap, extraBreaks, minimum
     slots.push({ slot: slots.length + 1, start, end });
   }
 
-  const targetCount = Math.max(
+  const targetCount = Math.min(MAX_LESSONS_PER_DAY, Math.max(
     explicit.length,
-    Number(minimumCount) || 0,
+    Number.isFinite(Number(minimumCount)) ? Math.trunc(Number(minimumCount)) : 0,
     explicit.length > 0 ? 0 : 6
-  );
+  ));
 
   while (slots.length < targetCount) {
     const previousSlotNumber = slots.length;
@@ -942,6 +982,24 @@ function normalizeBreaks(rawBreaks, slots, gap) {
   return result;
 }
 
+function normalizeAttendance(rawAttendance) {
+  if (!rawAttendance || typeof rawAttendance !== "object" || Array.isArray(rawAttendance)) return {};
+  const result = {};
+  let count = 0;
+  for (const [rawKey, rawValue] of Object.entries(rawAttendance)) {
+    if (count >= MAX_SUBJECTS) break;
+    if (!rawValue || typeof rawValue !== "object" || Array.isArray(rawValue)) continue;
+    const key = boundedString(rawKey, 64);
+    if (!key) continue;
+    result[key] = {
+      present: Math.max(0, Math.trunc(Number(rawValue.present) || 0)),
+      absent: Math.max(0, Math.trunc(Number(rawValue.absent) || 0))
+    };
+    count++;
+  }
+  return result;
+}
+
 function pickFirst(...values) {
   for (const value of values) {
     if (value !== undefined && value !== null && String(value).trim() !== "") return value;
@@ -967,7 +1025,7 @@ function normalizeConfig(raw, lang) {
     ""
   ) || "");
 
-  const group = String(pickFirst(
+  const group = boundedString(pickFirst(
     profileSource.group,
     profileSource.class,
     profileSource.className,
@@ -976,25 +1034,25 @@ function normalizeConfig(raw, lang) {
     source.class,
     source.className,
     ""
-  ) || "");
+  ) || "", 120);
 
-  const institution = String(pickFirst(
+  const institution = boundedString(pickFirst(
     profileSource.institution,
     profileSource.school,
     profileSource.university,
     source.institution,
     source.school,
     ""
-  ) || "");
+  ) || "", 200);
 
-  const course = String(pickFirst(
+  const course = boundedString(pickFirst(
     profileSource.course,
     profileSource.grade,
     profileSource.year,
     source.course,
     source.grade,
     ""
-  ) || "");
+  ) || "", 60);
 
   const rawSubjects = pickFirst(
     scheduleSource.subjects,
@@ -1088,7 +1146,10 @@ function normalizeConfig(raw, lang) {
     source.lessonsPerDay,
     0
   ));
-  const minimumCount = Math.max(maxLessons, Number.isFinite(declaredCount) ? declaredCount : 0);
+  const minimumCount = Math.min(
+    MAX_LESSONS_PER_DAY,
+    Math.max(maxLessons, Number.isFinite(declaredCount) ? Math.trunc(declaredCount) : 0)
+  );
   const slots = normalizeSlots(
     pickFirst(scheduleSource.slots, scheduleSource.bellSchedule, scheduleSource.periods, []),
     startTime,
@@ -1173,16 +1234,19 @@ function normalizeConfig(raw, lang) {
   };
   const todayISO = new Date().toISOString().slice(0, 10);
   const gradeValues = Array.isArray(source.grades)
-    ? source.grades.map(Number).filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= 10)
+    ? source.grades.slice(0, MAX_GRADES).map(Number)
+      .filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= 10)
     : [];
   const exams = [
-    ...(Array.isArray(source.exams) ? source.exams.filter(exam => exam && typeof exam === "object").map((exam, index) => ({
-      id: String(exam.id || `exam_${index + 1}`),
-      subject: String(exam.subject || "Exam"),
-      dateISO: /^\d{4}-\d{2}-\d{2}$/.test(exam.dateISO) ? exam.dateISO : todayISO,
-      topic: String(exam.topic || ""),
-      grade: exam.grade !== undefined && exam.grade !== null ? String(exam.grade) : ""
-    })) : []),
+    ...(Array.isArray(source.exams) ? source.exams.slice(0, MAX_EXAMS)
+      .filter(exam => exam && typeof exam === "object")
+      .map((exam, index) => ({
+        id: boundedString(exam.id || `exam_${index + 1}`, 64),
+        subject: boundedString(exam.subject || "Exam", 120),
+        dateISO: /^\d{4}-\d{2}-\d{2}$/.test(exam.dateISO) ? exam.dateISO : todayISO,
+        topic: boundedString(exam.topic || "", 500),
+        grade: exam.grade !== undefined && exam.grade !== null ? boundedString(exam.grade, 32) : ""
+      })) : []),
     ...gradeValues.map((grade, index) => ({
       id: `grade_${index + 1}`,
       subject: "Previous grade",
@@ -1213,7 +1277,7 @@ function normalizeConfig(raw, lang) {
     },
     tasks: [],
     exams,
-    attendance: source.attendance && typeof source.attendance === "object" ? source.attendance : {},
+    attendance: normalizeAttendance(source.attendance),
     calendar: {
       anchorDate: new Date().toISOString().slice(0, 10),
       offset: 0
@@ -1296,15 +1360,22 @@ function extractJson(text) {
 // ---------------------------------------------------------------------------
 
 function verifyInitData(initData, botToken, maxAgeSeconds = 24 * 60 * 60) {
-  if (!botToken) return { ok: true, user: null };
+  // Fail closed: without a bot token there is no way to verify the signature,
+  // so no caller may be treated as authenticated.
+  if (!botToken) return { ok: false, error: "Mini App authentication is unavailable" };
 
   if (!initData || typeof initData !== "string") {
     return { ok: false, error: "initData is required" };
   }
+  if (initData.length > MAX_INIT_DATA_LENGTH) {
+    return { ok: false, error: "initData is too large" };
+  }
 
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
-  if (!hash) return { ok: false, error: "initData hash is missing" };
+  if (!hash || !/^[0-9a-f]{64}$/i.test(hash)) {
+    return { ok: false, error: "initData hash is missing or malformed" };
+  }
   params.delete("hash");
 
   const dataCheckString = [...params.entries()]
@@ -1325,7 +1396,7 @@ function verifyInitData(initData, botToken, maxAgeSeconds = 24 * 60 * 60) {
 
   const authDate = Number(params.get("auth_date"));
   const age = Date.now() / 1000 - authDate;
-  if (!Number.isFinite(authDate) || age > maxAgeSeconds) {
+  if (!Number.isFinite(authDate) || authDate <= 0 || age > maxAgeSeconds || age < -300) {
     return { ok: false, error: "initData has expired" };
   }
 
@@ -1335,6 +1406,7 @@ function verifyInitData(initData, botToken, maxAgeSeconds = 24 * 60 * 60) {
   } catch (error) {
     user = null;
   }
+  if (!user || typeof user !== "object" || Array.isArray(user)) user = null;
 
   return { ok: true, user };
 }
@@ -1542,15 +1614,22 @@ let cachedApkFileId = null;
 let cachedApkAt = 0;
 
 function saveSharedPreset(configJson) {
-  const id = crypto.randomBytes(6).toString("base64url");
+  if (typeof configJson !== "string" || configJson.length > MAX_PRESET_BYTES) {
+    throw new Error("Preset is too large");
+  }
+  // 128 bits of entropy: share links are bearer tokens for personal data.
+  const id = crypto.randomBytes(16).toString("base64url");
   sharedPresets.set(id, { json: configJson, createdAt: Date.now() });
   if (sharedPresets.size > 500) {
     const oldestKey = sharedPresets.keys().next().value;
     if (oldestKey) sharedPresets.delete(oldestKey);
   }
   try {
-    fs.mkdirSync(PRESETS_DIR, { recursive: true });
-    fs.writeFileSync(path.join(PRESETS_DIR, `${id}.json`), configJson, "utf8");
+    fs.mkdirSync(PRESETS_DIR, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(PRESETS_DIR, `${id}.json`), configJson, {
+      encoding: "utf8",
+      mode: 0o600
+    });
   } catch (error) {
     console.warn("Could not persist preset file:", error.message);
   }
@@ -1563,13 +1642,19 @@ function loadSharedPreset(id) {
   if (cached && Date.now() - cached.createdAt < PRESET_TTL_MS) return cached.json;
   try {
     const filePath = path.join(PRESETS_DIR, `${id}.json`);
-    if (fs.existsSync(filePath)) {
-      const json = fs.readFileSync(filePath, "utf8");
-      sharedPresets.set(id, { json, createdAt: Date.now() });
-      return json;
+    const stat = fs.statSync(filePath);
+    if (Date.now() - stat.mtimeMs > PRESET_TTL_MS) {
+      fs.unlinkSync(filePath);
+      sharedPresets.delete(id);
+      return null;
     }
+    const json = fs.readFileSync(filePath, "utf8");
+    sharedPresets.set(id, { json, createdAt: stat.mtimeMs });
+    return json;
   } catch (error) {
-    console.warn("Could not read preset file:", error.message);
+    if (error.code !== "ENOENT") {
+      console.warn("Could not read preset file:", error.message);
+    }
   }
   return null;
 }
@@ -1911,13 +1996,61 @@ if (bot) {
 // Express app
 // ---------------------------------------------------------------------------
 
+// Small in-memory fixed-window limiter. Keyed by client IP and route so that
+// one abusive caller cannot exhaust CPU, disk, or Telegram delivery quotas.
+function rateLimit({ windowMs, max }) {
+  const hits = new Map();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of hits) if (entry.reset <= now) hits.delete(key);
+  }, windowMs);
+  if (typeof timer.unref === "function") timer.unref();
+
+  return (req, res, next) => {
+    // Key by the route pattern (not the concrete URL) so varying an ID cannot
+    // create an unlimited number of independent buckets.
+    const route = (req.route && req.route.path) || req.baseUrl || req.path;
+    const key = `${req.ip || "unknown"}|${route}`;
+    const now = Date.now();
+    let entry = hits.get(key);
+    if (!entry || entry.reset <= now) {
+      entry = { count: 0, reset: now + windowMs };
+      hits.set(key, entry);
+    }
+    entry.count += 1;
+    if (entry.count > max) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil((entry.reset - now) / 1000))));
+      return res.status(429).json({ ok: false, error: "Too many requests" });
+    }
+    return next();
+  };
+}
+
 const app = express();
-app.use(express.json({ limit: "2mb" }));
-app.use(express.urlencoded({ extended: false }));
+// Render/Fly/Railway terminate TLS in front of the app; trust exactly one hop
+// so req.ip reflects the real client instead of the proxy. Set
+// TRUST_PROXY=false when the Node process is exposed directly to the internet
+// so clients cannot spoof X-Forwarded-For and bypass IP rate limits.
+const trustProxySetting = (process.env.TRUST_PROXY || "1").trim().toLowerCase();
+app.set(
+  "trust proxy",
+  trustProxySetting === "false" ? false : trustProxySetting === "true" ? true : 1
+);
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Referrer-Policy", "no-referrer");
+  next();
+});
+app.use(express.json({ limit: MAX_CONFIG_BYTES }));
+app.use(express.urlencoded({ extended: false, limit: "64kb" }));
 
 const WEBHOOK_ENABLED = Boolean(bot && WEBAPP_URL);
 if (WEBHOOK_ENABLED) {
-  app.post("/webhook", webhookCallback(bot, "express"));
+  app.post("/webhook", webhookCallback(bot, "express", {
+    secretToken: WEBHOOK_SECRET,
+    timeoutMilliseconds: 30000
+  }));
 }
 
 app.use(express.static(PUBLIC_DIR));
@@ -1926,13 +2059,20 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/api/preset/:id", (req, res) => {
+const publicReadLimiter = rateLimit({ windowMs: 60 * 1000, max: 120 });
+const apiWriteLimiter = rateLimit({ windowMs: 60 * 1000, max: 20 });
+const sessionLimiter = rateLimit({ windowMs: 60 * 1000, max: 60 });
+const adminLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
+
+app.get("/api/preset/:id", publicReadLimiter, (req, res) => {
   const json = loadSharedPreset(req.params.id);
   if (!json) return res.status(404).json({ ok: false, error: "Preset not found" });
+  res.set("Cache-Control", "no-store");
+  res.set("X-Robots-Tag", "noindex, nofollow");
   return res.type("application/json").send(json);
 });
 
-app.get("/import", (req, res) => {
+app.get("/import", publicReadLimiter, (req, res) => {
   const id = typeof req.query.id === "string" ? req.query.id.trim() : "";
   const raw = typeof req.query.data === "string" ? req.query.data.trim() : "";
   let deepLink = "";
@@ -1955,6 +2095,14 @@ app.get("/import", (req, res) => {
   } else {
     return res.status(400).type("html").send("<!doctype html><html><body><p>Invalid import data.</p></body></html>");
   }
+  // Inline scripts are protected with a per-response nonce and values are
+  // embedded with jsonForInlineScript so "</script>" can never break out.
+  const nonce = crypto.randomBytes(16).toString("base64");
+  res.set(
+    "Content-Security-Policy",
+    `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+  );
+  res.set("Cache-Control", "no-store");
   return res.type("html").send(`<!doctype html>
 <html lang="uk">
 <head>
@@ -1974,16 +2122,17 @@ app.get("/import", (req, res) => {
     <h2>Student Planner</h2>
     <p>Натисни кнопку нижче, щоб відкрити розклад у застосунку одним дотиком.</p>
     <a class="btn" href="${escapeHtml(deepLink)}">Відкрити в Student Planner</a>
-    <button class="btn sec" type="button" onclick="copyJson()">Скопіювати конфігурацію</button>
+    <button class="btn sec" type="button" id="copyBtn">Скопіювати конфігурацію</button>
     <p id="msg"></p>
   </div>
-  <script>
+  <script nonce="${nonce}">
     function copyJson() {
-      navigator.clipboard.writeText(${JSON.stringify(copyText)}).then(() => {
+      navigator.clipboard.writeText(${jsonForInlineScript(copyText)}).then(() => {
         document.getElementById("msg").textContent = "Скопійовано! Тепер відкрий Student Planner і натисни «Вставити з буфера».";
       }).catch(() => {});
     }
-    window.location.href = ${JSON.stringify(deepLink)};
+    document.getElementById("copyBtn").addEventListener("click", copyJson);
+    window.location.href = ${jsonForInlineScript(deepLink)};
   </script>
 </body>
 </html>`);
@@ -2001,7 +2150,7 @@ function getVerifiedMiniAppUser(initData, expectedUserId) {
   return { ok: true, user: verification.user };
 }
 
-app.post("/api/session", (req, res) => {
+app.post("/api/session", sessionLimiter, (req, res) => {
   const body = req.body || {};
   const auth = getVerifiedMiniAppUser(body.initData, body.userId);
   if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
@@ -2009,17 +2158,19 @@ app.post("/api/session", (req, res) => {
   const lang = LANGS.includes(body.lang) ? body.lang : detectLang(body.lang);
   trackUser(auth.user, lang, platform);
   userPlatforms.set(Number(auth.user.id), platform);
+  res.set("Cache-Control", "no-store");
   return res.json({ ok: true });
 });
 
-app.get("/api/admin/stats", (req, res) => {
+app.get("/api/admin/stats", adminLimiter, (req, res) => {
   const auth = getVerifiedMiniAppUser(req.headers["x-telegram-init-data"], req.query.userId);
   if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
   if (!isAdmin(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+  res.set("Cache-Control", "no-store");
   return res.json({ ok: true, ...userMetrics() });
 });
 
-app.post("/api/admin/test", async (req, res) => {
+app.post("/api/admin/test", adminLimiter, async (req, res) => {
   const body = req.body || {};
   const auth = getVerifiedMiniAppUser(body.initData, body.userId);
   if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
@@ -2047,7 +2198,7 @@ app.post("/api/admin/test", async (req, res) => {
   }
 });
 
-app.post("/api/generate", async (req, res) => {
+app.post("/api/generate", apiWriteLimiter, async (req, res) => {
   try {
     const body = req.body || {};
     const lang = LANGS.includes(body.lang) ? body.lang : detectLang(body.lang);
@@ -2081,13 +2232,14 @@ app.post("/api/generate", async (req, res) => {
         incrementGeneratedCount(auth.user.id);
         if (!apkDelivered) deliveryError = "Android APK is unavailable; the personalized config was delivered.";
       } catch (error) {
-        deliveryError = error.message;
-        console.error("Failed to deliver generated script:", error);
+        deliveryError = "Delivery failed";
+        console.error("Failed to deliver generated script:", error.message);
       }
     } else {
       deliveryError = "BOT_TOKEN is not configured";
     }
 
+    res.set("Cache-Control", "no-store");
     return res.json({
       ok: true,
       delivered,
@@ -2097,8 +2249,8 @@ app.post("/api/generate", async (req, res) => {
       apkDelivered
     });
   } catch (error) {
-    console.error("POST /api/generate failed:", error);
-    return res.status(500).json({ ok: false, error: error.message });
+    console.error("POST /api/generate failed:", error.message);
+    return res.status(500).json({ ok: false, error: "Generation failed" });
   }
 });
 
@@ -2114,11 +2266,17 @@ if (require.main === module) {
     } else if (!/^https:\/\//i.test(WEBAPP_URL)) {
       console.warn("⚠️  WEBAPP_URL should use HTTPS for Telegram Web Apps.");
     }
+    if (WEBHOOK_ENABLED && !process.env.WEBHOOK_SECRET) {
+      console.warn("⚠️  WEBHOOK_SECRET is not set — using an ephemeral generated secret.");
+    }
+    if (ADMIN_USERNAME && ADMIN_IDS.size === 0) {
+      console.warn("⚠️  Admin access is username-only. Set ADMIN_IDS for stronger authorization.");
+    }
 
     if (WEBHOOK_ENABLED) {
       const webhookUrl = `${WEBAPP_URL.replace(/\/$/, "")}/webhook`;
       try {
-        await bot.api.setWebhook(webhookUrl);
+        await bot.api.setWebhook(webhookUrl, { secret_token: WEBHOOK_SECRET });
         console.log(`🔗 Webhook mode active: ${webhookUrl}`);
       } catch (error) {
         console.error("Failed to set Telegram webhook:", error.message);
@@ -2141,5 +2299,7 @@ module.exports = {
   detectLang,
   verifyInitData,
   buildUsersCsv,
-  buildUsersXlsx
+  buildUsersXlsx,
+  jsonForInlineScript,
+  escapeHtml
 };

@@ -25,9 +25,11 @@ import com.studentplanner.widget.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.charset.Charset
 import java.time.LocalDate
 
 class MainActivity : AppCompatActivity() {
@@ -41,18 +43,35 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) importFromUri(uri)
     }
 
+    private fun readLimitedText(input: InputStream): String {
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            total += read
+            if (total > MAX_IMPORT_BYTES) throw IOException("Import is too large")
+            buffer.write(chunk, 0, read)
+        }
+        return buffer.toString(Charsets.UTF_8.name())
+    }
+
     private fun importFromUri(uri: Uri) {
         try {
-            contentResolver.openInputStream(uri)?.use { stream ->
-                val text = stream.bufferedReader(Charset.forName("UTF-8")).readText()
-                if (store.importAny(text)) {
-                    handleImported(true, "imported")
-                } else {
-                    Toast.makeText(this, "Не вдалося розпізнати JSON у файлі", Toast.LENGTH_SHORT).show()
-                }
+            val stream = contentResolver.openInputStream(uri)
+            if (stream == null) {
+                Toast.makeText(this, "Не вдалося відкрити файл", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val text = stream.use { readLimitedText(it) }
+            if (store.importAny(text)) {
+                handleImported(true, "imported")
+            } else {
+                Toast.makeText(this, "Не вдалося розпізнати JSON у файлі", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
-            Toast.makeText(this, "Помилка читання файлу: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Помилка читання файлу", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -175,7 +194,7 @@ class MainActivity : AppCompatActivity() {
         if (data.scheme == "studentplanner" && data.host == "import") {
             val presetId = data.getQueryParameter("id")?.trim().orEmpty()
             val server = data.getQueryParameter("server")?.trim().orEmpty()
-            if (presetId.isNotEmpty() && (server.startsWith("https://") || server.startsWith("http://"))) {
+            if (presetId.isNotEmpty() && isAllowedImportOrigin(server)) {
                 fetchRemotePreset(server.trimEnd('/'), presetId)
                 return
             }
@@ -208,8 +227,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isAllowedImportOrigin(origin: String): Boolean {
+        if (origin.startsWith("https://")) return true
+        // Cleartext is only allowed for local development hosts.
+        return origin.startsWith("http://127.0.0.1") ||
+            origin.startsWith("http://localhost") ||
+            origin.startsWith("http://10.0.2.2")
+    }
+
     private fun fetchRemotePreset(serverOrigin: String, presetId: String) {
         if (!presetId.matches(Regex("[A-Za-z0-9_-]{4,32}"))) return
+        if (!isAllowedImportOrigin(serverOrigin)) return
         Toast.makeText(this, "Завантажую розклад…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             val body = withContext(Dispatchers.IO) {
@@ -217,9 +245,10 @@ class MainActivity : AppCompatActivity() {
                     val conn = (URL("$serverOrigin/api/preset/$presetId").openConnection() as HttpURLConnection).apply {
                         connectTimeout = 10000
                         readTimeout = 10000
+                        instanceFollowRedirects = false
                     }
-                    if (conn.responseCode in 200..299) {
-                        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    if (conn.responseCode in 200..299 && conn.contentLengthLong <= MAX_IMPORT_BYTES) {
+                        conn.inputStream.use { readLimitedText(it) }
                     } else null
                 } catch (_: Exception) {
                     null
@@ -376,6 +405,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TAB = "extra_tab"
+        private const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
     }
 }
 

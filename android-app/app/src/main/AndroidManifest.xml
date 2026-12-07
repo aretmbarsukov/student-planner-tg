@@ -5,14 +5,16 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.StudentPlanner"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
 
+        <!-- Exported because it is the launcher activity and receives imports.
+             All incoming data is validated and size-limited in MainActivity. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -76,7 +78,7 @@
 
         <receiver
             android:name=".BootReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>

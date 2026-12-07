@@ -27,10 +27,12 @@ Create a `.env` file or set the environment variables directly:
 | --- | --- | --- |
 | `BOT_TOKEN` | yes (for the bot) | Telegram bot token |
 | `WEBAPP_URL` | no on Render/Railway | Public HTTPS origin of this server, **without** a trailing slash. The app is served at `/`. On Render it is read from `RENDER_EXTERNAL_URL`; on Railway from `RAILWAY_PUBLIC_DOMAIN`. |
+| `WEBHOOK_SECRET` | recommended | Random 32+ byte secret used to authenticate Telegram webhook updates (`secret_token`). Render generates one from `render.yaml`. If unset, the server generates an ephemeral secret and re-registers the webhook on every start. |
 | `ADMIN_USERNAME` | no | Owner's Telegram username, with or without `@`; only this account sees admin/testing tools. |
 | `ADMIN_IDS` | no | Optional comma-separated numeric Telegram user IDs for the owner account. |
 | `GITHUB_REPO` | no | Repository slug (`owner/repo`) used to fetch the `latest-apk` release asset. |
 | `GITHUB_TOKEN` | for private APK releases | Token with read access to the APK release in `GITHUB_REPO`. A local `StudentPlanner.apk` is used as fallback. |
+| `TRUST_PROXY` | no (default `1`) | Number of trusted reverse-proxy hops for client IP detection. Set `false` only when Node is exposed directly, otherwise clients can spoof `X-Forwarded-For` and bypass IP rate limits. |
 | `PORT` | no (default `3000`) | HTTP port |
 
 Start:
@@ -146,6 +148,29 @@ public/index.html  Telegram Mini App (4-step wizard)
 package.json       start script and dependencies
 StudentPlanner3.js Original widget, kept as a reference
 ```
+
+## Security
+
+Security rules for contributors and AI agents are defined in **[AGENTS.md](AGENTS.md)**.
+They are mandatory: validation, per-request authorization, no hardcoded
+secrets, and injection prevention are release blockers.
+
+Key runtime protections:
+
+- Every Mini App API request verifies the signed Telegram `initData` and checks
+  that the supplied `userId` matches the signature.
+- The Telegram webhook requires `WEBHOOK_SECRET` via
+  `X-Telegram-Bot-Api-Secret-Token`.
+- Admin export and test endpoints require an admin `ADMIN_IDS` entry (or the
+  configured admin username) from the verified Telegram user.
+- Request bodies, presets, imported Android files, arrays, and lesson numbers
+  are size-limited and clamped.
+- Public endpoints are rate-limited; share links use 128-bit IDs, expire after
+  7 days, and are served with `no-store`.
+- `data/` (users and presets) is git-ignored and contains personal data.
+
+Before release, run the checks in `AGENTS.md` §12 (`npm audit`, Gitleaks,
+Trivy, Semgrep). Do not commit `.env`, keystores, APKs, or `data/`.
 
 ## Notes
 

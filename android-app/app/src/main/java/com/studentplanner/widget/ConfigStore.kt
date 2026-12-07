@@ -591,6 +591,7 @@ class ConfigStore(context: Context) {
     // ---------------------------------------------------------------------
 
     fun importAny(input: String): Boolean {
+        if (input.length > 2_000_000) return false
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return false
         if (trimmed.startsWith("SP1:", ignoreCase = true)) {
@@ -606,6 +607,7 @@ class ConfigStore(context: Context) {
     }
 
     fun importFromJson(json: String): Boolean {
+        if (json.length > 2_000_000) return false
         return try {
             val obj = JsonParser.parseString(json).asJsonObject
             if (!obj.has("schedule")) return false
@@ -617,10 +619,10 @@ class ConfigStore(context: Context) {
                 settings.primitive("accent")?.asString?.let { accent = it }
                 settings.primitive("bgStyle")?.asString?.let { bgStyle = it }
                 settings.primitive("cardRadius")?.asString?.let { cardRadius = it }
-                settings.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it }
-                settings.primitive("attendanceLimit")?.asInt?.let { attendanceLimit = it }
+                settings.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it.coerceIn(0.0, 10.0) }
+                settings.primitive("attendanceLimit")?.asInt?.let { attendanceLimit = it.coerceIn(0, 100) }
             }
-            obj.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it }
+            obj.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it.coerceIn(0.0, 10.0) }
             val extras = getSubjectExtras()
             obj.child("schedule")?.let { schedule ->
                 if (schedule.has("subjects") && schedule.get("subjects").isJsonArray) {

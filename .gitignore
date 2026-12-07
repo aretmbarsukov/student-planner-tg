@@ -1,12 +1,17 @@
 node_modules/
 .env
+.env.*
+!.env.example
 *.log
 .DS_Store
-data/users.json
+# Runtime data: user records and shared schedule presets contain personal data.
+data/
 StudentPlanner.apk
+*.apk
 .gradle/
 **/build/
 local.properties
 *.jks
 *.keystore
+upload-keystore.jks
 .tooling/
