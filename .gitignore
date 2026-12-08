@@ -5,7 +5,9 @@ node_modules/
 *.log
 .DS_Store
 # Runtime data: user records and shared schedule presets contain personal data.
-data/
+# Keep this anchored to the repository root so source modules such as
+# src/data/users.js are still committed.
+/data/
 StudentPlanner.apk
 *.apk
 .gradle/
