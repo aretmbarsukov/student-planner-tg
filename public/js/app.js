@@ -1,0 +1,1433 @@
+// Student Planner Mini App ? wizard state, rendering and Telegram integration.
+import { T } from "./i18n.js";
+import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS } from "./constants.js";
+import {
+  clampInt, escapeHtml, safeColor, toMinutes, toHHMM,
+  pickLang, encodePreset, decodePreset
+} from "./util.js";
+import {
+  tg, haptics, initTelegramChrome, showBackButton, setMainButton,
+  closeMiniApp, showAlert
+} from "./telegram.js";
+
+
+const params = new URLSearchParams(window.location.search);
+
+
+function detectInitialLang() {
+  const fromQuery = pickLang(params.get("lang"));
+  if (fromQuery) return fromQuery;
+  const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+  return pickLang(tgUser && tgUser.language_code) || "en";
+}
+
+const state = {
+  lang: detectInitialLang(),
+  step: 1,
+  platform: params.get("platform") === "android" ? "android" : "ios",
+  theme: "aurora",
+  accent: "blue",
+  bgStyle: "glow",
+  cardRadius: "rounded",
+  gpaTarget: 0,
+  attendanceLimit: 3,
+  gradeEntries: "",
+  layout: {
+    heroMode: "ring",
+    lessonsPerDay: -1,
+    widgetSize: "auto",
+    showStatsRow: true,
+    statTiles: ["tasks", "exams", "load"],
+    leftBlocks: ["timeline"],
+    rightBlocks: ["tasks", "exams"],
+    showBreaks: true,
+    showRooms: true,
+    showTeachers: false,
+    showFooter: true
+  },
+  blockColumns: { timeline: "left", tasks: "right", exams: "right", next_day: "right", free_windows: "left" },
+  group: "",
+  defaultRoom: "",
+  activeDays: [1, 2, 3, 4, 5],
+  sameCounts: true,
+  globalCount: 6,
+  dayCounts: { 0: 6, 1: 6, 2: 6, 3: 6, 4: 6, 5: 6, 6: 6 },
+  sameWeeks: true,
+  week: 1,
+  startTime: "08:30",
+  duration: 45,
+  breakMin: 10,
+  extraBreaks: [],
+  subjects: [],
+  subjectSeq: 0,
+  colorCursor: 0,
+  timetables: { 1: {}, 2: {} },
+  sheet: null,
+  submitting: false
+};
+
+const el = {
+  langSwitch: document.getElementById("langSwitch"),
+  progress: document.getElementById("progress"),
+  stepPills: document.getElementById("stepPills"),
+  platformPicker: document.getElementById("platformPicker"),
+  adminDebug: document.getElementById("adminDebug"),
+  stepCounter: document.getElementById("stepCounter"),
+  stepName: document.getElementById("stepName"),
+  groupInput: document.getElementById("groupInput"),
+  roomInput: document.getElementById("roomInput"),
+  dayChips: document.getElementById("dayChips"),
+  sameCounts: document.getElementById("sameCounts"),
+  countArea: document.getElementById("countArea"),
+  sameWeeks: document.getElementById("sameWeeks"),
+  weekModeHint: document.getElementById("weekModeHint"),
+  startInput: document.getElementById("startInput"),
+  durationInput: document.getElementById("durationInput"),
+  breakInput: document.getElementById("breakInput"),
+  extraBreaks: document.getElementById("extraBreaks"),
+  addBreakBtn: document.getElementById("addBreakBtn"),
+  bellPreview: document.getElementById("bellPreview"),
+  subjectsList: document.getElementById("subjectsList"),
+  addSubjectBtn: document.getElementById("addSubjectBtn"),
+  weekTabs: document.getElementById("weekTabs"),
+  timetable: document.getElementById("timetable"),
+  styleCustomizer: document.getElementById("styleCustomizer"),
+  backBtn: document.getElementById("backBtn"),
+  nextBtn: document.getElementById("nextBtn"),
+  sheetBackdrop: document.getElementById("sheetBackdrop"),
+  sheetTitle: document.getElementById("sheetTitle"),
+  sheetList: document.getElementById("sheetList"),
+  sheetCancel: document.getElementById("sheetCancel"),
+  submittingOverlay: document.getElementById("submittingOverlay")
+};
+
+function tr(key, ...args) {
+  const dict = T[state.lang] || T.en;
+  const value = dict[key] !== undefined ? dict[key] : T.en[key];
+  return typeof value === "function" ? value(...args) : value;
+}
+
+
+
+
+
+
+function weekdayName(day) {
+  const names = tr("weekdaysFull");
+  return Array.isArray(names) ? names[day] : "";
+}
+
+function dayCount(day) {
+  return state.sameCounts
+    ? clampInt(state.globalCount, 1, 12, 6)
+    : clampInt(state.dayCounts[day], 1, 12, 6);
+}
+
+function maxDayCount() {
+  const counts = state.activeDays.map(dayCount);
+  return Math.max(1, ...counts);
+}
+
+function ensureTimetables() {
+  for (const weekKey of [1, 2]) {
+    if (!state.timetables[weekKey]) state.timetables[weekKey] = {};
+    for (let day = 0; day <= 6; day++) {
+      const length = state.activeDays.includes(day) ? dayCount(day) : 0;
+      let list = state.timetables[weekKey][day];
+      if (!Array.isArray(list)) list = [];
+      list = list.slice(0, length);
+      while (list.length < length) list.push(null);
+      state.timetables[weekKey][day] = list;
+    }
+  }
+}
+
+function updateLangSwitch() {
+  el.langSwitch.querySelectorAll("[data-lang]").forEach(button => {
+    button.classList.toggle("active", button.dataset.lang === state.lang);
+  });
+}
+
+function applyTranslations() {
+  document.documentElement.lang = state.lang;
+  document.title = "Student Planner";
+  document.querySelectorAll("[data-i18n]").forEach(node => {
+    node.textContent = tr(node.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach(node => {
+    node.placeholder = tr(node.dataset.i18nPh);
+  });
+  updateLangSwitch();
+  updateWeekModeHint();
+}
+
+function updateWeekModeHint() {
+  el.weekModeHint.textContent = state.sameWeeks ? tr("weekModeSame") : tr("weekModeAlt");
+}
+
+function updateProgress() {
+  Array.from(el.progress.children).forEach((bar, index) => {
+    bar.classList.toggle("done", index < state.step);
+  });
+  el.stepCounter.textContent = tr("stepOf", state.step, 5);
+  el.stepName.textContent = tr("stepNames")[state.step - 1];
+  el.stepPills.innerHTML = tr("stepNames").map((name, index) => `<button type="button" class="step-pill${index + 1 === state.step ? " active" : ""}" data-jump-step="${index + 1}">${index + 1}. ${escapeHtml(name)}</button>`).join("");
+  el.platformPicker.querySelectorAll("[data-platform]").forEach(button => {
+    button.classList.toggle("primary", button.dataset.platform === state.platform);
+    button.classList.toggle("secondary", button.dataset.platform !== state.platform);
+  });
+}
+
+function navLabel() {
+  return state.submitting
+    ? tr("generating")
+    : state.step === 5
+      ? tr("generate")
+      : tr("next");
+}
+
+function updateNav() {
+  el.backBtn.style.visibility = state.step === 1 ? "hidden" : "visible";
+  el.backBtn.disabled = state.submitting;
+  el.nextBtn.disabled = state.submitting;
+  el.nextBtn.textContent = navLabel();
+  if (el.submittingOverlay) {
+    el.submittingOverlay.classList.toggle("hidden", !state.submitting);
+    el.submittingOverlay.setAttribute("aria-hidden", String(!state.submitting));
+  }
+  syncTelegramNav();
+}
+
+// Mirror the wizard navigation onto the native Telegram BackButton/MainButton
+// so the Mini App feels like a first-party screen. Outside Telegram the
+// in-page nav bar stays the only control.
+function syncTelegramNav() {
+  showBackButton(state.step > 1 && !state.submitting, () => {
+    if (state.step > 1 && !state.submitting) {
+      haptics.tap();
+      goTo(state.step - 1);
+    }
+  });
+  setMainButton({
+    text: navLabel(),
+    visible: true,
+    loading: state.submitting,
+    onClick: advance
+  });
+}
+
+function advance() {
+  if (state.submitting) return;
+  haptics.tap();
+  if (state.step < 5) {
+    if (validateStep(state.step)) goTo(state.step + 1);
+    return;
+  }
+  generateWidget();
+}
+
+function goTo(step) {
+  if (step !== state.step) haptics.select();
+  state.step = Math.min(5, Math.max(1, step));
+  document.querySelectorAll(".step").forEach(section => {
+    section.classList.toggle("active", Number(section.dataset.step) === state.step);
+  });
+  updateProgress();
+  updateNav();
+  renderCurrentStep();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderCurrentStep() {
+  if (state.step === 1) {
+    el.sameCounts.checked = state.sameCounts;
+    el.sameWeeks.checked = state.sameWeeks;
+    renderDayChips();
+    renderCountArea();
+    updateWeekModeHint();
+  } else if (state.step === 2) {
+    renderExtraBreaks();
+    renderBellPreview();
+  } else if (state.step === 3) {
+    renderSubjects();
+  } else if (state.step === 4) {
+    renderWeekTabs();
+    renderTimetable();
+  } else if (state.step === 5) {
+    renderStyleCustomizer();
+  }
+}
+
+function blockName(id) {
+  const keys = {
+    timeline: "blockTimeline",
+    tasks: "blockTasks",
+    exams: "blockExams",
+    next_day: "blockNextDay",
+    free_windows: "blockFreeWindows"
+  };
+  return tr(keys[id]);
+}
+
+function statTileName(id) {
+  const keys = {
+    tasks: "tileTasks", exams: "tileExams", load: "tileLoad",
+    streak: "tileStreak", lessons_left: "tileLessonsLeft",
+    gpa: "tileGpa", attendance: "tileAttendance"
+  };
+  return tr(keys[id] || "tileTasks");
+}
+
+function renderStyleCustomizer() {
+  const theme = THEMES.find(item => item.id === state.theme) || THEMES[3];
+  const layout = state.layout;
+  const radius = { sharp: "8px", rounded: "14px", pill: "20px" }[state.cardRadius];
+  const blockPreview = ids => ids.map(id => {
+    const detail = id === "timeline"
+      ? `08:30–09:15${layout.showBreaks ? " · Break" : ""}${layout.showRooms ? " · 204" : ""}${layout.showTeachers ? " · Teacher" : ""}`
+      : id === "free_windows" ? "10:10–10:30" : "Today · 2 items";
+    return `<div class="preview-block">${escapeHtml(blockName(id))}<small>${escapeHtml(detail)}</small></div>`;
+  }).join("");
+  const leftPreview = blockPreview(layout.leftBlocks);
+  const rightPreview = blockPreview(layout.rightBlocks);
+  const leftWidth = layout.leftBlocks.length && layout.rightBlocks.length ? "" : "flex:1";
+  const rightWidth = layout.leftBlocks.length && layout.rightBlocks.length ? "" : "flex:1";
+  const heroClass = layout.heroMode === "hidden"
+    ? "hidden"
+    : layout.heroMode === "minimal_text"
+      ? "minimal"
+      : layout.heroMode === "compact"
+        ? "compact"
+        : "";
+  const heroDetail = [
+    layout.showRooms ? "Room 204" : "",
+    layout.showTeachers ? "Teacher" : ""
+  ].filter(Boolean).join(" · ");
+  const enteredGrades = state.gradeEntries.split(",").map(value => Number(value.trim()))
+    .filter(value => Number.isFinite(value) && value >= 0 && value <= 10);
+  const currentAverage = enteredGrades.length
+    ? (enteredGrades.reduce((sum, grade) => sum + grade, 0) / enteredGrades.length).toFixed(1)
+    : "—";
+  const sampleValues = { tasks: "4/10", exams: "2", load: "72%", streak: "5", lessons_left: "3", gpa: currentAverage, attendance: "—" };
+  const statPreview = layout.showStatsRow
+    ? `<div class="preview-kpis">${layout.statTiles.slice(0, 3).map(id => `<div class="preview-kpi"><span>${escapeHtml(statTileName(id))}</span><strong>${sampleValues[id] || "—"}</strong></div>`).join("")}</div>`
+    : "";
+
+  const toggles = [
+    ["showStatsRow", "statsStrip"],
+    ["showBreaks", "showBreaks"],
+    ["showRooms", "showRooms"],
+    ["showTeachers", "showTeachers"],
+    ["showFooter", "showFooter"]
+  ];
+  const blockRows = BLOCK_IDS.map(id => {
+    const column = state.blockColumns[id] || (id === "timeline" || id === "free_windows" ? "left" : "right");
+    const list = column === "left" ? layout.leftBlocks : layout.rightBlocks;
+    const index = list.indexOf(id);
+    const enabled = index !== -1;
+    return `<div class="block-row" data-block-row="${id}">
+      <label class="toggle-row" style="gap:7px;margin:0">
+        <span><span style="font-size:12px;font-weight:650">${escapeHtml(blockName(id))}</span><small class="hint" style="display:block">${enabled ? escapeHtml(tr("on")) : escapeHtml(tr("off"))}</small></span>
+        <span class="switch"><input type="checkbox" data-block-toggle="${id}" ${enabled ? "checked" : ""}><i></i></span>
+      </label>
+      <div class="block-control">
+        <select data-block-column="${id}" aria-label="${escapeHtml(blockName(id))}">
+          <option value="left" ${column === "left" ? "selected" : ""}>${escapeHtml(tr("left"))}</option>
+          <option value="right" ${column === "right" ? "selected" : ""}>${escapeHtml(tr("right"))}</option>
+        </select>
+      </div>
+      <div class="block-control">
+        <button class="mini-btn" type="button" data-block-move="up" data-block-id="${id}" aria-label="${escapeHtml(tr("moveUp"))}" ${!enabled || index === 0 ? "disabled" : ""}>↑</button>
+        <button class="mini-btn" type="button" data-block-move="down" data-block-id="${id}" aria-label="${escapeHtml(tr("moveDown"))}" ${!enabled || index === list.length - 1 ? "disabled" : ""}>↓</button>
+      </div>
+    </div>`;
+  }).join("");
+
+  el.styleCustomizer.innerHTML = `
+    <div class="preview-widget ${state.bgStyle === "glow" && !theme.id.startsWith("minimal") && theme.id !== "oled" ? "glow" : "clean"}"
+      style="--widget-bg:${theme.bg};--widget-card:${theme.card};--widget-text:${theme.text};--widget-muted:${theme.muted};--widget-border:${theme.border};--widget-accent:${ACCENT_COLORS[state.accent]};--widget-radius:${radius};--preview-bg2:${theme.card}">
+      <div class="preview-head"><span>${escapeHtml(state.group || "10-A")}</span><span>${escapeHtml(tr("weekdaysShort")[1])} · 08:30</span></div>
+      <div class="preview-hero ${heroClass}">
+        <div><div class="preview-meta">#1 · 08:30–09:15</div><div class="preview-subject">Mathematics</div>${heroDetail ? `<div class="preview-muted">${escapeHtml(heroDetail)}</div>` : ""}</div>
+        ${layout.heroMode === "ring" ? `<div class="preview-ring">4/10</div>` : ""}
+      </div>
+      ${statPreview}
+      <div class="preview-columns">
+        <div class="preview-column" style="${leftWidth}">${leftPreview}</div>
+        <div class="preview-column" style="${rightWidth}">${rightPreview}</div>
+      </div>
+      ${layout.showFooter ? `<div class="preview-muted" style="position:relative;z-index:1;margin-top:8px">● 2 free gaps · ${escapeHtml(tr("showFooter"))}</div>` : ""}
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>${escapeHtml(tr("themeTitle"))}</h2></div></div>
+      <div class="theme-grid">${THEMES.map(item => `<button type="button" class="theme-card${item.id === state.theme ? " selected" : ""}" data-theme="${item.id}">
+        <span class="theme-swatch"><i style="background:${item.bg}"></i><i style="background:${item.card}"></i><i style="background:${ACCENT_COLORS[state.accent]}"></i></span>
+        <span class="theme-name">${escapeHtml(tr(`theme_${item.id}`))}</span>
+      </button>`).join("")}</div>
+    </div>
+    <div class="card customizer-grid">
+      <h2>${escapeHtml(tr("appearanceTitle"))}</h2>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("accentTitle"))}</p>
+        <div class="accent-grid">${Object.entries(ACCENT_COLORS).map(([id, color]) => `<button type="button" class="accent-choice${id === state.accent ? " selected" : ""}" data-accent="${id}" aria-label="${escapeHtml(tr(`accent${id[0].toUpperCase()}${id.slice(1)}`))}"><i class="accent-swatch" style="background:${color}"></i><span>${escapeHtml(tr(`accent${id[0].toUpperCase()}${id.slice(1)}`))}</span></button>`).join("")}</div>
+      </div>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("bgStyleTitle"))}</p>
+        <div class="choice-grid">
+          <button type="button" class="choice-card${state.bgStyle === "clean" ? " selected" : ""}" data-bg-style="clean">${escapeHtml(tr("bgClean"))}</button>
+          <button type="button" class="choice-card${state.bgStyle === "glow" ? " selected" : ""}" data-bg-style="glow">${escapeHtml(tr("bgGlow"))}</button>
+        </div>
+      </div>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("radiusTitle"))}</p>
+        <div class="choice-grid">
+          ${[["sharp", "radiusSharp"], ["rounded", "radiusRounded"], ["pill", "radiusPill"]].map(([id, key]) => `<button type="button" class="choice-card${state.cardRadius === id ? " selected" : ""}" data-radius="${id}">${escapeHtml(tr(key))}</button>`).join("")}
+        </div>
+      </div>
+      <label class="field-label">${escapeHtml(tr("gpaTarget"))}
+        <input class="input" type="number" min="0" max="10" step="0.1" value="${state.gpaTarget}" data-gpa-target>
+      </label>
+      <label class="field-label">${escapeHtml(tr("attendanceLimit"))}
+        <input class="input" type="number" min="0" max="100" step="1" value="${state.attendanceLimit}" data-attendance-limit>
+      </label>
+      <label class="field-label">${escapeHtml(tr("gradesInput"))}
+        <input class="input" type="text" value="${escapeHtml(state.gradeEntries)}" data-grade-list placeholder="8, 9.5, 7">
+        <small class="hint">${escapeHtml(tr("gradesHint"))}: ${currentAverage}${state.gpaTarget > 0 && enteredGrades.length ? ` · ${escapeHtml(tr("gpaTarget"))}: ${Math.max(0, Math.min(10, (state.gpaTarget * (enteredGrades.length + 1)) - enteredGrades.reduce((sum, grade) => sum + grade, 0))).toFixed(1)}` : ""}</small>
+      </label>
+    </div>
+    <div class="card customizer-grid">
+      <h2>${escapeHtml(tr("layoutTitle"))}</h2>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("heroTitle"))}</p>
+        <div class="choice-grid">
+          ${[["ring", "heroRing"], ["compact", "heroCompact"], ["minimal_text", "heroMinimal"], ["hidden", "heroHidden"]].map(([id, key]) => `<button type="button" class="choice-card${layout.heroMode === id ? " selected" : ""}" data-hero-mode="${id}">${escapeHtml(tr(key))}</button>`).join("")}
+        </div>
+      </div>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("lessonsTitle"))}</p>
+        <div class="choice-grid">
+          ${[["-1", "lessonsAuto"], ["1", "lessonsOne"], ["2", "lessonsTwo"], ["0", "lessonsAll"]].map(([id, key]) => `<button type="button" class="choice-card${String(layout.lessonsPerDay ?? -1) === id ? " selected" : ""}" data-lessons="${id}">${escapeHtml(tr(key))}</button>`).join("")}
+        </div>
+      </div>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("sizeTitle"))}</p>
+        <div class="choice-grid">
+          ${[["auto", "sizeAuto"], ["2x2", "size2x2"], ["4x2", "size4x2"], ["4x4", "size4x4"], ["4x6", "size4x6"]].map(([id, key]) => `<button type="button" class="choice-card${(layout.widgetSize || "auto") === id ? " selected" : ""}" data-widget-size="${id}">${escapeHtml(tr(key))}</button>`).join("")}
+        </div>
+        <small class="hint">${escapeHtml(tr("sizeHint"))}</small>
+      </div>
+      <div>${toggles.map(([id, key]) => `<label class="toggle-row"><span>${escapeHtml(tr(key))}</span><span class="switch"><input type="checkbox" data-layout-toggle="${id}" ${layout[id] ? "checked" : ""}><i></i></span></label>`).join("")}</div>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("statTilesTitle"))}</p>
+        ${[0, 1, 2].map(index => `<select class="input" data-stat-tile="${index}" aria-label="${escapeHtml(tr("statTilesTitle"))}">${["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"].map(id => `<option value="${id}" ${layout.statTiles[index] === id ? "selected" : ""}>${escapeHtml(statTileName(id))}</option>`).join("")}</select>`).join("")}
+      </div>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("blocksTitle"))}</p>${blockRows}</div>
+    </div>
+    <div class="card">
+      <h2>${escapeHtml(tr("sharePreset"))}</h2>
+      <button type="button" class="btn secondary block" data-share-preset>${escapeHtml(tr("sharePreset"))}</button>
+      <label class="field-label" style="margin-top:10px">${escapeHtml(tr("presetCodeLabel"))}
+        <input class="input" type="text" data-preset-code autocomplete="off" placeholder="SP1:…">
+      </label>
+      <button type="button" class="btn secondary block" data-import-preset>${escapeHtml(tr("importPreset"))}</button>
+    </div>`;
+}
+
+function renderDayChips() {
+  const shortNames = tr("weekdaysShort");
+  el.dayChips.innerHTML = DAY_ORDER.map(day => {
+    const active = state.activeDays.includes(day);
+    return `<button class="chip${active ? " active" : ""}" type="button" data-day="${day}" aria-pressed="${active}" title="${escapeHtml(weekdayName(day))}">${escapeHtml(shortNames[day])}</button>`;
+  }).join("");
+}
+
+function renderCountArea() {
+  if (state.sameCounts) {
+    el.countArea.innerHTML = `
+      <div class="count-row">
+        <span class="name">${escapeHtml(tr("globalCountLabel"))}</span>
+        <input class="num-input" type="number" inputmode="numeric" min="1" max="12" step="1" value="${dayCount(1)}" data-global-count>
+      </div>`;
+    return;
+  }
+  if (!state.activeDays.length) {
+    el.countArea.innerHTML = `<div class="empty-box">${escapeHtml(tr("invalidDays"))}</div>`;
+    return;
+  }
+  el.countArea.innerHTML = state.activeDays.map(day => `
+    <div class="count-row">
+      <span class="name">${escapeHtml(weekdayName(day))}</span>
+      <input class="num-input" type="number" inputmode="numeric" min="1" max="12" step="1" value="${dayCount(day)}" data-day-count="${day}">
+    </div>`).join("");
+}
+
+function maxBreakAfterSlot() {
+  return Math.max(1, maxDayCount());
+}
+
+function renderExtraBreaks() {
+  if (!state.extraBreaks.length) {
+    el.extraBreaks.innerHTML = `<p class="hint">${escapeHtml(tr("noExtraBreaks"))}</p>`;
+    return;
+  }
+  const options = [];
+  for (let i = 1; i <= maxBreakAfterSlot(); i++) options.push(i);
+  el.extraBreaks.innerHTML = state.extraBreaks.map((item, index) => {
+    const selected = clampInt(item.afterSlot, 1, maxBreakAfterSlot(), 3);
+    return `
+      <div class="extra-row" data-break-index="${index}">
+        <div class="extra-fields">
+          <label>
+            <span>${escapeHtml(tr("afterLesson"))}</span>
+            <select data-break-field="afterSlot">
+              ${options.map(n => `<option value="${n}"${n === selected ? " selected" : ""}>#${n}</option>`).join("")}
+            </select>
+          </label>
+          <label>
+            <span>${escapeHtml(tr("extraMinutes"))}</span>
+            <input type="number" inputmode="numeric" min="0" max="180" step="5" value="${clampInt(item.minutes, 0, 180, 20)}" data-break-field="minutes">
+          </label>
+        </div>
+        <button class="icon-btn" type="button" data-remove-break="${index}" aria-label="${escapeHtml(tr("remove"))}">×</button>
+      </div>`;
+  }).join("");
+}
+
+function computeBell() {
+  const count = Math.max(1, maxDayCount());
+  const duration = clampInt(state.duration, 20, 180, 45);
+  const baseBreak = clampInt(state.breakMin, 0, 120, 10);
+  let cursor = toMinutes(state.startTime || "08:30");
+  const slots = [];
+  const breaks = [];
+
+  for (let i = 1; i <= count; i++) {
+    const end = cursor + duration;
+    slots.push({ slot: i, start: toHHMM(cursor), end: toHHMM(end) });
+
+    let extra = 0;
+    for (const item of state.extraBreaks) {
+      if (Number(item.afterSlot) === i) extra += clampInt(item.minutes, 0, 180, 0);
+    }
+    const gap = baseBreak + extra;
+
+    if (i < count) {
+      if (extra > 0 && gap > 0) {
+        breaks.push({
+          id: `brk_${i}`,
+          afterSlot: i,
+          start: toHHMM(end),
+          end: toHHMM(end + gap),
+          label: tr("longBreak")
+        });
+      }
+      cursor = end + gap;
+    }
+  }
+
+  return { slots, breaks, count, duration, baseBreak };
+}
+
+function renderBellPreview() {
+  const bell = computeBell();
+  const rows = [];
+
+  for (let i = 0; i < bell.slots.length; i++) {
+    const slot = bell.slots[i];
+    rows.push(`
+      <div class="preview-row">
+        <span class="label"><span class="dot"></span>${escapeHtml(tr("lessonWord"))} ${slot.slot}</span>
+        <span class="time">${slot.start} – ${slot.end}</span>
+      </div>`);
+
+    if (i < bell.slots.length - 1) {
+      const next = bell.slots[i + 1];
+      const gap = toMinutes(next.start) - toMinutes(slot.end);
+      if (gap > 0) {
+        const isLong = state.extraBreaks.some(item => Number(item.afterSlot) === slot.slot && Number(item.minutes) > 0);
+        rows.push(`
+          <div class="preview-row break${isLong ? " long" : ""}">
+            <span class="label"><span class="dot"></span>${escapeHtml(isLong ? tr("longBreak") : tr("breakWord"))} · ${escapeHtml(tr("minShort", gap))}</span>
+            <span class="time">${slot.end} – ${next.start}</span>
+          </div>`);
+      }
+    }
+  }
+
+  el.bellPreview.innerHTML = rows.join("");
+}
+
+function renderSubjects() {
+  if (!state.subjects.length) {
+    el.subjectsList.innerHTML = `<div class="empty-box">${escapeHtml(tr("noSubjects"))}</div>`;
+    return;
+  }
+
+  el.subjectsList.innerHTML = state.subjects.map(subject => `
+    <div class="subject-card" data-subject-id="${escapeHtml(subject.id)}">
+      <div class="subject-top">
+        <input class="color-input" type="color" value="${safeColor(subject.color)}" data-subject-field="color" aria-label="${escapeHtml(tr("step3Title"))}">
+        <input class="input" type="text" autocomplete="off" data-subject-field="name" value="${escapeHtml(subject.name)}" placeholder="${escapeHtml(tr("subjectNamePh"))}">
+        <button class="icon-btn" type="button" data-remove-subject="${escapeHtml(subject.id)}" aria-label="${escapeHtml(tr("remove"))}">×</button>
+      </div>
+      <div class="subject-sub">
+        <input class="input" type="text" autocomplete="off" data-subject-field="teacher" value="${escapeHtml(subject.teacher)}" placeholder="${escapeHtml(tr("teacherPh"))}">
+        <input class="input" type="text" autocomplete="off" data-subject-field="room" value="${escapeHtml(subject.room)}" placeholder="${escapeHtml(tr("roomPh"))}">
+      </div>
+      <div class="subject-sub">
+        <input class="input" type="url" autocomplete="url" data-subject-field="url" value="${escapeHtml(subject.url || "")}" placeholder="https://… (Zoom / Classroom)">
+        <input class="input" type="text" autocomplete="off" data-subject-field="note" value="${escapeHtml(subject.note || "")}" placeholder="Room note / quick note">
+      </div>
+    </div>`).join("");
+}
+
+function renderWeekTabs() {
+  if (state.sameWeeks) {
+    el.weekTabs.classList.add("hidden");
+    el.weekTabs.innerHTML = "";
+    state.week = 1;
+    return;
+  }
+  el.weekTabs.classList.remove("hidden");
+  el.weekTabs.innerHTML = [1, 2].map(week => `
+    <button type="button" data-week="${week}" class="${state.week === week ? "active" : ""}">${escapeHtml(week === 1 ? tr("week1") : tr("week2"))}</button>`).join("");
+}
+
+function renderTimetable() {
+  ensureTimetables();
+  renderWeekTabs();
+
+  if (!state.activeDays.length) {
+    el.timetable.innerHTML = `<div class="card"><div class="empty-box">${escapeHtml(tr("invalidDays"))}</div></div>`;
+    return;
+  }
+
+  if (!state.subjects.length) {
+    el.timetable.innerHTML = `
+      <div class="card">
+        <div class="empty-box">
+          ${escapeHtml(tr("noSubjectsTimetable"))}<br><br>
+          <button class="btn secondary" type="button" data-goto-subjects>${escapeHtml(tr("backToSubjects"))}</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const bell = computeBell();
+  const active = DAY_ORDER.filter(day => state.activeDays.includes(day));
+
+  el.timetable.innerHTML = active.map((day, dayIndex) => {
+    const list = state.timetables[state.week][day] || [];
+    const count = dayCount(day);
+    const rows = [];
+
+    for (let index = 0; index < count; index++) {
+      const slot = bell.slots[index] || { start: "--:--", end: "--:--" };
+      const subject = state.subjects.find(item => item.id === list[index]) || null;
+      rows.push(`
+        <button class="slot-row" type="button" data-slot-day="${day}" data-slot-index="${index}">
+          <span class="slot-num">${index + 1}</span>
+          <span class="slot-time">${slot.start}<br>${slot.end}</span>
+          <span class="slot-subject${subject ? "" : " free"}">${subject
+            ? `<i style="background:${safeColor(subject.color)}"></i>${escapeHtml(subject.name || tr("subjectNamePh"))}`
+            : escapeHtml(tr("freeSlot"))}</span>
+          <span class="slot-chevron">›</span>
+        </button>`);
+    }
+
+    const actions = [];
+    if (dayIndex > 0) {
+      actions.push(`<button class="mini-btn" type="button" data-copy-day="${day}">↺ ${escapeHtml(tr("copyPrev"))}</button>`);
+    }
+    actions.push(`<button class="mini-btn" type="button" data-clear-day="${day}">${escapeHtml(tr("clearDay"))}</button>`);
+
+    return `
+      <div class="day-card">
+        <div class="day-head">
+          <div><span class="name">${escapeHtml(weekdayName(day))}</span><span class="count">${count}</span></div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end">${actions.join("")}</div>
+        </div>
+        ${rows.join("")}
+      </div>`;
+  }).join("");
+}
+
+function openSheet(day, index) {
+  const bell = computeBell();
+  const slot = bell.slots[index] || { start: "--:--", end: "--:--" };
+  const list = state.timetables[state.week][day] || [];
+  const current = list[index] || null;
+  state.sheet = { week: state.week, day, index };
+
+  el.sheetTitle.textContent = tr("slotLabel", weekdayName(day), index + 1, slot.start, slot.end);
+
+  const subjectOptions = state.subjects.map(subject => {
+    const selected = subject.id === current;
+    return `
+      <button class="sheet-option${selected ? " selected" : ""}" type="button" data-pick-subject="${escapeHtml(subject.id)}">
+        <i style="background:${safeColor(subject.color)}"></i>
+        <span>${escapeHtml(subject.name || tr("subjectNamePh"))}</span>
+        ${subject.room ? `<span class="sub">${escapeHtml(subject.room)}</span>` : ""}
+      </button>`;
+  }).join("");
+
+  el.sheetList.innerHTML = `
+    ${subjectOptions}
+    <button class="sheet-option free${current ? "" : " selected"}" type="button" data-pick-free="1">
+      <i style="background:transparent; border:1.5px dashed currentColor"></i>
+      <span>${escapeHtml(tr("freeSlot"))}</span>
+    </button>`;
+
+  el.sheetBackdrop.classList.remove("hidden");
+  requestAnimationFrame(() => el.sheetBackdrop.classList.add("show"));
+  el.sheetBackdrop.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden";
+}
+
+function closeSheet() {
+  el.sheetBackdrop.classList.remove("show");
+  el.sheetBackdrop.setAttribute("aria-hidden", "true");
+  document.body.style.overflow = "";
+  state.sheet = null;
+  window.setTimeout(() => {
+    if (!el.sheetBackdrop.classList.contains("show")) el.sheetBackdrop.classList.add("hidden");
+  }, 190);
+}
+
+function applySubjectToSlot(subjectId) {
+  if (!state.sheet) return;
+  const { week, day, index } = state.sheet;
+  const list = state.timetables[week][day] || [];
+  while (list.length <= index) list.push(null);
+  list[index] = subjectId || null;
+  state.timetables[week][day] = list;
+  closeSheet();
+  renderTimetable();
+}
+
+function copyPreviousDay(day) {
+  const active = DAY_ORDER.filter(item => state.activeDays.includes(item));
+  const index = active.indexOf(day);
+  if (index <= 0) return;
+  const previous = active[index - 1];
+  const source = state.timetables[state.week][previous] || [];
+  state.timetables[state.week][day] = source.slice(0, dayCount(day));
+  ensureTimetables();
+  renderTimetable();
+}
+
+function clearDay(day) {
+  state.timetables[state.week][day] = new Array(dayCount(day)).fill(null);
+  renderTimetable();
+}
+
+function addSubject() {
+  state.subjectSeq += 1;
+  const id = `subj_${state.subjectSeq}`;
+  const color = PALETTE[state.colorCursor % PALETTE.length];
+  state.colorCursor += 1;
+  state.subjects.push({ id, name: "", teacher: "", room: "", url: "", note: "", color });
+  renderSubjects();
+  const input = el.subjectsList.querySelector(`[data-subject-id="${id}"] [data-subject-field="name"]`);
+  if (input) input.focus();
+}
+
+function removeSubject(id) {
+  state.subjects = state.subjects.filter(subject => subject.id !== id);
+  for (const weekKey of [1, 2]) {
+    for (let day = 0; day <= 6; day++) {
+      const list = state.timetables[weekKey][day] || [];
+      state.timetables[weekKey][day] = list.map(value => (value === id ? null : value));
+    }
+  }
+  renderSubjects();
+}
+
+function alertUser(message, callback) {
+  haptics.warning();
+  showAlert(message, callback);
+}
+
+function syncBaseInputs() {
+  state.group = el.groupInput.value.trim();
+  state.defaultRoom = el.roomInput.value.trim();
+}
+
+function syncSubjectInputs() {
+  el.subjectsList.querySelectorAll("[data-subject-id]").forEach(card => {
+    const subject = state.subjects.find(item => item.id === card.dataset.subjectId);
+    if (!subject) return;
+    card.querySelectorAll("[data-subject-field]").forEach(field => {
+      subject[field.dataset.subjectField] = field.value;
+    });
+  });
+}
+
+function validateStep(step) {
+  if (step === 1) {
+    syncBaseInputs();
+    if (!state.group) {
+      alertUser(tr("invalidGroup"));
+      return false;
+    }
+    if (!state.activeDays.length) {
+      alertUser(tr("invalidDays"));
+      return false;
+    }
+    const invalid = state.activeDays.some(day => dayCount(day) < 1);
+    if (invalid) {
+      alertUser(tr("invalidCount"));
+      return false;
+    }
+    return true;
+  }
+
+  if (step === 2) {
+    state.startTime = el.startInput.value || "";
+    state.duration = clampInt(el.durationInput.value, 20, 180, 45);
+    state.breakMin = clampInt(el.breakInput.value, 0, 120, 10);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(state.startTime)) {
+      alertUser(tr("invalidTime"));
+      return false;
+    }
+    if (state.duration < 20 || state.duration > 180 || state.breakMin < 0 || state.breakMin > 120) {
+      alertUser(tr("invalidNumbers"));
+      return false;
+    }
+    return true;
+  }
+
+  if (step === 3) {
+    syncSubjectInputs();
+    if (!state.subjects.length) {
+      alertUser(tr("needSubject"));
+      return false;
+    }
+    if (state.subjects.some(subject => !subject.name.trim())) {
+      alertUser(tr("needSubjectName"));
+      return false;
+    }
+    return true;
+  }
+
+  return true;
+}
+
+function validateAll() {
+  for (let step = 1; step <= 3; step++) {
+    if (!validateStep(step)) {
+      goTo(step);
+      return false;
+    }
+  }
+  return true;
+}
+
+function buildConfig() {
+  syncBaseInputs();
+  syncSubjectInputs();
+  const gpaInput = el.styleCustomizer.querySelector("[data-gpa-target]");
+  const attendanceInput = el.styleCustomizer.querySelector("[data-attendance-limit]");
+  const gradesInput = el.styleCustomizer.querySelector("[data-grade-list]");
+  if (gpaInput) state.gpaTarget = Number(gpaInput.value) || 0;
+  if (attendanceInput) state.attendanceLimit = Number(attendanceInput.value) || 0;
+  if (gradesInput) state.gradeEntries = gradesInput.value;
+  ensureTimetables();
+  const bell = computeBell();
+
+  const subjects = state.subjects.map(subject => ({
+    id: subject.id,
+    name: subject.name.trim(),
+    teacher: (subject.teacher || "").trim(),
+    color: safeColor(subject.color),
+    room: (subject.room || "").trim(),
+    url: (subject.url || "").trim(),
+    note: (subject.note || "").trim()
+  }));
+  const validIds = new Set(subjects.map(subject => subject.id));
+
+  const weekObject = weekKey => {
+    const result = {};
+    for (let day = 0; day <= 6; day++) {
+      if (!state.activeDays.includes(day)) {
+        result[String(day)] = [];
+        continue;
+      }
+      const list = state.timetables[weekKey][day] || [];
+      const cells = [];
+      for (let index = 0; index < dayCount(day); index++) {
+        const id = list[index];
+        cells.push(validIds.has(id) ? id : null);
+      }
+      result[String(day)] = cells;
+    }
+    return result;
+  };
+
+  return {
+    schemaVersion: 3,
+    isConfigured: true,
+    profile: {
+      institution: "",
+      course: "",
+      group: state.group,
+      defaultRoom: state.defaultRoom
+    },
+    schedule: {
+      activeDays: [...state.activeDays].sort((a, b) => a - b),
+      slots: bell.slots,
+      breaks: bell.breaks,
+      subjects,
+      timetable: weekObject(1),
+      timetableB: state.sameWeeks ? {} : weekObject(2),
+      alternatingWeeks: !state.sameWeeks,
+      overrides: {}
+    },
+    tasks: [],
+    exams: [],
+    attendance: {},
+    grades: state.gradeEntries.split(",").map(value => Number(value.trim()))
+      .filter(value => Number.isFinite(value) && value >= 0 && value <= 10),
+    settings: {
+      language: state.lang,
+      theme: state.theme,
+      accent: state.accent,
+      bgStyle: state.bgStyle,
+      cardRadius: state.cardRadius,
+      gpaTarget: clampInt(state.gpaTarget * 10, 0, 100, 0) / 10,
+      attendanceLimit: clampInt(state.attendanceLimit, 0, 100, 3),
+      layout: {
+        ...state.layout,
+        leftBlocks: [...state.layout.leftBlocks],
+        rightBlocks: [...state.layout.rightBlocks],
+        statTiles: [...state.layout.statTiles]
+      }
+    }
+  };
+}
+
+async function trackMiniAppSession() {
+  const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+  if (!tgUser || !tg || !tg.initData) return;
+  try {
+    await fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: tgUser.id,
+        initData: tg.initData,
+        platform: state.platform,
+        lang: state.lang
+      })
+    });
+  } catch (error) {
+    console.error("Could not register Mini App session", error);
+  }
+}
+
+async function generateWidget() {
+  if (state.submitting) return;
+  if (!validateAll()) return;
+
+  const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+  const userId = tgUser ? tgUser.id : null;
+  if (!userId) {
+    alertUser(tr("notInTelegram"));
+    return;
+  }
+
+  haptics.tap();
+  state.submitting = true;
+  updateNav();
+
+  try {
+    const response = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId,
+        lang: state.lang,
+        platform: state.platform,
+        initData: tg && tg.initData ? tg.initData : "",
+        config: buildConfig()
+      })
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) {
+      throw new Error(response.status === 401 ? "initData" : data.error || "server_error");
+    }
+
+    if (data.delivered) {
+      haptics.success();
+      alertUser(state.platform === "android" && !data.apkDelivered
+        ? tr("apkUnavailable")
+        : tr("success", state.group || "Student Planner"), closeMiniApp);
+    } else {
+      haptics.warning();
+      alertUser(tr("notDelivered"));
+    }
+  } catch (error) {
+    haptics.error();
+    alertUser(error instanceof TypeError
+      ? tr("errorNetwork")
+      : error && error.message === "initData"
+        ? tr("notInTelegram")
+        : tr("errorGeneric"));
+  } finally {
+    state.submitting = false;
+    updateNav();
+  }
+}
+
+
+
+async function sharePreset() {
+  const input = el.styleCustomizer.querySelector("[data-preset-code]");
+  const code = encodePreset(buildConfig());
+  if (input) input.value = code;
+  try {
+    await navigator.clipboard.writeText(code);
+  } catch (error) {
+    if (input) { input.focus(); input.select(); }
+  }
+  alertUser(tr("presetCopied"));
+}
+
+function applyPreset(config) {
+  const schedule = config && config.schedule;
+  if (!schedule || !Array.isArray(schedule.slots) || !schedule.slots.length) throw new Error("Invalid preset");
+  state.group = String(config.profile && config.profile.group || "");
+  state.defaultRoom = String(config.profile && config.profile.defaultRoom || "");
+  state.activeDays = Array.isArray(schedule.activeDays) ? schedule.activeDays.map(Number) : [1, 2, 3, 4, 5];
+  state.sameCounts = true;
+  state.globalCount = Math.max(1, schedule.slots.length);
+  state.dayCounts = Object.fromEntries(DAY_ORDER.map(day => [day, state.globalCount]));
+  state.sameWeeks = !schedule.alternatingWeeks;
+  state.startTime = schedule.slots[0].start || "08:30";
+  state.duration = Math.max(20, toMinutes(schedule.slots[0].end) - toMinutes(schedule.slots[0].start));
+  const firstGap = schedule.slots[1] ? toMinutes(schedule.slots[1].start) - toMinutes(schedule.slots[0].end) : 10;
+  state.breakMin = Math.max(0, firstGap);
+  state.extraBreaks = (schedule.breaks || []).filter(item => item.afterSlot && item.afterSlot < schedule.slots.length)
+    .map(item => ({ afterSlot: item.afterSlot, minutes: Math.max(0, toMinutes(item.end) - toMinutes(item.start) - state.breakMin) }))
+    .filter(item => item.minutes > 0);
+  state.subjects = (schedule.subjects || []).map((subject, index) => ({
+    id: String(subject.id || `subj_${index + 1}`), name: String(subject.name || ""),
+    teacher: String(subject.teacher || ""), room: String(subject.room || ""),
+    note: String(subject.note || ""), url: String(subject.url || ""),
+    color: safeColor(subject.color)
+  }));
+  state.subjectSeq = state.subjects.length;
+  state.timetables[1] = schedule.timetable || {};
+  state.timetables[2] = schedule.timetableB || {};
+  const settings = config.settings || {};
+  state.theme = THEMES.some(theme => theme.id === settings.theme) ? settings.theme : "aurora";
+  state.accent = Object.prototype.hasOwnProperty.call(ACCENT_COLORS, settings.accent) ? settings.accent : "blue";
+  state.bgStyle = settings.bgStyle === "clean" ? "clean" : "glow";
+  state.cardRadius = ["sharp", "rounded", "pill"].includes(settings.cardRadius) ? settings.cardRadius : "rounded";
+  state.gpaTarget = Number(settings.gpaTarget) || 0;
+  state.attendanceLimit = Number.isInteger(settings.attendanceLimit) ? settings.attendanceLimit : 3;
+  if (settings.layout) state.layout = { ...state.layout, ...settings.layout };
+  state.layout.lessonsPerDay = [-1, 0, 1, 2].includes(Number(state.layout.lessonsPerDay)) ? Number(state.layout.lessonsPerDay) : -1;
+  state.layout.widgetSize = ["auto", "2x2", "4x2", "4x4", "4x6"].includes(state.layout.widgetSize) ? state.layout.widgetSize : "auto";
+  state.blockColumns = {};
+  for (const id of BLOCK_IDS) state.blockColumns[id] = state.layout.leftBlocks.includes(id) ? "left" : "right";
+  el.groupInput.value = state.group;
+  el.roomInput.value = state.defaultRoom;
+  el.startInput.value = state.startTime;
+  el.durationInput.value = state.duration;
+  el.breakInput.value = state.breakMin;
+  ensureTimetables();
+  applyTranslations();
+  renderCurrentStep();
+  updateProgress();
+  alertUser(tr("presetImported"));
+}
+
+function importPreset() {
+  const input = el.styleCustomizer.querySelector("[data-preset-code]");
+  try { applyPreset(decodePreset(input && input.value)); }
+  catch (error) { alertUser(tr("presetInvalid")); }
+}
+
+async function loadAdminTools() {
+  const user = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+  if (!user || !tg || !tg.initData) return;
+  try {
+    const response = await fetch(`/api/admin/stats?userId=${encodeURIComponent(user.id)}`, {
+      headers: { "x-telegram-init-data": tg.initData }
+    });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data.ok && Array.isArray(data.users)) {
+      el.adminDebug.classList.add("visible");
+      el.adminDebug.querySelector("strong").textContent =
+        `👑 ${tr("adminTestsReady")} · ${data.total} users · ${data.activeToday} active today`;
+    }
+  } catch (error) {
+    console.error("Could not load admin test tools", error);
+  }
+}
+
+// -----------------------------------------------------------------------
+// Events
+// -----------------------------------------------------------------------
+
+el.langSwitch.addEventListener("click", event => {
+  const button = event.target.closest("[data-lang]");
+  if (!button) return;
+  haptics.select();
+  state.lang = button.dataset.lang;
+  params.set("lang", state.lang);
+  try {
+    window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+  } catch (error) {}
+  applyTranslations();
+  renderCurrentStep();
+  updateProgress();
+  updateNav();
+});
+
+el.stepPills.addEventListener("click", event => {
+  const pill = event.target.closest("[data-jump-step]");
+  if (pill && !state.submitting) goTo(Number(pill.dataset.jumpStep));
+});
+
+el.platformPicker.addEventListener("click", event => {
+  const button = event.target.closest("[data-platform]");
+  if (!button) return;
+  haptics.select();
+  state.platform = button.dataset.platform === "android" ? "android" : "ios";
+  updateProgress();
+  trackMiniAppSession();
+});
+
+el.adminDebug.addEventListener("click", async event => {
+  const testButton = event.target.closest("[data-admin-test], [data-admin-delivery]");
+  if (!testButton || !tg || !tg.initData) return;
+  const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+  if (!user) return;
+  const stateName = testButton.dataset.adminTest || "in_lesson";
+  const platform = testButton.dataset.adminDelivery || state.platform;
+  testButton.disabled = true;
+  try {
+    const response = await fetch("/api/admin/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: user.id,
+        initData: tg.initData,
+        state: stateName,
+        platform,
+        lang: state.lang
+      })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || "Test delivery failed");
+    alertUser(tr("testSent"));
+  } catch (error) {
+    alertUser(tr("errorGeneric"));
+  } finally {
+    testButton.disabled = false;
+  }
+});
+
+el.styleCustomizer.addEventListener("click", event => {
+  const themeButton = event.target.closest("[data-theme]");
+  const accentButton = event.target.closest("[data-accent]");
+  const bgButton = event.target.closest("[data-bg-style]");
+  const radiusButton = event.target.closest("[data-radius]");
+  const heroButton = event.target.closest("[data-hero-mode]");
+  const lessonsButton = event.target.closest("[data-lessons]");
+  const widgetSizeButton = event.target.closest("[data-widget-size]");
+  const moveButton = event.target.closest("[data-block-move]");
+  const shareButton = event.target.closest("[data-share-preset]");
+  const importButton = event.target.closest("[data-import-preset]");
+  if (themeButton) state.theme = themeButton.dataset.theme;
+  else if (accentButton) state.accent = accentButton.dataset.accent;
+  else if (bgButton) state.bgStyle = bgButton.dataset.bgStyle;
+  else if (radiusButton) state.cardRadius = radiusButton.dataset.radius;
+  else if (heroButton) state.layout.heroMode = heroButton.dataset.heroMode;
+  else if (lessonsButton) state.layout.lessonsPerDay = Number(lessonsButton.dataset.lessons);
+  else if (widgetSizeButton) state.layout.widgetSize = widgetSizeButton.dataset.widgetSize;
+  else if (shareButton) {
+    sharePreset();
+    return;
+  } else if (importButton) {
+    importPreset();
+    return;
+  }
+  else if (moveButton) {
+    const id = moveButton.dataset.blockId;
+    const column = state.blockColumns[id] || "left";
+    const list = column === "left" ? state.layout.leftBlocks : state.layout.rightBlocks;
+    const index = list.indexOf(id);
+    const nextIndex = index + (moveButton.dataset.blockMove === "up" ? -1 : 1);
+    if (index >= 0 && nextIndex >= 0 && nextIndex < list.length) {
+      [list[index], list[nextIndex]] = [list[nextIndex], list[index]];
+    }
+  } else {
+    return;
+  }
+  haptics.tap();
+  renderStyleCustomizer();
+});
+
+el.styleCustomizer.addEventListener("change", event => {
+  const toggle = event.target.closest("[data-layout-toggle]");
+  const blockToggle = event.target.closest("[data-block-toggle]");
+  const columnSelect = event.target.closest("[data-block-column]");
+  const statTileSelect = event.target.closest("[data-stat-tile]");
+  const gpaInput = event.target.closest("[data-gpa-target]");
+  const attendanceInput = event.target.closest("[data-attendance-limit]");
+  const gradesInput = event.target.closest("[data-grade-list]");
+  if (toggle) {
+    state.layout[toggle.dataset.layoutToggle] = toggle.checked;
+  } else if (blockToggle) {
+    const id = blockToggle.dataset.blockToggle;
+    const column = state.blockColumns[id] || "left";
+    state.layout.leftBlocks = state.layout.leftBlocks.filter(item => item !== id);
+    state.layout.rightBlocks = state.layout.rightBlocks.filter(item => item !== id);
+    if (blockToggle.checked) {
+      (column === "left" ? state.layout.leftBlocks : state.layout.rightBlocks).push(id);
+    }
+  } else if (columnSelect) {
+    const id = columnSelect.dataset.blockColumn;
+    const column = columnSelect.value === "right" ? "right" : "left";
+    const enabled = state.layout.leftBlocks.includes(id) || state.layout.rightBlocks.includes(id);
+    state.layout.leftBlocks = state.layout.leftBlocks.filter(item => item !== id);
+    state.layout.rightBlocks = state.layout.rightBlocks.filter(item => item !== id);
+    state.blockColumns[id] = column;
+    if (enabled) (column === "left" ? state.layout.leftBlocks : state.layout.rightBlocks).push(id);
+  } else if (statTileSelect) {
+    const index = Number(statTileSelect.dataset.statTile);
+    state.layout.statTiles[index] = statTileSelect.value;
+    state.layout.statTiles = [...new Set(state.layout.statTiles)];
+    while (state.layout.statTiles.length < 3) {
+      const next = ["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"]
+        .find(id => !state.layout.statTiles.includes(id));
+      if (!next) break;
+      state.layout.statTiles.push(next);
+    }
+  } else if (gpaInput) {
+    state.gpaTarget = Number(gpaInput.value) || 0;
+  } else if (attendanceInput) {
+    state.attendanceLimit = Number(attendanceInput.value) || 0;
+  } else if (gradesInput) {
+    state.gradeEntries = gradesInput.value;
+  } else {
+    return;
+  }
+  renderStyleCustomizer();
+});
+
+el.groupInput.addEventListener("input", () => {
+  state.group = el.groupInput.value;
+});
+
+el.roomInput.addEventListener("input", () => {
+  state.defaultRoom = el.roomInput.value;
+});
+
+el.dayChips.addEventListener("click", event => {
+  const chip = event.target.closest("[data-day]");
+  if (!chip) return;
+  const day = Number(chip.dataset.day);
+  if (state.activeDays.includes(day)) {
+    state.activeDays = state.activeDays.filter(item => item !== day);
+  } else {
+    state.activeDays.push(day);
+  }
+  ensureTimetables();
+  renderDayChips();
+  renderCountArea();
+  renderBellPreview();
+});
+
+el.sameCounts.addEventListener("change", () => {
+  state.sameCounts = el.sameCounts.checked;
+  ensureTimetables();
+  renderCountArea();
+  renderBellPreview();
+});
+
+el.countArea.addEventListener("input", event => {
+  if (event.target.matches("[data-global-count]")) {
+    state.globalCount = clampInt(event.target.value, 1, 12, 6);
+  } else if (event.target.matches("[data-day-count]")) {
+    const day = Number(event.target.dataset.dayCount);
+    state.dayCounts[day] = clampInt(event.target.value, 1, 12, 6);
+  } else {
+    return;
+  }
+  ensureTimetables();
+  renderBellPreview();
+});
+
+el.sameWeeks.addEventListener("change", () => {
+  state.sameWeeks = el.sameWeeks.checked;
+  if (!state.sameWeeks) {
+    const hasB = Object.values(state.timetables[2] || {}).some(list => Array.isArray(list) && list.some(Boolean));
+    if (!hasB) {
+      const copy = {};
+      for (let day = 0; day <= 6; day++) {
+        copy[day] = (state.timetables[1][day] || []).slice();
+      }
+      state.timetables[2] = copy;
+    }
+  } else {
+    state.week = 1;
+  }
+  ensureTimetables();
+  updateWeekModeHint();
+  if (state.step === 4) {
+    renderWeekTabs();
+    renderTimetable();
+  }
+});
+
+el.startInput.addEventListener("input", () => {
+  state.startTime = el.startInput.value || "08:30";
+  renderBellPreview();
+});
+
+el.durationInput.addEventListener("input", () => {
+  state.duration = clampInt(el.durationInput.value, 20, 180, 45);
+  renderBellPreview();
+});
+
+el.breakInput.addEventListener("input", () => {
+  state.breakMin = clampInt(el.breakInput.value, 0, 120, 10);
+  renderBellPreview();
+});
+
+el.addBreakBtn.addEventListener("click", () => {
+  state.extraBreaks.push({ afterSlot: Math.min(3, maxBreakAfterSlot()), minutes: 20 });
+  renderExtraBreaks();
+  renderBellPreview();
+});
+
+el.extraBreaks.addEventListener("input", event => {
+  const field = event.target.closest("[data-break-field]");
+  const row = event.target.closest("[data-break-index]");
+  if (!field || !row) return;
+  const index = Number(row.dataset.breakIndex);
+  const item = state.extraBreaks[index];
+  if (!item) return;
+  if (field.dataset.breakField === "afterSlot") {
+    item.afterSlot = clampInt(field.value, 1, maxBreakAfterSlot(), 3);
+  } else if (field.dataset.breakField === "minutes") {
+    item.minutes = clampInt(field.value, 0, 180, 0);
+  }
+  renderBellPreview();
+});
+
+el.extraBreaks.addEventListener("click", event => {
+  const button = event.target.closest("[data-remove-break]");
+  if (!button) return;
+  state.extraBreaks.splice(Number(button.dataset.removeBreak), 1);
+  renderExtraBreaks();
+  renderBellPreview();
+});
+
+el.addSubjectBtn.addEventListener("click", addSubject);
+
+el.subjectsList.addEventListener("input", event => {
+  const field = event.target.closest("[data-subject-field]");
+  const card = event.target.closest("[data-subject-id]");
+  if (!field || !card) return;
+  const subject = state.subjects.find(item => item.id === card.dataset.subjectId);
+  if (!subject) return;
+  subject[field.dataset.subjectField] = field.value;
+});
+
+el.subjectsList.addEventListener("click", event => {
+  const button = event.target.closest("[data-remove-subject]");
+  if (!button) return;
+  removeSubject(button.dataset.removeSubject);
+});
+
+el.weekTabs.addEventListener("click", event => {
+  const button = event.target.closest("[data-week]");
+  if (!button) return;
+  state.week = Number(button.dataset.week) === 2 ? 2 : 1;
+  renderWeekTabs();
+  renderTimetable();
+});
+
+el.timetable.addEventListener("click", event => {
+  const gotoButton = event.target.closest("[data-goto-subjects]");
+  if (gotoButton) {
+    goTo(3);
+    return;
+  }
+
+  const slotButton = event.target.closest("[data-slot-day]");
+  if (slotButton) {
+    openSheet(Number(slotButton.dataset.slotDay), Number(slotButton.dataset.slotIndex));
+    return;
+  }
+
+  const copyButton = event.target.closest("[data-copy-day]");
+  if (copyButton) {
+    copyPreviousDay(Number(copyButton.dataset.copyDay));
+    return;
+  }
+
+  const clearButton = event.target.closest("[data-clear-day]");
+  if (clearButton) {
+    clearDay(Number(clearButton.dataset.clearDay));
+  }
+});
+
+el.sheetList.addEventListener("click", event => {
+  const freeButton = event.target.closest("[data-pick-free]");
+  if (freeButton) {
+    applySubjectToSlot(null);
+    return;
+  }
+  const subjectButton = event.target.closest("[data-pick-subject]");
+  if (subjectButton) {
+    applySubjectToSlot(subjectButton.dataset.pickSubject);
+  }
+});
+
+el.sheetCancel.addEventListener("click", closeSheet);
+
+el.sheetBackdrop.addEventListener("click", event => {
+  if (event.target === el.sheetBackdrop) closeSheet();
+});
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && state.sheet) closeSheet();
+});
+
+el.backBtn.addEventListener("click", () => {
+  if (state.step > 1) {
+    haptics.tap();
+    goTo(state.step - 1);
+  }
+});
+
+el.nextBtn.addEventListener("click", advance);
+
+// -----------------------------------------------------------------------
+// Init
+// -----------------------------------------------------------------------
+
+initTelegramChrome();
+
+el.groupInput.value = state.group;
+el.roomInput.value = state.defaultRoom;
+el.startInput.value = state.startTime;
+el.durationInput.value = state.duration;
+el.breakInput.value = state.breakMin;
+el.sameCounts.checked = state.sameCounts;
+el.sameWeeks.checked = state.sameWeeks;
+
+ensureTimetables();
+applyTranslations();
+renderDayChips();
+renderCountArea();
+renderExtraBreaks();
+renderBellPreview();
+renderSubjects();
+goTo(1);
+trackMiniAppSession();
+loadAdminTools();
+
+const bootSkeleton = document.getElementById("bootSkeleton");
+if (bootSkeleton) bootSkeleton.classList.add("hidden");

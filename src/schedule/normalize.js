@@ -1,0 +1,334 @@
+﻿"use strict";
+
+const { MAX_LESSONS_PER_DAY, MAX_EXAMS, MAX_GRADES, LANGS } = require("../config");
+const { boundedString } = require("../utils/strings");
+const { detectLang } = require("../i18n");
+const helpers = require("./helpers");
+const {
+  SUBJECT_COLORS, normalizeWord, registerDay, toDayNumber, parseTime, toMinutes,
+  minutesToHHMM, normalizeColor, looksLikeFree, makeSubjectId, createSubjectRegistry,
+  cellToSubjectId, parseCellList, createEmptyWeek, parseWeek, normalizeActiveDays,
+  normalizeSlots, normalizeBreaks, normalizeAttendance, pickFirst
+} = helpers;
+
+function normalizeConfig(raw, lang) {
+  let source = raw;
+  if (source && typeof source === "object" && source.config && typeof source.config === "object" &&
+      !source.schedule && !source.profile) {
+    source = source.config;
+  }
+  if (!source || typeof source !== "object" || Array.isArray(source)) source = {};
+
+  const profileSource = source.profile && typeof source.profile === "object" ? source.profile : source;
+  const scheduleSource = source.schedule && typeof source.schedule === "object" ? source.schedule : source;
+
+  const defaultRoom = String(pickFirst(
+    profileSource.defaultRoom,
+    profileSource.room,
+    source.defaultRoom,
+    ""
+  ) || "");
+
+  const group = boundedString(pickFirst(
+    profileSource.group,
+    profileSource.class,
+    profileSource.className,
+    profileSource.groupName,
+    source.group,
+    source.class,
+    source.className,
+    ""
+  ) || "", 120);
+
+  const institution = boundedString(pickFirst(
+    profileSource.institution,
+    profileSource.school,
+    profileSource.university,
+    source.institution,
+    source.school,
+    ""
+  ) || "", 200);
+
+  const course = boundedString(pickFirst(
+    profileSource.course,
+    profileSource.grade,
+    profileSource.year,
+    source.course,
+    source.grade,
+    ""
+  ) || "", 60);
+
+  const rawSubjects = pickFirst(
+    scheduleSource.subjects,
+    (Array.isArray(scheduleSource.lessons) &&
+      !scheduleSource.lessons.some(item => item && typeof item === "object" && (item.day !== undefined || item.weekday !== undefined)))
+      ? scheduleSource.lessons
+      : undefined,
+    (Array.isArray(source.lessons) &&
+      !source.lessons.some(item => item && typeof item === "object" && (item.day !== undefined || item.weekday !== undefined)))
+      ? source.lessons
+      : undefined,
+    source.subjects,
+    []
+  );
+  const registry = createSubjectRegistry(Array.isArray(rawSubjects) ? rawSubjects : [], defaultRoom);
+
+  let timetableSource = pickFirst(
+    scheduleSource.timetable,
+    scheduleSource.weekA,
+    scheduleSource.week1,
+    source.timetable,
+    source.weeklyTimetable,
+    null
+  );
+  let timetableBSource = pickFirst(
+    scheduleSource.timetableB,
+    scheduleSource.weekB,
+    scheduleSource.week2,
+    scheduleSource.oddWeek,
+    source.timetableB,
+    null
+  );
+
+  if (scheduleSource.weeks && Array.isArray(scheduleSource.weeks) && scheduleSource.weeks.length >= 2) {
+    timetableSource = timetableSource || scheduleSource.weeks[0];
+    timetableBSource = timetableBSource || scheduleSource.weeks[1];
+  } else if (scheduleSource.weeks && typeof scheduleSource.weeks === "object") {
+    timetableSource = timetableSource || scheduleSource.weeks["1"] || scheduleSource.weeks.week1;
+    timetableBSource = timetableBSource || scheduleSource.weeks["2"] || scheduleSource.weeks.week2;
+  }
+
+  if (!timetableSource && Array.isArray(scheduleSource.lessons)) {
+    timetableSource = scheduleSource.lessons;
+  }
+  if (!timetableSource && scheduleSource.days && typeof scheduleSource.days === "object" && !Array.isArray(scheduleSource.days)) {
+    timetableSource = scheduleSource.days;
+  }
+  if (!timetableSource && source.days && typeof source.days === "object" && !Array.isArray(source.days)) {
+    timetableSource = source.days;
+  }
+
+  const weekA = parseWeek(timetableSource, registry, defaultRoom, 0);
+  const weekB = parseWeek(timetableBSource, registry, defaultRoom, 0);
+
+  let maxLessons = 0;
+  for (const week of [weekA, weekB]) {
+    for (let day = 0; day <= 6; day++) maxLessons = Math.max(maxLessons, (week[String(day)] || []).length);
+  }
+
+  const duration = Math.min(180, Math.max(20, Number(
+    pickFirst(scheduleSource.lessonDuration, scheduleSource.duration, source.lessonDuration, 45)
+  ) || 45));
+  const gap = Math.min(120, Math.max(0, Number(
+    pickFirst(scheduleSource.breakDuration, scheduleSource.defaultBreak, source.breakDuration, 10)
+  ) || 0));
+  const startTime = parseTime(pickFirst(
+    scheduleSource.startTime,
+    scheduleSource.firstStart,
+    scheduleSource.firstLessonStart,
+    source.startTime,
+    "08:30"
+  )) || "08:30";
+
+  const extraBreakMap = {};
+  const extraBreakSource = pickFirst(scheduleSource.extraBreaks, source.extraBreaks, []);
+  if (Array.isArray(extraBreakSource)) {
+    for (const item of extraBreakSource) {
+      if (!item || typeof item !== "object") continue;
+      const after = Number(item.afterSlot ?? item.after ?? item.afterLesson);
+      const minutes = Number(item.minutes ?? item.extraMinutes ?? item.duration ?? item.length);
+      if (Number.isFinite(after) && after >= 1) {
+        extraBreakMap[Math.trunc(after)] = Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
+      }
+    }
+  }
+
+  const declaredCount = Number(pickFirst(
+    scheduleSource.slotsCount,
+    scheduleSource.lessonsPerDay,
+    source.slotsCount,
+    source.lessonsPerDay,
+    0
+  ));
+  const minimumCount = Math.min(
+    MAX_LESSONS_PER_DAY,
+    Math.max(maxLessons, Number.isFinite(declaredCount) ? Math.trunc(declaredCount) : 0)
+  );
+  const slots = normalizeSlots(
+    pickFirst(scheduleSource.slots, scheduleSource.bellSchedule, scheduleSource.periods, []),
+    startTime,
+    duration,
+    gap,
+    extraBreakMap,
+    minimumCount
+  );
+
+  for (const week of [weekA, weekB]) {
+    for (let day = 0; day <= 6; day++) {
+      const list = week[String(day)] || [];
+      while (list.length < slots.length) list.push(null);
+      week[String(day)] = list;
+    }
+  }
+
+  const activeDays = normalizeActiveDays(
+    pickFirst(scheduleSource.activeDays, scheduleSource.studyDays, source.activeDays, source.days, []),
+    weekA,
+    weekB
+  );
+
+  const breaks = normalizeBreaks(
+    pickFirst(scheduleSource.breaks, source.breaks, []),
+    slots,
+    gap
+  );
+
+  const hasWeekB = Object.keys(weekB).some(day => (weekB[day] || []).some(Boolean));
+  const alternatingWeeks = Boolean(
+    scheduleSource.alternatingWeeks ??
+    source.alternatingWeeks ??
+    hasWeekB
+  );
+
+  const requestedLang = pickFirst(lang, source.settings && source.settings.language);
+  const outputLang = LANGS.includes(requestedLang) ? requestedLang : detectLang(requestedLang);
+
+  const settingsSource = source.settings && typeof source.settings === "object" ? source.settings : {};
+  const allowedThemes = [
+    "system", "minimal_light", "minimal_dark", "oled", "aurora", "sunset",
+    "mint", "paper", "nord", "cyber", "latte", "swiss_grid", "sakura",
+    "matrix", "rgb_gamer", "ocean", "solaris", "light", "dark", "graphite"
+  ];
+  const allowedAccents = ["blue", "indigo", "emerald", "amber", "rose", "teal"];
+  const blockIds = ["timeline", "tasks", "exams", "next_day", "free_windows"];
+  const statTileIds = ["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"];
+  const layoutSource = settingsSource.layout && typeof settingsSource.layout === "object"
+    ? settingsSource.layout
+    : {};
+  const collectIds = (value, allowed, fallback) => {
+    const values = Array.isArray(value) ? value : fallback;
+    return [...new Set(values.filter(id => allowed.includes(id)))];
+  };
+  const leftBlocks = collectIds(layoutSource.leftBlocks, blockIds, ["timeline"]);
+  const rightBlocks = collectIds(layoutSource.rightBlocks, blockIds, ["tasks", "exams"])
+    .filter(id => !leftBlocks.includes(id));
+  const statTiles = collectIds(layoutSource.statTiles, statTileIds, ["tasks", "exams", "load"]);
+  for (const id of ["tasks", "exams", "load"]) {
+    if (statTiles.length >= 3) break;
+    if (!statTiles.includes(id)) statTiles.push(id);
+  }
+  const layout = {
+    heroMode: ["ring", "compact", "minimal_text", "hidden"].includes(layoutSource.heroMode)
+      ? layoutSource.heroMode
+      : "ring",
+    showStatsRow: layoutSource.showStatsRow !== false,
+    statTiles: statTiles.slice(0, 3),
+    leftBlocks,
+    rightBlocks,
+    showBreaks: layoutSource.showBreaks !== false,
+    showRooms: layoutSource.showRooms !== false,
+    showTeachers: layoutSource.showTeachers === true,
+    showFooter: layoutSource.showFooter !== false,
+    lessonsPerDay: [-1, 0, 1, 2].includes(Number(layoutSource.lessonsPerDay))
+      ? Number(layoutSource.lessonsPerDay)
+      : -1,
+    widgetSize: ["auto", "2x2", "4x2", "4x4", "4x6"].includes(layoutSource.widgetSize)
+      ? layoutSource.widgetSize
+      : "auto"
+  };
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const gradeValues = Array.isArray(source.grades)
+    ? source.grades.slice(0, MAX_GRADES).map(Number)
+      .filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= 10)
+    : [];
+  const exams = [
+    ...(Array.isArray(source.exams) ? source.exams.slice(0, MAX_EXAMS)
+      .filter(exam => exam && typeof exam === "object")
+      .map((exam, index) => ({
+        id: boundedString(exam.id || `exam_${index + 1}`, 64),
+        subject: boundedString(exam.subject || "Exam", 120),
+        dateISO: /^\d{4}-\d{2}-\d{2}$/.test(exam.dateISO) ? exam.dateISO : todayISO,
+        topic: boundedString(exam.topic || "", 500),
+        grade: exam.grade !== undefined && exam.grade !== null ? boundedString(exam.grade, 32) : ""
+      })) : []),
+    ...gradeValues.map((grade, index) => ({
+      id: `grade_${index + 1}`,
+      subject: "Previous grade",
+      dateISO: todayISO,
+      topic: "",
+      grade: String(grade)
+    }))
+  ];
+
+  return {
+    schemaVersion: 3,
+    isConfigured: true,
+    profile: {
+      institution,
+      course,
+      group,
+      defaultRoom
+    },
+    schedule: {
+      activeDays,
+      slots,
+      breaks,
+      subjects: registry.subjects,
+      timetable: weekA,
+      timetableB: weekB,
+      alternatingWeeks,
+      overrides: {}
+    },
+    tasks: [],
+    exams,
+    attendance: normalizeAttendance(source.attendance),
+    calendar: {
+      anchorDate: new Date().toISOString().slice(0, 10),
+      offset: 0
+    },
+    settings: {
+      language: outputLang,
+      theme: allowedThemes.includes(settingsSource.theme) ? settingsSource.theme : "aurora",
+      accent: allowedAccents.includes(settingsSource.accent) ? settingsSource.accent : "blue",
+      bgStyle: settingsSource.bgStyle === "clean" ? "clean" : "glow",
+      cardRadius: ["sharp", "rounded", "pill"].includes(settingsSource.cardRadius)
+        ? settingsSource.cardRadius
+        : "rounded",
+      gpaTarget: Number.isFinite(Number(settingsSource.gpaTarget))
+        ? Math.max(0, Math.min(10, Number(settingsSource.gpaTarget)))
+        : 0,
+      attendanceLimit: Number.isInteger(settingsSource.attendanceLimit)
+        ? Math.max(0, Math.min(100, settingsSource.attendanceLimit))
+        : 3,
+      debugState: ["in_lesson", "big_break", "weekend_recap", "exam_tomorrow"].includes(settingsSource.debugState)
+        ? settingsSource.debugState
+        : "",
+      layout,
+      use12Hour: Boolean(settingsSource.use12Hour),
+      showBattery: settingsSource.showBattery !== false,
+      nightModeTrigger: settingsSource.nightModeTrigger === "fixed_hour" ? "fixed_hour" : "after_classes",
+      nightStartHour: Number.isInteger(settingsSource.nightStartHour)
+        ? Math.max(17, Math.min(23, settingsSource.nightStartHour))
+        : 21,
+      morningEndHour: Number.isInteger(settingsSource.morningEndHour)
+        ? Math.max(4, Math.min(10, settingsSource.morningEndHour))
+        : 7,
+      useBgImage: Boolean(settingsSource.useBgImage),
+      previewFamily: ["small", "medium", "large"].includes(settingsSource.previewFamily)
+        ? settingsSource.previewFamily
+        : "large",
+      weekendStats: ["auto", "always", "off"].includes(settingsSource.weekendStats)
+        ? settingsSource.weekendStats
+        : "auto",
+      weeklyTaskGoal: Number.isFinite(Number(settingsSource.weeklyTaskGoal))
+        ? Math.max(1, Math.min(100, Math.round(Number(settingsSource.weeklyTaskGoal))))
+        : 10,
+      weeklyStudyGoalHours: Number.isFinite(Number(settingsSource.weeklyStudyGoalHours))
+        ? Math.max(1, Math.min(80, Math.round(Number(settingsSource.weeklyStudyGoalHours))))
+        : 30
+    }
+  };
+}
+
+module.exports = { normalizeConfig };
+

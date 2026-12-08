@@ -142,9 +142,19 @@ Response:
 ## Project layout
 
 ```
-server.js          Express + Grammy bot, normalization, script generation
+server.js          Entry point: starts Express + the bot, re-exports helpers
+src/config.js      Environment variables, limits and paths
+src/app.js         Express app factory (middleware, static files, routes)
+src/bot/           grammY bot: handlers, UI texts/keyboards, delivery actions
+src/schedule/      Timetable helpers, normalization, AI prompt, script builder
+src/export/        CSV / XLSX admin exports
+src/security/      initData verification, admin checks, rate limits
+src/data/          JSON storage for users and share presets
+src/web/           HTTP routes and the /import page
+public/index.html  Telegram Mini App markup
+public/styles.css  Mini App styling (Telegram theme variables)
+public/js/         Mini App ES modules: app, telegram, i18n, constants, util
 template.js        Scriptable widget template with the config marker
-public/index.html  Telegram Mini App (4-step wizard)
 package.json       start script and dependencies
 StudentPlanner3.js Original widget, kept as a reference
 ```

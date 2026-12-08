@@ -439,3 +439,168 @@ When asked to implement a feature:
 Definition of done: the feature works, the checks pass, no new secrets or
 personal data are committed, no existing control is weakened, and the change
 includes tests for the failure paths.
+
+---
+
+## 14. UX, UI & Architecture Standards
+
+These rules define how features are built and how the product feels. Security
+wins on conflict: the OWASP items referenced by the audit (input validation,
+authentication, injection, SSRF, file upload, logging, denial of service) are
+already normative in §1–§12 and are not repeated here. The required scanners
+and CI/CD rules stay in §10 and §12.
+
+### 14.1 Project structure
+
+Backend (Node/Express/grammY) lives in `src/`; `server.js` is an entrypoint only.
+
+```
+src/
+  config.js              environment, limits, paths (single source of truth)
+  app.js                 Express app factory + middleware
+  i18n.js                STRINGS / tr / detectLang
+  utils/strings.js       boundedString, escapeHtml, jsonForInlineScript
+  security/              admin.js, initData.js, rateLimit.js
+  data/                  users.js, presets.js (JSON storage)
+  schedule/              helpers, normalize, generator, prompt
+  export/                csv, xlsx, replies
+  services/              apk.js (APK/config delivery)
+  bot/                   index, handlers, ui (texts + keyboards), actions
+  web/                   routes.js, importPage.js
+```
+
+Mini App (vanilla HTML/JS, ES modules) lives in `public/`:
+
+```
+public/
+  index.html             markup only — no <style> and no inline JS
+  styles.css             all styling, Telegram theme variables
+  js/app.js              wizard state, rendering, event wiring
+  js/telegram.js         Telegram SDK bridge (theme, haptics, buttons)
+  js/i18n.js             UI translations
+  js/constants.js        static data (themes, palettes, block ids)
+  js/util.js             pure helpers (escapeHtml, time math, presets)
+```
+
+Rules:
+
+- Do not add logic to `server.js`; put it in the matching `src/` module.
+- One responsibility per module. If a file passes ~400 lines, split it.
+- Do not duplicate delivery, validation or formatting logic — import the
+  shared service (`src/bot/actions.js`, `src/schedule/normalize.js`, ...).
+- Keep `module.exports` of `server.js` stable: tests and tooling import from it.
+- New logic belongs in the right module, not in `index.html` and not in an
+  inline `<script>`/`<style>` block.
+
+### 14.2 One style for bot texts
+
+- Every user-facing bot string lives in `STRINGS` (`uk`/`ru`/`en`) and is
+  fetched through `tr(lang, key)`. No hardcoded sentences in handlers.
+- Keys must exist in all three languages; English is the fallback.
+- Short, friendly, human wording. Explain what to do next, not what failed
+  internally: “Не вдалося прочитати JSON. Надішли конфігурацію повністю.”,
+  never stack traces, status codes or API error text.
+- One emoji per message, at the start. No ALL CAPS, no exclamation spam.
+- HTML messages use `parse_mode: "HTML"` and must escape user data with
+  `escapeHtml`.
+
+### 14.3 Bot navigation
+
+- Navigate by **editing the current message** (`editMessageText` /
+  `editMessageReplyMarkup`), not by sending a new message. Use
+  `replaceBotMenu(ctx, ...)` from `src/bot/ui.js`.
+- Fall back to delete + send only when Telegram refuses the edit; keep the
+  `botMenuMessages` map accurate and treat “message is not modified” as success.
+- Every screen has an obvious exit: a `← Меню` / `← Back` button
+  (`menu:<lang>`), or `admin:home` inside admin screens. No dead ends.
+- A callback must answer with `answerCallbackQuery` so the button stops
+  spinning. Errors that matter to the user may use `show_alert: true`.
+- Admin-only screens check `isAdmin(ctx)` first and answer with a friendly
+  denial.
+
+### 14.4 Mini App look & feel
+
+- Maximum native feel: use the Telegram WebApp SDK and theme variables only.
+  Colours must come from `--tg-theme-*` (`bg-color`, `secondary-bg-color`,
+  `text-color`, `hint-color`, `button-color`, `button-text-color`,
+  `link-color`, `destructive-text-color`, `section-*`). Hardcoded colours are
+  allowed only in user-generated widget previews.
+- Never ship an empty screen: show skeleton placeholders while content or
+  network data is loading (`boot-skeleton`, `skeleton-*` in `styles.css`).
+- Use `HapticFeedback` for meaningful moments: step change (`selectionChanged`),
+  primary taps (`impactOccurred("light")`), success/error notifications.
+- Prefer native `BackButton` and `MainButton` for wizard navigation
+  (`public/js/telegram.js`). Hide the in-page nav bar when both are available;
+  keep it as the fallback for browsers and older clients.
+- Error and success states are short and actionable, and always leave an exit.
+- Mobile ergonomics: touch targets ≥ 44–48 px, comfortable spacing, safe-area
+  insets (`env(safe-area-inset-*)`), no hover-only affordances.
+- All colours, labels and messages respect the selected language.
+
+### 14.5 State, loading and errors (mandatory)
+
+Every asynchronous interaction must implement three states:
+
+1. **Loading** — skeleton, spinner or MainButton progress; controls disabled.
+2. **Success** — confirmation + the next logical step (close, back, retry).
+3. **Error** — short human message and a way back; log technical detail only
+   to the server console.
+
+Never leave a promise unhandled in the UI, never leave a button permanently
+disabled, and never present a blank area without a skeleton or placeholder.
+
+### 14.6 Review checklist for agents
+
+- New behaviour lives in the right module, not in `server.js` or `index.html`.
+- Bot strings are in `STRINGS`; navigation edits messages; every screen has a
+  Back.
+- Mini App uses `--tg-theme-*`, haptics, skeletons and native buttons where
+  applicable.
+- No duplicated helpers; no inline `<style>`/`<script>` in `index.html`.
+- `node --check` / `node --input-type=module --check`, `npm test`, and the
+  scanners from §12 pass before the change is considered done.
+
+---
+
+## 15. Regression tests
+
+Add negative tests for unauthorized access, malformed JSON, oversized input,
+invalid signature, expired preset, missing `BOT_TOKEN`, CSV formula injection
+and JSON-in-script breakout (see `test/security.test.js`). A new trust boundary
+without a failure-path test is not done.
+
+---
+
+## 16. Security audit summary
+
+- **Missing `BOT_TOKEN`** → authentication fails closed in `verifyInitData`
+  and `getVerifiedMiniAppUser`. ✅
+- **`initData` HMAC key order** — `secret_key = HMAC_SHA256(key = "WebAppData",
+  message = botToken)`, then `hash = HMAC_SHA256(key = secret_key, message =
+  data_check_string)`. Swapping key and message breaks every legitimate
+  request; the test fixture derives the signature from the spec independently.
+  ✅ Correct in `src/security/initData.js` and `test/security.test.js`.
+- **Unvalidated AI-prompt JSON** → `normalizeConfig` clamps arrays, numbers and
+  string lengths; `createSubjectRegistry` bounds subjects. ✅
+- **No rate limiting** → per-IP limits in `src/security/rateLimit.js` on all
+  routes. ✅
+- **Default `WEBHOOK_SECRET`** → `crypto.randomBytes(32)` fallback with a
+  startup warning; set a stable value in production. ✅
+- **Subject / preset IDs** → `sanitizeSubjectId` allows
+  `^[A-Za-z0-9_-]{1,32}$`; preset IDs allow `^[A-Za-z0-9_-]{4,32}$`. ✅
+- **JSON-in-script escaping** → `buildScript` uses `jsonForInlineScript`
+  (`<`, `>`, `&`, U+2028, U+2029). ✅
+- **CSV formula injection** → `csvCell` prefixes `= + - @`, tab and CR cells
+  with `'`. ✅
+- **XLSX** → `xlsxCell` writes `t="inlineStr"` strings with `xmlText`
+  escaping; no formulas. ✅
+- **Path traversal** → preset IDs are validated against the allowlist regex
+  before any filesystem access. ✅
+- **SSRF** → Android remote imports allow `https://` only (plus localhost for
+  development), disable redirects and cap the body at 2 MiB. ✅
+- **Logging** → event names and status codes only; no `initData`, tokens or
+  personal data. ✅
+- **Scanners** → run on every change per §12. Semgrep reports one accepted
+  finding: the exported `MainActivity` in `AndroidManifest.xml`, required for
+  the launcher and deep links; incoming intents are size-limited and validated
+  in `MainActivity.kt`.

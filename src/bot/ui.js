@@ -1,0 +1,265 @@
+"use strict";
+
+const { InlineKeyboard } = require("grammy");
+const { WEBAPP_URL } = require("../config");
+const { tr, detectLang } = require("../i18n");
+const { escapeHtml } = require("../utils/strings");
+const { readUsers, userMetrics, userLanguages, userPlatforms } = require("../data/users");
+const { isAdmin } = require("../security/admin");
+const { buildAiPrompt } = require("../schedule/prompt");
+
+// Message ids of the currently visible bot menu, per chat. Navigation edits the
+// existing menu message instead of flooding the chat with new ones.
+const botMenuMessages = new Map();
+
+function rememberBotMenuMessage(chatId, messageId) {
+  const ids = botMenuMessages.get(chatId) || new Set();
+  ids.add(messageId);
+  botMenuMessages.set(chatId, ids);
+}
+
+function isNotModified(error) {
+  const description = String((error && (error.description || error.message)) || "");
+  return /message is not modified/i.test(description);
+}
+
+function isNotEditable(error) {
+  const description = String((error && (error.description || error.message)) || "");
+  return /message can't be edited|message to edit not found|MESSAGE_ID_INVALID/i.test(description);
+}
+
+async function clearBotMenuMessages(api, chatId, additionalMessageIds = []) {
+  const ids = new Set(botMenuMessages.get(chatId) || []);
+  for (const messageId of additionalMessageIds) {
+    if (Number.isInteger(messageId)) ids.add(messageId);
+  }
+  botMenuMessages.delete(chatId);
+
+  for (const messageId of ids) {
+    try {
+      await api.deleteMessage(chatId, messageId);
+    } catch (error) {
+      console.warn(`Could not delete previous bot menu message ${messageId}:`, error.message);
+    }
+  }
+}
+
+async function sendBotMenuMessage(api, chatId, text, options = {}) {
+  const message = await api.sendMessage(chatId, text, options);
+  rememberBotMenuMessage(chatId, message.message_id);
+  return message;
+}
+
+// Edit the message that carried the pressed button. Falls back to a fresh
+// message only when Telegram refuses to edit (media, too old, deleted).
+async function editBotMenuMessage(api, chatId, messageId, text, options = {}) {
+  try {
+    await api.editMessageText(chatId, messageId, text, options);
+    rememberBotMenuMessage(chatId, messageId);
+    return { message_id: messageId };
+  } catch (error) {
+    if (isNotModified(error)) {
+      rememberBotMenuMessage(chatId, messageId);
+      return { message_id: messageId };
+    }
+    if (!isNotEditable(error)) {
+      console.warn("Could not edit bot menu message:", error.message);
+    }
+    return null;
+  }
+}
+
+async function replaceBotMenu(ctx, text, options = {}) {
+  const callbackMessageId = ctx.callbackQuery?.message?.message_id;
+  if (callbackMessageId !== undefined) {
+    const edited = await editBotMenuMessage(ctx.api, ctx.chat.id, callbackMessageId, text, options);
+    if (edited) return edited;
+    // Could not edit: drop the stale screen and send a fresh one.
+    await clearBotMenuMessages(ctx.api, ctx.chat.id, [callbackMessageId]);
+    return sendBotMenuMessage(ctx.api, ctx.chat.id, text, options);
+  }
+  await clearBotMenuMessages(ctx.api, ctx.chat.id);
+  return sendBotMenuMessage(ctx.api, ctx.chat.id, text, options);
+}
+
+function langForContext(ctx) {
+  if (ctx && ctx.from && userLanguages.has(ctx.from.id)) return userLanguages.get(ctx.from.id);
+  return detectLang(ctx && ctx.from ? ctx.from.language_code : "en");
+}
+
+function platformForUser(userId) {
+  if (userPlatforms.has(userId)) return userPlatforms.get(userId);
+  const record = readUsers().find(item => String(item.id) === String(userId));
+  const platform = record && record.platform === "android" ? "android" : "ios";
+  userPlatforms.set(userId, platform);
+  return platform;
+}
+
+function mainKeyboard(lang, ctx = null) {
+  const keyboard = new InlineKeyboard();
+  if (WEBAPP_URL) {
+    const platform = ctx && ctx.from ? platformForUser(ctx.from.id) : "ios";
+    keyboard.webApp(tr(lang, "openBuilder"), `${WEBAPP_URL}?lang=${lang}&platform=${platform}`).row();
+  }
+  keyboard.text(tr(lang, "aiPromptButton"), `prompt:${lang}`).row();
+  keyboard.text("🍎 iPhone", "platform:ios").text("🤖 Android", "platform:android").row();
+  if (ctx && isAdmin(ctx)) keyboard.text("👑 Адмін / Тест", "admin:home").row();
+  keyboard
+    .text("🇺🇦 UK", "lang:uk")
+    .text("🇷🇺 RU", "lang:ru")
+    .text("🇬🇧 EN", "lang:en");
+  return keyboard;
+}
+
+function greetingHtml(lang, ctx) {
+  const name = ctx && ctx.from
+    ? escapeHtml(ctx.from.first_name || ctx.from.username || "")
+    : "";
+  return tr(lang, "greeting", name);
+}
+
+async function sendPrompt(api, chatId, lang, messageId = null) {
+  const prompt = buildAiPrompt();
+  const html = `${tr(lang, "promptIntro")}\n\n<pre>${escapeHtml(prompt)}</pre>`;
+  const options = {
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    reply_markup: new InlineKeyboard().text(tr(lang, "backToMenu"), `menu:${lang}`)
+  };
+  if (messageId !== null && messageId !== undefined) {
+    const edited = await editBotMenuMessage(api, chatId, messageId, html, options);
+    if (edited) return edited;
+  }
+  return sendBotMenuMessage(api, chatId, html, options);
+}
+
+function adminDashboardMessages() {
+  const { total, activeToday, ios, android, users } = userMetrics();
+  const lines = users.map(user => {
+    const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || "—";
+    const username = user.username ? `@${escapeHtml(user.username)}` : "—";
+    return `• ${username} · ${escapeHtml(name)} · ${user.platform} · ${user.lang} · ${Number(user.configsGenerated) || 0}`;
+  });
+  const messages = [`<b>👑 Admin · тестування</b>\n\nУсього користувачів: ${total}\nАктивні сьогодні: ${activeToday}\niOS: ${ios} · Android: ${android}\n\n${lines.length ? "Користувачі:" : "Користувачів ще немає."}`];
+  let chunk = "";
+  for (const line of lines) {
+    if (chunk.length + line.length + 1 > 3400) {
+      messages.push(chunk);
+      chunk = "";
+    }
+    chunk += `${chunk ? "\n" : ""}${line}`;
+  }
+  if (chunk) messages.push(chunk);
+  return messages;
+}
+
+async function replyAdminDashboard(ctx) {
+  const messages = adminDashboardMessages();
+  const callbackMessageId = ctx.callbackQuery?.message?.message_id;
+
+  // Reuse the current screen when we got here from a button, so the admin panel
+  // behaves like a normal menu instead of spawning message after message.
+  if (callbackMessageId !== undefined) {
+    const edited = await editBotMenuMessage(ctx.api, ctx.chat.id, callbackMessageId, messages[0], {
+      parse_mode: "HTML",
+      reply_markup: adminKeyboard(langForContext(ctx))
+    });
+    if (edited) {
+      for (let index = 1; index < messages.length; index++) {
+        await sendBotMenuMessage(ctx.api, ctx.chat.id, messages[index], { parse_mode: "HTML" });
+      }
+      return;
+    }
+    await clearBotMenuMessages(ctx.api, ctx.chat.id, [callbackMessageId]);
+  } else {
+    await clearBotMenuMessages(ctx.api, ctx.chat.id);
+  }
+
+  for (let index = 0; index < messages.length; index++) {
+    await sendBotMenuMessage(ctx.api, ctx.chat.id, messages[index], {
+      parse_mode: "HTML",
+      reply_markup: index === 0 ? adminKeyboard(langForContext(ctx)) : undefined
+    });
+  }
+}
+
+function adminKeyboard(lang = "uk") {
+  return new InlineKeyboard()
+    .text("📊 Excel (.xlsx)", "admin:export_xlsx")
+    .text("📄 CSV", "admin:export_csv").row()
+    .text("🗂 JSON", "admin:export")
+    .text("🧪 Тест-режим", "admin:test").row()
+    .text(tr(lang, "backToMenu"), `menu:${lang}`);
+}
+
+function testKeyboard(lang = "uk") {
+  return new InlineKeyboard()
+    .text("На занятті", "admin:state:in_lesson")
+    .text("Велика перерва", "admin:state:big_break").row()
+    .text("Вихідний огляд", "admin:state:weekend_recap")
+    .text("Іспит завтра", "admin:state:exam_tomorrow").row()
+    .text("🍎 Тест iOS", "admin:deliver:ios")
+    .text("🤖 Тест Android", "admin:deliver:android").row()
+    .text("← Адмін", "admin:home")
+    .text(tr(lang, "backToMenu"), `menu:${lang}`);
+}
+
+function makeTestConfig(state) {
+  return {
+    profile: { group: "Student Planner Test", defaultRoom: "101" },
+    schedule: {
+      activeDays: [1, 2, 3, 4, 5],
+      slots: [
+        { start: "08:30", end: "09:15" },
+        { start: "09:35", end: "10:20" }
+      ],
+      breaks: [{ afterSlot: 1, start: "09:15", end: "09:35", label: "Перерва" }],
+      subjects: [
+        { name: "Математика", room: "101" },
+        { name: "Історія", room: "204" }
+      ],
+      timetable: {
+        "1": ["Математика", "Історія"],
+        "2": ["Математика", "Історія"],
+        "3": ["Математика", "Історія"],
+        "4": ["Математика", "Історія"],
+        "5": ["Математика", "Історія"]
+      }
+    },
+    settings: { theme: "aurora", layout: { heroMode: "ring", showStatsRow: true }, debugState: state }
+  };
+}
+
+async function sendGuide(api, chatId, lang) {
+  const keyboard = new InlineKeyboard();
+  if (WEBAPP_URL) keyboard.webApp(tr(lang, "openBuilder"), `${WEBAPP_URL}?lang=${lang}`).row();
+  keyboard.text(tr(lang, "backToMenu"), `menu:${lang}`);
+  try {
+    await api.sendMessage(chatId, tr(lang, "guide"), {
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true },
+      reply_markup: keyboard
+    });
+  } catch (error) {
+    console.error("Failed to send install guide:", error.message);
+  }
+}
+
+module.exports = {
+  rememberBotMenuMessage,
+  clearBotMenuMessages,
+  sendBotMenuMessage,
+  editBotMenuMessage,
+  replaceBotMenu,
+  langForContext,
+  platformForUser,
+  mainKeyboard,
+  greetingHtml,
+  sendPrompt,
+  adminDashboardMessages,
+  replyAdminDashboard,
+  adminKeyboard,
+  testKeyboard,
+  makeTestConfig,
+  sendGuide
+};
