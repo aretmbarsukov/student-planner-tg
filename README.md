@@ -159,6 +159,45 @@ package.json       start script and dependencies
 StudentPlanner3.js Original widget, kept as a reference
 ```
 
+## Widget personalization
+
+The iOS widget and the lock-screen widget read these optional fields from the
+generated config (the Mini App step **Blocks & layout** writes them for you):
+
+```json
+{
+  "profile": {
+    "name": "Олена",
+    "birthday": "2008-02-29"
+  },
+  "settings": {
+    "celebration": { "enabled": true, "showAge": true, "message": "" },
+    "lockScreen": {
+      "blocks": ["next_lesson", "timer", "day_schedule"],
+      "customText": ""
+    },
+    "layout": { "maxBlocksPerColumn": 3 }
+  }
+}
+```
+
+- **`profile.birthday`** accepts `YYYY-MM-DD`, `DD.MM`, `DD/MM` or `DD-MM`.
+  Without a year the age is hidden. The greeting appears only on the local
+  calendar day of the device and the normal widget returns automatically the
+  next day. A Feb 29 birthday is observed on Feb 28 in common years.
+- **`settings.celebration`** turns the greeting off, hides the age, or supplies
+  custom text with `{name}` and `{age}` placeholders (max 120 characters).
+- **`settings.lockScreen.blocks`** is the ordered list of lock-screen blocks:
+  `next_lesson`, `timer`, `day_schedule`, `custom_text`, `date`. The order is
+  the display priority; a block without data is skipped, and an empty list
+  leaves the lock-screen widget empty. `customText` is used by `custom_text`.
+- **`settings.layout.maxBlocksPerColumn`** (1–4, default 3) caps the cards in
+  one widget column so a height-limited widget never overlaps text.
+
+`test/widget.test.js` extracts the marked `WIDGET_CORE` block from
+`template.js` and tests the exact shipping logic (date parsing, leap years,
+time-zone handling, lock-screen block combinations, layout limits).
+
 ## Security
 
 Security rules for contributors and AI agents are defined in **[AGENTS.md](AGENTS.md)**.

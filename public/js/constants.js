@@ -28,3 +28,5 @@ export const ACCENT_COLORS = {
   amber: "#FF9F0A", rose: "#FF375F", teal: "#64D2FF"
 };
 export const BLOCK_IDS = ["timeline", "tasks", "exams", "next_day", "free_windows"];
+export const LOCK_BLOCK_IDS = ["next_lesson", "timer", "day_schedule", "custom_text", "date"];
+export const LOCK_BLOCK_DEFAULTS = ["next_lesson", "timer", "day_schedule"];

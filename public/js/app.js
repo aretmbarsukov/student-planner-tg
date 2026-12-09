@@ -1,9 +1,9 @@
 // Student Planner Mini App ? wizard state, rendering and Telegram integration.
 import { T } from "./i18n.js";
-import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS } from "./constants.js";
+import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS } from "./constants.js";
 import {
   clampInt, escapeHtml, safeColor, toMinutes, toHHMM,
-  pickLang, encodePreset, decodePreset
+  pickLang, normalizeBirthday, encodePreset, decodePreset
 } from "./util.js";
 import {
   tg, haptics, initTelegramChrome, showBackButton, setMainButton,
@@ -36,6 +36,7 @@ const state = {
     heroMode: "ring",
     lessonsPerDay: -1,
     widgetSize: "auto",
+    maxBlocksPerColumn: 3,
     showStatsRow: true,
     statTiles: ["tasks", "exams", "load"],
     leftBlocks: ["timeline"],
@@ -46,6 +47,11 @@ const state = {
     showFooter: true
   },
   blockColumns: { timeline: "left", tasks: "right", exams: "right", next_day: "right", free_windows: "left" },
+  name: "",
+  birthday: "",
+  celebration: { enabled: true, showAge: true, message: "" },
+  lockBlocks: [...LOCK_BLOCK_DEFAULTS],
+  lockCustomText: "",
   group: "",
   defaultRoom: "",
   activeDays: [1, 2, 3, 4, 5],
@@ -342,6 +348,21 @@ function renderStyleCustomizer() {
       </div>
     </div>`;
   }).join("");
+  const lockRows = LOCK_BLOCK_IDS.map(id => {
+    const index = state.lockBlocks.indexOf(id);
+    const enabled = index !== -1;
+    const key = `lockBlock${id.split("_").map(part => part[0].toUpperCase() + part.slice(1)).join("")}`;
+    return `<div class="block-row" data-lock-row="${id}">
+      <label class="toggle-row" style="gap:7px;margin:0">
+        <span><span style="font-size:12px;font-weight:650">${escapeHtml(tr(key))}</span><small class="hint" style="display:block">${escapeHtml(enabled ? tr("on") : tr("off"))}</small></span>
+        <span class="switch"><input type="checkbox" data-lock-toggle="${id}" ${enabled ? "checked" : ""}><i></i></span>
+      </label>
+      <div class="block-control">
+        <button class="mini-btn" type="button" data-lock-move="up" data-lock-id="${id}" aria-label="${escapeHtml(tr("moveUp"))}" ${!enabled || index === 0 ? "disabled" : ""}>↑</button>
+        <button class="mini-btn" type="button" data-lock-move="down" data-lock-id="${id}" aria-label="${escapeHtml(tr("moveDown"))}" ${!enabled || index === state.lockBlocks.length - 1 ? "disabled" : ""}>↓</button>
+      </div>
+    </div>`;
+  }).join("");
 
   el.styleCustomizer.innerHTML = `
     <div class="preview-widget ${state.bgStyle === "glow" && !theme.id.startsWith("minimal") && theme.id !== "oled" ? "glow" : "clean"}"
@@ -410,11 +431,42 @@ function renderStyleCustomizer() {
         </div>
         <small class="hint">${escapeHtml(tr("sizeHint"))}</small>
       </div>
+      <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("maxBlocksTitle"))}</p>
+        <select class="input" data-max-blocks aria-label="${escapeHtml(tr("maxBlocksTitle"))}">
+          ${[1, 2, 3, 4].map(value => `<option value="${value}" ${Number(layout.maxBlocksPerColumn) === value ? "selected" : ""}>${value}</option>`).join("")}
+        </select>
+        <small class="hint">${escapeHtml(tr("maxBlocksHint"))}</small>
+      </div>
       <div>${toggles.map(([id, key]) => `<label class="toggle-row"><span>${escapeHtml(tr(key))}</span><span class="switch"><input type="checkbox" data-layout-toggle="${id}" ${layout[id] ? "checked" : ""}><i></i></span></label>`).join("")}</div>
       <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("statTilesTitle"))}</p>
         ${[0, 1, 2].map(index => `<select class="input" data-stat-tile="${index}" aria-label="${escapeHtml(tr("statTilesTitle"))}">${["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"].map(id => `<option value="${id}" ${layout.statTiles[index] === id ? "selected" : ""}>${escapeHtml(statTileName(id))}</option>`).join("")}</select>`).join("")}
       </div>
       <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("blocksTitle"))}</p>${blockRows}</div>
+    </div>
+    <div class="card customizer-grid">
+      <h2>${escapeHtml(tr("profileCardTitle"))}</h2>
+      <label class="field-label">${escapeHtml(tr("profileNameLabel"))}
+        <input class="input" type="text" maxlength="80" value="${escapeHtml(state.name)}" data-profile-name placeholder="${escapeHtml(tr("profileNamePlaceholder"))}" autocomplete="off">
+      </label>
+      <label class="field-label">${escapeHtml(tr("birthdayLabel"))}
+        <input class="input" type="text" maxlength="10" inputmode="numeric" value="${escapeHtml(state.birthday)}" data-birthday placeholder="${escapeHtml(tr("birthdayPlaceholder"))}" autocomplete="off">
+        <small class="hint">${escapeHtml(tr("birthdayHint"))}</small>
+      </label>
+      <div>
+        <label class="toggle-row"><span>${escapeHtml(tr("celebrationToggle"))}</span><span class="switch"><input type="checkbox" data-celebration-toggle ${state.celebration.enabled ? "checked" : ""}><i></i></span></label>
+        <label class="toggle-row"><span>${escapeHtml(tr("celebrationShowAge"))}</span><span class="switch"><input type="checkbox" data-celebration-age ${state.celebration.showAge ? "checked" : ""}><i></i></span></label>
+      </div>
+      <label class="field-label">${escapeHtml(tr("celebrationMessageLabel"))}
+        <input class="input" type="text" maxlength="120" value="${escapeHtml(state.celebration.message)}" data-celebration-message placeholder="${escapeHtml(tr("celebrationMessagePlaceholder"))}" autocomplete="off">
+      </label>
+      <div>
+        <p class="hint" style="margin:0 0 4px">${escapeHtml(tr("lockScreenTitle"))}</p>
+        <small class="hint" style="display:block;margin-bottom:8px">${escapeHtml(tr("lockScreenHint"))}</small>
+        ${lockRows}
+      </div>
+      <label class="field-label">${escapeHtml(tr("lockCustomTextLabel"))}
+        <input class="input" type="text" maxlength="120" value="${escapeHtml(state.lockCustomText)}" data-lock-custom-text placeholder="${escapeHtml(tr("lockCustomTextPlaceholder"))}" autocomplete="off">
+      </label>
     </div>
     <div class="card">
       <h2>${escapeHtml(tr("sharePreset"))}</h2>
@@ -822,9 +874,17 @@ function buildConfig() {
   const gpaInput = el.styleCustomizer.querySelector("[data-gpa-target]");
   const attendanceInput = el.styleCustomizer.querySelector("[data-attendance-limit]");
   const gradesInput = el.styleCustomizer.querySelector("[data-grade-list]");
+  const nameInput = el.styleCustomizer.querySelector("[data-profile-name]");
+  const birthdayInput = el.styleCustomizer.querySelector("[data-birthday]");
+  const celebrationMessageInput = el.styleCustomizer.querySelector("[data-celebration-message]");
+  const lockCustomTextInput = el.styleCustomizer.querySelector("[data-lock-custom-text]");
   if (gpaInput) state.gpaTarget = Number(gpaInput.value) || 0;
   if (attendanceInput) state.attendanceLimit = Number(attendanceInput.value) || 0;
   if (gradesInput) state.gradeEntries = gradesInput.value;
+  if (nameInput) state.name = nameInput.value.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (birthdayInput) state.birthday = normalizeBirthday(birthdayInput.value);
+  if (celebrationMessageInput) state.celebration.message = celebrationMessageInput.value.trim().slice(0, 120);
+  if (lockCustomTextInput) state.lockCustomText = lockCustomTextInput.value.trim().slice(0, 120);
   ensureTimetables();
   const bell = computeBell();
 
@@ -864,6 +924,8 @@ function buildConfig() {
       institution: "",
       course: "",
       group: state.group,
+      name: state.name,
+      birthday: state.birthday,
       defaultRoom: state.defaultRoom
     },
     schedule: {
@@ -894,6 +956,15 @@ function buildConfig() {
         leftBlocks: [...state.layout.leftBlocks],
         rightBlocks: [...state.layout.rightBlocks],
         statTiles: [...state.layout.statTiles]
+      },
+      celebration: {
+        enabled: state.celebration.enabled,
+        showAge: state.celebration.showAge,
+        message: state.celebration.message
+      },
+      lockScreen: {
+        blocks: [...state.lockBlocks],
+        customText: state.lockCustomText
       }
     }
   };
@@ -991,6 +1062,8 @@ function applyPreset(config) {
   const schedule = config && config.schedule;
   if (!schedule || !Array.isArray(schedule.slots) || !schedule.slots.length) throw new Error("Invalid preset");
   state.group = String(config.profile && config.profile.group || "");
+  state.name = String(config.profile && config.profile.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  state.birthday = normalizeBirthday(config.profile && config.profile.birthday);
   state.defaultRoom = String(config.profile && config.profile.defaultRoom || "");
   state.activeDays = Array.isArray(schedule.activeDays) ? schedule.activeDays.map(Number) : [1, 2, 3, 4, 5];
   state.sameCounts = true;
@@ -1023,6 +1096,20 @@ function applyPreset(config) {
   if (settings.layout) state.layout = { ...state.layout, ...settings.layout };
   state.layout.lessonsPerDay = [-1, 0, 1, 2].includes(Number(state.layout.lessonsPerDay)) ? Number(state.layout.lessonsPerDay) : -1;
   state.layout.widgetSize = ["auto", "2x2", "4x2", "4x4", "4x6"].includes(state.layout.widgetSize) ? state.layout.widgetSize : "auto";
+  state.layout.maxBlocksPerColumn = [1, 2, 3, 4].includes(Number(state.layout.maxBlocksPerColumn))
+    ? Number(state.layout.maxBlocksPerColumn)
+    : 3;
+  const celebration = settings.celebration && typeof settings.celebration === "object" ? settings.celebration : {};
+  state.celebration = {
+    enabled: celebration.enabled !== false,
+    showAge: celebration.showAge !== false,
+    message: String(celebration.message || "").slice(0, 120)
+  };
+  const lockScreen = settings.lockScreen && typeof settings.lockScreen === "object" ? settings.lockScreen : {};
+  state.lockBlocks = Array.isArray(lockScreen.blocks)
+    ? [...new Set(lockScreen.blocks.filter(id => LOCK_BLOCK_IDS.includes(id)))]
+    : [...LOCK_BLOCK_DEFAULTS];
+  state.lockCustomText = String(lockScreen.customText || "").slice(0, 120);
   state.blockColumns = {};
   for (const id of BLOCK_IDS) state.blockColumns[id] = state.layout.leftBlocks.includes(id) ? "left" : "right";
   el.groupInput.value = state.group;
@@ -1134,6 +1221,7 @@ el.styleCustomizer.addEventListener("click", event => {
   const lessonsButton = event.target.closest("[data-lessons]");
   const widgetSizeButton = event.target.closest("[data-widget-size]");
   const moveButton = event.target.closest("[data-block-move]");
+  const lockMoveButton = event.target.closest("[data-lock-move]");
   const shareButton = event.target.closest("[data-share-preset]");
   const importButton = event.target.closest("[data-import-preset]");
   if (themeButton) state.theme = themeButton.dataset.theme;
@@ -1159,6 +1247,12 @@ el.styleCustomizer.addEventListener("click", event => {
     if (index >= 0 && nextIndex >= 0 && nextIndex < list.length) {
       [list[index], list[nextIndex]] = [list[nextIndex], list[index]];
     }
+  } else if (lockMoveButton) {
+    const index = state.lockBlocks.indexOf(lockMoveButton.dataset.lockId);
+    const nextIndex = index + (lockMoveButton.dataset.lockMove === "up" ? -1 : 1);
+    if (index >= 0 && nextIndex >= 0 && nextIndex < state.lockBlocks.length) {
+      [state.lockBlocks[index], state.lockBlocks[nextIndex]] = [state.lockBlocks[nextIndex], state.lockBlocks[index]];
+    }
   } else {
     return;
   }
@@ -1171,9 +1265,17 @@ el.styleCustomizer.addEventListener("change", event => {
   const blockToggle = event.target.closest("[data-block-toggle]");
   const columnSelect = event.target.closest("[data-block-column]");
   const statTileSelect = event.target.closest("[data-stat-tile]");
+  const maxBlocksSelect = event.target.closest("[data-max-blocks]");
   const gpaInput = event.target.closest("[data-gpa-target]");
   const attendanceInput = event.target.closest("[data-attendance-limit]");
   const gradesInput = event.target.closest("[data-grade-list]");
+  const nameInput = event.target.closest("[data-profile-name]");
+  const birthdayInput = event.target.closest("[data-birthday]");
+  const celebrationToggle = event.target.closest("[data-celebration-toggle]");
+  const celebrationAge = event.target.closest("[data-celebration-age]");
+  const celebrationMessage = event.target.closest("[data-celebration-message]");
+  const lockToggle = event.target.closest("[data-lock-toggle]");
+  const lockCustomText = event.target.closest("[data-lock-custom-text]");
   if (toggle) {
     state.layout[toggle.dataset.layoutToggle] = toggle.checked;
   } else if (blockToggle) {
@@ -1208,6 +1310,27 @@ el.styleCustomizer.addEventListener("change", event => {
     state.attendanceLimit = Number(attendanceInput.value) || 0;
   } else if (gradesInput) {
     state.gradeEntries = gradesInput.value;
+  } else if (maxBlocksSelect) {
+    state.layout.maxBlocksPerColumn = [1, 2, 3, 4].includes(Number(maxBlocksSelect.value))
+      ? Number(maxBlocksSelect.value)
+      : 3;
+  } else if (nameInput) {
+    state.name = nameInput.value.replace(/\s+/g, " ").trim().slice(0, 80);
+  } else if (birthdayInput) {
+    state.birthday = normalizeBirthday(birthdayInput.value);
+  } else if (celebrationToggle) {
+    state.celebration.enabled = celebrationToggle.checked;
+  } else if (celebrationAge) {
+    state.celebration.showAge = celebrationAge.checked;
+  } else if (celebrationMessage) {
+    state.celebration.message = celebrationMessage.value.trim().slice(0, 120);
+  } else if (lockToggle) {
+    const id = lockToggle.dataset.lockToggle;
+    const index = state.lockBlocks.indexOf(id);
+    if (lockToggle.checked && index === -1) state.lockBlocks.push(id);
+    if (!lockToggle.checked && index !== -1) state.lockBlocks.splice(index, 1);
+  } else if (lockCustomText) {
+    state.lockCustomText = lockCustomText.value.trim().slice(0, 120);
   } else {
     return;
   }

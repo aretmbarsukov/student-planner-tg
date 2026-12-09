@@ -28,13 +28,16 @@ function createApp({ bot = null } = {}) {
     res.set("Referrer-Policy", "no-referrer");
     // CSP for the Mini App. No 'unsafe-inline' in script-src: all handlers are
     // attached via addEventListener and the only external script is the
-    // official Telegram WebApp SDK from https://telegram.org. The /import page
-    // overrides this header with its own nonce-based policy.
+    // official Telegram WebApp SDK from https://telegram.org. `style-src`
+    // allows inline styles because the live preview sets CSS custom properties
+    // per user-chosen theme; every value is escaped or validated first
+    // (`safeColor`, numeric clamps), and no user text is inserted as CSS.
+    // The /import page overrides this header with its own nonce-based policy.
     res.set(
       "Content-Security-Policy",
       "default-src 'none'; " +
         "script-src 'self' https://telegram.org; " +
-        "style-src 'self'; " +
+        "style-src 'self' 'unsafe-inline'; " +
         "img-src data: https:; " +
         "font-src 'self'; " +
         "connect-src 'self'; " +

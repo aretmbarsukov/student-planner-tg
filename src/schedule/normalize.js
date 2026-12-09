@@ -11,6 +11,86 @@ const {
   normalizeSlots, normalizeBreaks, normalizeAttendance, pickFirst
 } = helpers;
 
+// The generated widget re-validates everything on the device, but the server is
+// still a trust boundary: bound and canonicalize the same fields here.
+const MAX_CUSTOM_TEXT = 120;
+const LOCK_SCREEN_BLOCK_IDS = ["next_lesson", "timer", "day_schedule", "custom_text", "date"];
+const LOCK_SCREEN_DEFAULT_BLOCKS = ["next_lesson", "timer", "day_schedule"];
+
+function daysInMonth(year, month) {
+  return new Date(year, month, 0).getDate();
+}
+
+// Accepts `YYYY-MM-DD` and `DD.MM` / `DD/MM` / `DD-MM`. Returns `YYYY-MM-DD`,
+// `MM-DD`, or "" for anything invalid.
+function normalizeBirthday(value) {
+  if (typeof value !== "string") return "";
+  const input = value.trim();
+  if (!input) return "";
+
+  // Canonical yearless form (`MM-DD`) passes through unchanged.
+  const canonical = input.match(/^(\d{2})-(\d{2})$/);
+  if (canonical) {
+    const month = Number(canonical[1]);
+    const day = Number(canonical[2]);
+    if (month >= 1 && month <= 12) {
+      const limit = month === 2 ? 29 : daysInMonth(2000, month);
+      if (day >= 1 && day <= limit) return input;
+    }
+  }
+
+  let year = null;
+  let month = 0;
+  let day = 0;
+  let match = input.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    year = Number(match[1]);
+    month = Number(match[2]);
+    day = Number(match[3]);
+    if (year < 1900 || year > 2100) return "";
+  } else {
+    match = input.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?$/);
+    if (!match) return "";
+    day = Number(match[1]);
+    month = Number(match[2]);
+    if (match[3]) {
+      year = Number(match[3]);
+      if (year < 1900 || year > 2100) return "";
+    }
+  }
+
+  if (!Number.isInteger(month) || month < 1 || month > 12) return "";
+  if (!Number.isInteger(day) || day < 1) return "";
+  const limit = year ? daysInMonth(year, month) : (month === 2 ? 29 : daysInMonth(2000, month));
+  if (day > limit) return "";
+
+  const mm = String(month).padStart(2, "0");
+  const dd = String(day).padStart(2, "0");
+  return year ? `${year}-${mm}-${dd}` : `${mm}-${dd}`;
+}
+
+function normalizeCelebration(value) {
+  const src = value && typeof value === "object" ? value : {};
+  return {
+    enabled: src.enabled !== false,
+    showAge: src.showAge !== false,
+    message: boundedString(src.message, MAX_CUSTOM_TEXT).replace(/\s+/g, " ").trim()
+  };
+}
+
+function normalizeLockScreen(value) {
+  const src = value && typeof value === "object" ? value : {};
+  const list = Array.isArray(src.blocks) ? src.blocks : LOCK_SCREEN_DEFAULT_BLOCKS;
+  const blocks = [];
+  for (const id of list.slice(0, LOCK_SCREEN_BLOCK_IDS.length)) {
+    if (LOCK_SCREEN_BLOCK_IDS.includes(id) && !blocks.includes(id)) blocks.push(id);
+  }
+  return {
+    blocks,
+    customText: boundedString(src.customText, MAX_CUSTOM_TEXT).replace(/\s+/g, " ").trim()
+  };
+}
+
 function normalizeConfig(raw, lang) {
   let source = raw;
   if (source && typeof source === "object" && source.config && typeof source.config === "object" &&
@@ -232,6 +312,9 @@ function normalizeConfig(raw, lang) {
     lessonsPerDay: [-1, 0, 1, 2].includes(Number(layoutSource.lessonsPerDay))
       ? Number(layoutSource.lessonsPerDay)
       : -1,
+    maxBlocksPerColumn: [1, 2, 3, 4].includes(Number(layoutSource.maxBlocksPerColumn))
+      ? Number(layoutSource.maxBlocksPerColumn)
+      : 3,
     widgetSize: ["auto", "2x2", "4x2", "4x4", "4x6"].includes(layoutSource.widgetSize)
       ? layoutSource.widgetSize
       : "auto"
@@ -267,6 +350,10 @@ function normalizeConfig(raw, lang) {
       institution,
       course,
       group,
+      name: boundedString(pickFirst(profileSource.name, source.name, "") || "", 80)
+        .replace(/\s+/g, " ")
+        .trim(),
+      birthday: normalizeBirthday(pickFirst(profileSource.birthday, source.birthday, "")),
       defaultRoom
     },
     schedule: {
@@ -304,6 +391,8 @@ function normalizeConfig(raw, lang) {
         ? settingsSource.debugState
         : "",
       layout,
+      celebration: normalizeCelebration(settingsSource.celebration),
+      lockScreen: normalizeLockScreen(settingsSource.lockScreen),
       use12Hour: Boolean(settingsSource.use12Hour),
       showBattery: settingsSource.showBattery !== false,
       nightModeTrigger: settingsSource.nightModeTrigger === "fixed_hour" ? "fixed_hour" : "after_classes",

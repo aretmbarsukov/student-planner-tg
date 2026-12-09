@@ -37,6 +37,55 @@ export function pickLang(value) {
   return ["uk", "ru", "en"].includes(base) ? base : null;
 }
 
+// Accepts `YYYY-MM-DD` and `DD.MM` / `DD/MM` / `DD-MM` and returns the
+// canonical form (`YYYY-MM-DD` or `MM-DD`), or "" when the value is invalid.
+// The server and the generated widget validate the same way.
+export function normalizeBirthday(value) {
+  if (typeof value !== "string") return "";
+  const input = value.trim();
+  if (!input) return "";
+
+  // Canonical yearless form (`MM-DD`) passes through unchanged.
+  const canonical = input.match(/^(\d{2})-(\d{2})$/);
+  if (canonical) {
+    const month = Number(canonical[1]);
+    const day = Number(canonical[2]);
+    if (month >= 1 && month <= 12) {
+      const limit = month === 2 ? 29 : new Date(2000, month, 0).getDate();
+      if (day >= 1 && day <= limit) return input;
+    }
+  }
+
+  let year = null;
+  let month = 0;
+  let day = 0;
+  let match = input.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    year = Number(match[1]);
+    month = Number(match[2]);
+    day = Number(match[3]);
+    if (year < 1900 || year > 2100) return "";
+  } else {
+    match = input.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?$/);
+    if (!match) return "";
+    day = Number(match[1]);
+    month = Number(match[2]);
+    if (match[3]) {
+      year = Number(match[3]);
+      if (year < 1900 || year > 2100) return "";
+    }
+  }
+  if (!Number.isInteger(month) || month < 1 || month > 12) return "";
+  if (!Number.isInteger(day) || day < 1) return "";
+  const limit = year
+    ? new Date(year, month, 0).getDate()
+    : (month === 2 ? 29 : new Date(2000, month, 0).getDate());
+  if (day > limit) return "";
+  const mm = String(month).padStart(2, "0");
+  const dd = String(day).padStart(2, "0");
+  return year ? `${year}-${mm}-${dd}` : `${mm}-${dd}`;
+}
+
 export function encodePreset(value) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   let binary = "";

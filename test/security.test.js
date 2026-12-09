@@ -76,6 +76,44 @@ test("normalizeConfig caps subjects, exams, grades, and attendance", () => {
   assert.ok(Object.keys(result.attendance).length <= 300);
 });
 
+test("normalizeConfig validates birthday, celebration, lock screen and layout cap", () => {
+  const result = normalizeConfig({
+    profile: { name: "  Олена   Марченко ", birthday: "2008-02-29" },
+    settings: {
+      celebration: { enabled: false, showAge: false, message: "  Hi\n  {name}  " },
+      lockScreen: {
+        blocks: ["timer", "bogus", "timer", "date"],
+        customText: "  take\n the notebook  "
+      },
+      layout: { maxBlocksPerColumn: 99 }
+    }
+  }, "en");
+
+  assert.equal(result.profile.name, "Олена Марченко");
+  assert.equal(result.profile.birthday, "2008-02-29");
+  assert.deepEqual(result.settings.celebration, { enabled: false, showAge: false, message: "Hi {name}" });
+  assert.deepEqual(result.settings.lockScreen, {
+    blocks: ["timer", "date"],
+    customText: "take the notebook"
+  });
+  assert.equal(result.settings.layout.maxBlocksPerColumn, 3);
+
+  const yearless = normalizeConfig({ profile: { birthday: "29.02" } }, "en");
+  assert.equal(yearless.profile.birthday, "02-29");
+  const rerun = normalizeConfig({ profile: { birthday: yearless.profile.birthday } }, "en");
+  assert.equal(rerun.profile.birthday, "02-29");
+
+  for (const birthday of ["2007-02-29", "31.04", "13.13", "01.01.1800", "hello"]) {
+    assert.equal(normalizeConfig({ profile: { birthday } }, "en").profile.birthday, "");
+  }
+
+  assert.deepEqual(
+    normalizeConfig({ settings: { lockScreen: { blocks: ["custom_text"], customText: "x".repeat(400) } } }, "en")
+      .settings.lockScreen.customText.length,
+    120
+  );
+});
+
 test("CSV export neutralizes spreadsheet formulas", () => {
   const csv = buildUsersCsv([{
     id: "=cmd|' /C calc'!A0",

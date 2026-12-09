@@ -45,8 +45,261 @@ const ACCENTS = {
   teal:    { hex: "#64D2FF", lightHex: "#32ADE6" }
 };
 
+// >>> WIDGET_CORE_START
+// Pure settings/date helpers. They must not touch ListWidget, FileManager or any
+// other Scriptable API so `test/widget.test.js` can extract this block and test
+// the exact code that ships inside the generated widget.
 const WIDGET_BLOCK_IDS = ["timeline", "tasks", "exams", "next_day", "free_windows"];
 const STAT_TILE_IDS = ["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"];
+const LOCK_SCREEN_BLOCK_IDS = ["next_lesson", "timer", "day_schedule", "custom_text", "date"];
+const LOCK_SCREEN_DEFAULT_BLOCKS = ["next_lesson", "timer", "day_schedule"];
+const MAX_CUSTOM_TEXT_LENGTH = 120;
+
+function defaultLockScreenSettings() {
+  return {
+    blocks: [...LOCK_SCREEN_DEFAULT_BLOCKS],
+    customText: ""
+  };
+}
+
+function sanitizeLockScreenSettings(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const list = Array.isArray(src.blocks) ? src.blocks : LOCK_SCREEN_DEFAULT_BLOCKS;
+  const blocks = [];
+  for (const id of list) {
+    if (LOCK_SCREEN_BLOCK_IDS.includes(id) && !blocks.includes(id)) blocks.push(id);
+  }
+  const customText = typeof src.customText === "string"
+    ? src.customText.replace(/\s+/g, " ").trim().slice(0, MAX_CUSTOM_TEXT_LENGTH)
+    : "";
+  return { blocks, customText };
+}
+
+// Lock screen widgets have room for a couple of short lines, so the composer
+// keeps the user-defined priority order and silently drops blocks without data.
+function composeLockScreenEntries(settings, data) {
+  const ls = sanitizeLockScreenSettings(settings);
+  const source = data && typeof data === "object" ? data : {};
+  const out = [];
+  for (const id of ls.blocks) {
+    const raw = id === "custom_text" ? ls.customText : source[id];
+    const text = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
+    if (!text) continue;
+    out.push({ id, text: text.slice(0, 140) });
+  }
+  return out;
+}
+
+function defaultCelebrationSettings() {
+  return { enabled: true, showAge: true, message: "" };
+}
+
+function sanitizeCelebrationSettings(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    enabled: src.enabled !== false,
+    showAge: src.showAge !== false,
+    message: typeof src.message === "string"
+      ? src.message.replace(/\s+/g, " ").trim().slice(0, MAX_CUSTOM_TEXT_LENGTH)
+      : ""
+  };
+}
+
+function daysInMonth(year, month) {
+  // `month` is 1-12. Day 0 of the next month is the last day of this one.
+  return new Date(year, month, 0).getDate();
+}
+
+// Accepts `YYYY-MM-DD` and `DD.MM` / `DD/MM` / `DD-MM` (no year). Returns the
+// canonical form `YYYY-MM-DD` or `MM-DD`, or "" when the value is invalid.
+function normalizeBirthdayInput(raw) {
+  if (typeof raw !== "string") return "";
+  const value = raw.trim();
+  if (!value) return "";
+
+  // Canonical yearless form (`MM-DD`) is accepted as-is so a normalized value
+  // survives re-sanitization (the month comes first here, unlike user input).
+  const canonical = value.match(/^(\d{2})-(\d{2})$/);
+  if (canonical) {
+    const month = Number(canonical[1]);
+    const day = Number(canonical[2]);
+    if (month >= 1 && month <= 12) {
+      const limit = month === 2 ? 29 : daysInMonth(2000, month);
+      if (day >= 1 && day <= limit) return value;
+    }
+  }
+
+  let year = null;
+  let month = 0;
+  let day = 0;
+  let match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) {
+    year = Number(match[1]);
+    month = Number(match[2]);
+    day = Number(match[3]);
+    if (year < 1900 || year > 2100) return "";
+  } else {
+    match = value.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?$/);
+    if (!match) return "";
+    day = Number(match[1]);
+    month = Number(match[2]);
+    if (match[3]) {
+      year = Number(match[3]);
+      if (year < 1900 || year > 2100) return "";
+    }
+  }
+
+  if (!Number.isInteger(month) || month < 1 || month > 12) return "";
+  if (!Number.isInteger(day) || day < 1) return "";
+  const limit = year
+    ? daysInMonth(year, month)
+    : (month === 2 ? 29 : daysInMonth(2000, month));
+  if (day > limit) return "";
+
+  if (year) {
+    return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+  return `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function parseBirthday(raw) {
+  if (typeof raw === "string") {
+    const value = raw.trim();
+    // Canonical stored forms are parsed first: `YYYY-MM-DD` and `MM-DD`.
+    let match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      if (year >= 1900 && year <= 2100 && month >= 1 && month <= 12 &&
+          day >= 1 && day <= daysInMonth(year, month)) {
+        return { year, month, day };
+      }
+      return null;
+    }
+    match = value.match(/^(\d{2})-(\d{2})$/);
+    if (match && Number(match[1]) >= 1 && Number(match[1]) <= 12) {
+      const month = Number(match[1]);
+      const day = Number(match[2]);
+      const limit = month === 2 ? 29 : daysInMonth(2000, month);
+      return day >= 1 && day <= limit ? { year: null, month, day } : null;
+    }
+  }
+  const canonical = normalizeBirthdayInput(raw);
+  if (!canonical) return null;
+  const parts = canonical.split("-");
+  if (parts.length === 3) {
+    return { year: Number(parts[0]), month: Number(parts[1]), day: Number(parts[2]) };
+  }
+  return { year: null, month: Number(parts[0]), day: Number(parts[1]) };
+}
+
+// Birthday matching uses the *local* calendar day of `now` (device time zone).
+// A Feb 29 birthday is observed on Feb 28 in common years, the common
+// convention, so the greeting never silently disappears for three years.
+function birthdayInfo(rawBirthday, now) {
+  const parsed = parseBirthday(rawBirthday);
+  const date = now && typeof now.getTime === "function" && !Number.isNaN(now.getTime())
+    ? now
+    : new Date();
+  if (!parsed) return { active: false, age: null, month: null, day: null, year: null, observedDay: null };
+
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const year = date.getFullYear();
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const observedDay = parsed.month === 2 && parsed.day === 29 && !isLeap ? 28 : parsed.day;
+  const active = month === parsed.month && day === observedDay;
+  let age = null;
+  if (parsed.year) {
+    const years = year - parsed.year;
+    if (years >= 0) age = years;
+  }
+  return {
+    active,
+    age,
+    month: parsed.month,
+    day: parsed.day,
+    year: parsed.year,
+    observedDay
+  };
+}
+
+// Supports `{name}` and `{age}` placeholders in a user-provided greeting.
+function formatCelebrationMessage(template, name, age) {
+  if (typeof template !== "string" || !template.trim()) return "";
+  return template
+    .replace(/\{name\}/gi, name == null ? "" : String(name))
+    .replace(/\{age\}/gi, age == null ? "" : String(age))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_CUSTOM_TEXT_LENGTH);
+}
+
+function defaultWidgetLayout() {
+  return {
+    heroMode: "ring",
+    showStatsRow: true,
+    statTiles: ["tasks", "exams", "load"],
+    leftBlocks: ["timeline"],
+    rightBlocks: ["tasks", "exams"],
+    showBreaks: true,
+    showRooms: true,
+    showTeachers: false,
+    showFooter: true,
+    lessonsPerDay: -1,
+    maxBlocksPerColumn: 3,
+    widgetSize: "auto"
+  };
+}
+
+function sanitizeWidgetLayout(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const heroModes = ["ring", "compact", "minimal_text", "hidden"];
+
+  const cleanBlocks = (value, fallback) => {
+    const list = Array.isArray(value) ? value : fallback;
+    const out = [];
+    for (const id of list) {
+      if (WIDGET_BLOCK_IDS.includes(id) && !out.includes(id)) out.push(id);
+    }
+    return out;
+  };
+
+  const leftBlocks = cleanBlocks(src.leftBlocks, ["timeline"]);
+  const rightBlocks = cleanBlocks(src.rightBlocks, ["tasks", "exams"])
+    .filter(id => !leftBlocks.includes(id));
+
+  const rawTiles = Array.isArray(src.statTiles) ? src.statTiles : [];
+  const statTiles = [];
+  for (const id of rawTiles) {
+    if (STAT_TILE_IDS.includes(id) && !statTiles.includes(id)) statTiles.push(id);
+  }
+  for (const id of ["tasks", "exams", "load"]) {
+    if (statTiles.length >= 3) break;
+    if (!statTiles.includes(id)) statTiles.push(id);
+  }
+
+  return {
+    heroMode: heroModes.includes(src.heroMode) ? src.heroMode : "ring",
+    showStatsRow: src.showStatsRow !== false,
+    statTiles: statTiles.slice(0, 3),
+    leftBlocks,
+    rightBlocks,
+    showBreaks: src.showBreaks !== false,
+    showRooms: src.showRooms !== false,
+    showTeachers: src.showTeachers === true,
+    showFooter: src.showFooter !== false,
+    // -1 = automatic (by widget size), 0 = every lesson of the day, 1 or 2 = limit
+    lessonsPerDay: [-1, 0, 1, 2].includes(Number(src.lessonsPerDay)) ? Number(src.lessonsPerDay) : -1,
+    // Keeps tall widgets from overflowing: no more than N cards per column.
+    maxBlocksPerColumn: [1, 2, 3, 4].includes(Number(src.maxBlocksPerColumn))
+      ? Number(src.maxBlocksPerColumn)
+      : 3,
+    widgetSize: ["auto", "2x2", "4x2", "4x4", "4x6"].includes(src.widgetSize) ? src.widgetSize : "auto"
+  };
+}
+// <<< WIDGET_CORE_END
 
 const SUBJECT_COLOR_PRESETS = [
   { key: "sky",     hex: "#38BDF8" },
@@ -443,7 +696,26 @@ const I18N = {
     statsTaskRestored: "Завдання знову активне",
     statsWeekendRecap: "Тижневий підсумок",
     statsDays: "днів",
-    statsFocus: "Фокус тижня"
+    statsFocus: "Фокус тижня",
+    birthdayGreeting: name => `З Днем народження, ${name}! 🎉`,
+    birthdayGreetingNoName: "З Днем народження! 🎉",
+    birthdayAge: years => `${years} ${years % 10 === 1 && years % 100 !== 11 ? "рік" : (years % 10 >= 2 && years % 10 <= 4 && (years % 100 < 12 || years % 100 > 14) ? "роки" : "років")}`,
+    profileName: "Твоє ім'я",
+    profileNamePh: "Наприклад, Олена",
+    birthdayTitle: "День народження",
+    birthdayPh: "РРРР-ММ-ДД або ДД.ММ",
+    birthdayHint: "Показує привітання у віджеті саме цього дня.",
+    celebrationTitle: "Привітання з днем народження",
+    celebrationShowAge: "Показувати вік",
+    lockScreenTitle: "Екран блокування",
+    lockBlockNextLesson: "Найближча пара",
+    lockBlockTimer: "Таймер до кінця",
+    lockBlockDaySchedule: "Розклад на день",
+    lockBlockCustomText: "Власний текст",
+    lockBlockDate: "Дата",
+    lockCustomTextTitle: "Текст на екрані блокування",
+    lockCustomTextPh: "Наприклад: не забудь зошит",
+    layoutMaxBlocks: "Блоків у колонці"
   },
 
   ru: {
@@ -821,7 +1093,26 @@ const I18N = {
     statsTaskRestored: "Задание снова активно",
     statsWeekendRecap: "Итог выходных",
     statsDays: "дней",
-    statsFocus: "Фокус недели"
+    statsFocus: "Фокус недели",
+    birthdayGreeting: name => `С Днём рождения, ${name}! 🎉`,
+    birthdayGreetingNoName: "С Днём рождения! 🎉",
+    birthdayAge: years => `${years} ${years % 10 === 1 && years % 100 !== 11 ? "год" : (years % 10 >= 2 && years % 10 <= 4 && (years % 100 < 12 || years % 100 > 14) ? "года" : "лет")}`,
+    profileName: "Твоё имя",
+    profileNamePh: "Например, Елена",
+    birthdayTitle: "День рождения",
+    birthdayPh: "ГГГГ-ММ-ДД или ДД.ММ",
+    birthdayHint: "Показывает поздравление в виджете именно в этот день.",
+    celebrationTitle: "Поздравление с днём рождения",
+    celebrationShowAge: "Показывать возраст",
+    lockScreenTitle: "Экран блокировки",
+    lockBlockNextLesson: "Ближайшая пара",
+    lockBlockTimer: "Таймер до конца",
+    lockBlockDaySchedule: "Расписание на день",
+    lockBlockCustomText: "Свой текст",
+    lockBlockDate: "Дата",
+    lockCustomTextTitle: "Текст на экране блокировки",
+    lockCustomTextPh: "Например: не забудь тетрадь",
+    layoutMaxBlocks: "Блоков в колонке"
   },
 
   en: {
@@ -1199,7 +1490,26 @@ const I18N = {
     statsTaskRestored: "Task is active again",
     statsWeekendRecap: "Weekend recap",
     statsDays: "days",
-    statsFocus: "Weekly focus"
+    statsFocus: "Weekly focus",
+    birthdayGreeting: name => `Happy Birthday, ${name}! 🎉`,
+    birthdayGreetingNoName: "Happy Birthday! 🎉",
+    birthdayAge: years => `${years} ${years === 1 ? "year" : "years"}`,
+    profileName: "Your name",
+    profileNamePh: "For example, Elena",
+    birthdayTitle: "Birthday",
+    birthdayPh: "YYYY-MM-DD or DD.MM",
+    birthdayHint: "Shows a greeting in the widget on this day.",
+    celebrationTitle: "Birthday greeting",
+    celebrationShowAge: "Show age",
+    lockScreenTitle: "Lock screen",
+    lockBlockNextLesson: "Next lesson",
+    lockBlockTimer: "Lesson timer",
+    lockBlockDaySchedule: "Day schedule",
+    lockBlockCustomText: "Custom text",
+    lockBlockDate: "Date",
+    lockCustomTextTitle: "Lock screen text",
+    lockCustomTextPh: "E.g. bring the notebook",
+    layoutMaxBlocks: "Blocks per column"
   },
 
   es: {
@@ -1579,7 +1889,26 @@ const I18N = {
     statsTaskRestored: "La tarea vuelve a estar activa",
     statsWeekendRecap: "Resumen del fin de semana",
     statsDays: "días",
-    statsFocus: "Enfoque semanal"
+    statsFocus: "Enfoque semanal",
+    birthdayGreeting: name => `¡Feliz cumpleaños, ${name}! 🎉`,
+    birthdayGreetingNoName: "¡Feliz cumpleaños! 🎉",
+    birthdayAge: years => `${years} ${years === 1 ? "año" : "años"}`,
+    profileName: "Tu nombre",
+    profileNamePh: "Por ejemplo, Elena",
+    birthdayTitle: "Cumpleaños",
+    birthdayPh: "AAAA-MM-DD o DD.MM",
+    birthdayHint: "Muestra un saludo en el widget ese día.",
+    celebrationTitle: "Saludo de cumpleaños",
+    celebrationShowAge: "Mostrar edad",
+    lockScreenTitle: "Pantalla de bloqueo",
+    lockBlockNextLesson: "Próxima clase",
+    lockBlockTimer: "Temporizador",
+    lockBlockDaySchedule: "Horario del día",
+    lockBlockCustomText: "Texto propio",
+    lockBlockDate: "Fecha",
+    lockCustomTextTitle: "Texto en la pantalla de bloqueo",
+    lockCustomTextPh: "Ej.: lleva el cuaderno",
+    layoutMaxBlocks: "Bloques por columna"
   }
 };
 
@@ -2027,65 +2356,6 @@ function normalizeHHMM(str) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function defaultWidgetLayout() {
-  return {
-    heroMode: "ring",
-    showStatsRow: true,
-    statTiles: ["tasks", "exams", "load"],
-    leftBlocks: ["timeline"],
-    rightBlocks: ["tasks", "exams"],
-    showBreaks: true,
-    showRooms: true,
-    showTeachers: false,
-    showFooter: true,
-    lessonsPerDay: -1,
-    widgetSize: "auto"
-  };
-}
-
-function sanitizeWidgetLayout(raw) {
-  const src = raw && typeof raw === "object" ? raw : {};
-  const heroModes = ["ring", "compact", "minimal_text", "hidden"];
-
-  const cleanBlocks = (value, fallback) => {
-    const list = Array.isArray(value) ? value : fallback;
-    const out = [];
-    for (const id of list) {
-      if (WIDGET_BLOCK_IDS.includes(id) && !out.includes(id)) out.push(id);
-    }
-    return out;
-  };
-
-  let leftBlocks = cleanBlocks(src.leftBlocks, ["timeline"]);
-  let rightBlocks = cleanBlocks(src.rightBlocks, ["tasks", "exams"]);
-  rightBlocks = rightBlocks.filter(id => !leftBlocks.includes(id));
-
-  const rawTiles = Array.isArray(src.statTiles) ? src.statTiles : [];
-  const statTiles = [];
-  for (const id of rawTiles) {
-    if (STAT_TILE_IDS.includes(id) && !statTiles.includes(id)) statTiles.push(id);
-  }
-  for (const id of ["tasks", "exams", "load"]) {
-    if (statTiles.length >= 3) break;
-    if (!statTiles.includes(id)) statTiles.push(id);
-  }
-
-  return {
-    heroMode: heroModes.includes(src.heroMode) ? src.heroMode : "ring",
-    showStatsRow: src.showStatsRow !== false,
-    statTiles: statTiles.slice(0, 3),
-    leftBlocks,
-    rightBlocks,
-    showBreaks: src.showBreaks !== false,
-    showRooms: src.showRooms !== false,
-    showTeachers: src.showTeachers === true,
-    showFooter: src.showFooter !== false,
-    // -1 = automatic (by widget size), 0 = every lesson of the day, 1 or 2 = limit
-    lessonsPerDay: [-1, 0, 1, 2].includes(Number(src.lessonsPerDay)) ? Number(src.lessonsPerDay) : -1,
-    widgetSize: ["auto", "2x2", "4x2", "4x4", "4x6"].includes(src.widgetSize) ? src.widgetSize : "auto"
-  };
-}
-
 function lessonCapFor(layout, family, autoCap) {
   const familyCap = { small: 1, medium: 2, large: 10 }[family] || autoCap;
   const setting = Number.isInteger(layout && layout.lessonsPerDay) ? layout.lessonsPerDay : -1;
@@ -2104,6 +2374,8 @@ function createEmptyStore(todayISO, lang = "uk") {
       institution: "",
       course: "",
       group: "",
+      name: "",
+      birthday: "",
       defaultRoom: ""
     },
     schedule: {
@@ -2141,6 +2413,8 @@ function createEmptyStore(todayISO, lang = "uk") {
       attendanceLimit: 3,
       debugState: "",
       layout: defaultWidgetLayout(),
+      lockScreen: defaultLockScreenSettings(),
+      celebration: defaultCelebrationSettings(),
       use12Hour: false,
       showBattery: true,
       nightModeTrigger: "after_classes",
@@ -2233,6 +2507,8 @@ function validateAndSanitizeStore(raw, todayISO) {
     base.profile.institution = String(raw.profile.institution || "");
     base.profile.course = String(raw.profile.course || "");
     base.profile.group = String(raw.profile.group || "");
+    base.profile.name = String(raw.profile.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    base.profile.birthday = normalizeBirthdayInput(raw.profile.birthday);
     base.profile.defaultRoom = String(raw.profile.defaultRoom || "");
   }
 
@@ -2354,6 +2630,8 @@ function validateAndSanitizeStore(raw, todayISO) {
     base.settings.attendanceLimit = Number.isInteger(s.attendanceLimit) ? Math.max(0, Math.min(100, s.attendanceLimit)) : 3;
     base.settings.debugState = ["in_lesson", "big_break", "weekend_recap", "exam_tomorrow"].includes(s.debugState) ? s.debugState : "";
     base.settings.layout = sanitizeWidgetLayout(s.layout);
+    base.settings.lockScreen = sanitizeLockScreenSettings(s.lockScreen);
+    base.settings.celebration = sanitizeCelebrationSettings(s.celebration);
     base.settings.use12Hour = Boolean(s.use12Hour);
     base.settings.showBattery = s.showBattery !== false;
     base.settings.nightModeTrigger = s.nightModeTrigger === "fixed_hour" ? "fixed_hour" : "after_classes";
@@ -2712,18 +2990,22 @@ function shouldUseNightMode(store, now, state, isViewingToday) {
 }
 
 function computeNextRefreshDate(store, now, state, isNight) {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 1, 0, 0);
+  const birthday = birthdayInfo(store.profile && store.profile.birthday, now);
+  // A birthday greeting must disappear right after midnight even when the
+  // normal cadence is a lesson timer or the morning wake-up.
+  const clampToMidnight = value => (birthday.active && midnight < value ? midnight : value);
   if (isNight) {
     const morningEnd = store.settings.morningEndHour ?? 7;
     const wake = new Date(now.getFullYear(), now.getMonth(), now.getDate(), morningEnd, 0, 0, 0);
     if (now >= wake) wake.setDate(wake.getDate() + 1);
-    return wake;
+    return clampToMidnight(wake);
   }
   if (state.targetTime && state.targetTime > now) {
-    return state.targetTime;
+    return clampToMidnight(state.targetTime);
   }
   const in15 = new Date(now.getTime() + 15 * 60 * 1000);
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 1, 0, 0);
-  return in15 < midnight ? in15 : midnight;
+  return clampToMidnight(in15 < midnight ? in15 : midnight);
 }
 
 // ============================================================================
@@ -3646,6 +3928,64 @@ function getStatusBadgeInfo(state, targetDate, isViewingToday, lang, use12h, C) 
 // ============================================================================
 // 12. WIDGET RENDERER (Aurora Glass, Weekend Recap, Lock Screen)
 // ============================================================================
+
+// Returns the active celebration (greeting + optional age) or null. The check
+// runs on every render, so the widget switches back to its normal state the day
+// after the birthday without any stored flag to clean up.
+function getCelebration(store, now) {
+  const profile = store.profile && typeof store.profile === "object" ? store.profile : {};
+  const info = birthdayInfo(profile.birthday, now);
+  const settings = sanitizeCelebrationSettings(store.settings && store.settings.celebration);
+  if (!info.active || !settings.enabled) return null;
+  const name = typeof profile.name === "string" ? profile.name.trim() : "";
+  return { ...info, name, settings };
+}
+
+function getCelebrationText(lang, celebration) {
+  if (!celebration) return "";
+  const custom = formatCelebrationMessage(celebration.settings.message, celebration.name, celebration.age);
+  if (custom) return custom;
+  return celebration.name
+    ? t(lang, "birthdayGreeting", celebration.name)
+    : t(lang, "birthdayGreetingNoName");
+}
+
+function addBirthdayBanner(parent, C, lang, celebration, opts = {}) {
+  if (!celebration) return null;
+  const size = opts.size || 10.5;
+  const padV = opts.padV == null ? 5 : opts.padV;
+  const padH = opts.padH == null ? 8 : opts.padH;
+  const text = getCelebrationText(lang, celebration);
+  const showAge = celebration.settings.showAge && celebration.age != null;
+
+  const card = parent.addStack();
+  card.layoutHorizontally();
+  card.centerAlignContent();
+  card.setPadding(padV, padH, padV, padH);
+  card.cornerRadius = opts.radius == null ? 10 : opts.radius;
+  card.backgroundColor = new Color(C.accentHex, 0.16);
+  card.borderWidth = 0.6;
+  card.borderColor = new Color(C.accentHex, 0.34);
+
+  addSymbol(card, ["party.popper.fill", "birthday.cake.fill", "gift.fill"], size + 1.5, C.accent, "bold");
+  card.addSpacer(5);
+
+  const label = card.addText(text);
+  label.font = Font.semiboldSystemFont(size);
+  label.textColor = C.textPrimary;
+  label.lineLimit = 1;
+  label.minimumScaleFactor = 0.66;
+
+  if (showAge) {
+    card.addSpacer();
+    const pill = card.addText(t(lang, "birthdayAge", celebration.age));
+    pill.font = Font.boldSystemFont(size - 1);
+    pill.textColor = new Color(C.accentHex);
+    pill.lineLimit = 1;
+    pill.minimumScaleFactor = 0.8;
+  }
+  return card;
+}
 
 function getDisplayContext(store, now, targetDate, state, isNight) {
   const lang = store.settings.language;
@@ -4723,34 +5063,134 @@ function renderWeekendRecapLarge(store, now, C, bgImage) {
 // Lock screen widgets
 // ---------------------------------------------------------------------------
 
+function buildLockScreenData(store, now, state, isNight, settings, lang, use12h) {
+  const ls = sanitizeLockScreenSettings(settings && settings.lockScreen);
+  const isMorning = now.getHours() < (store.settings.morningEndHour ?? 7);
+  const nextInfo = findNextSchoolDate(store, now, isNight && isMorning);
+  const nextFirst = nextInfo.resolved.lessons[0] || null;
+  const nextDayShort = I18N[lang].weekdaysShort[nextInfo.date.getDay()];
+  const todayLesson = isNight ? null : (state.lesson || null);
+  const lesson = todayLesson || nextFirst;
+  const active = !isNight && (state.mode === "in_lesson" || state.mode === "break") && Boolean(state.targetTime);
+
+  let nextLesson = "";
+  if (lesson) {
+    const timeText = !todayLesson
+      ? `${nextDayShort} · ${formatTimeDisplay(lesson.start, use12h)}`
+      : (state.mode === "in_lesson"
+        ? t(lang, "statsUntil", formatTimeDisplay(lesson.end, use12h))
+        : (state.mode === "break"
+          ? `${t(lang, "statsBreak")} · ${formatTimeDisplay(lesson.start, use12h)}`
+          : `${formatTimeDisplay(lesson.start, use12h)}–${formatTimeDisplay(lesson.end, use12h)}`));
+    nextLesson = `${lesson.subject} · ${timeText}`;
+  } else {
+    nextLesson = state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished");
+  }
+
+  let timer = "";
+  if (active) {
+    timer = t(lang, "statsIn", `${getMinutesUntil(state.targetTime, now)} ${getMinuteUnit(lang)}`);
+  }
+
+  const dayLessons = isNight ? nextInfo.resolved.lessons : (state.lessons || []);
+  let daySchedule = "";
+  if (dayLessons.length) {
+    daySchedule = dayLessons
+      .slice(0, 2)
+      .map(item => `${formatTimeDisplay(item.start, use12h)} ${item.subject}`)
+      .join(" · ");
+    if (dayLessons.length > 2) daySchedule += ` +${dayLessons.length - 2}`;
+  }
+
+  const displayDate = isNight ? nextInfo.date : now;
+  const dateText = `${I18N[lang].weekdaysShort[displayDate.getDay()]} · ${formatDayMonth(toISODate(displayDate), lang)}`;
+
+  return {
+    settings: ls,
+    entries: composeLockScreenEntries(ls, {
+      next_lesson: nextLesson,
+      timer,
+      day_schedule: daySchedule,
+      date: dateText
+    }),
+    lesson,
+    todayLesson,
+    nextFirst,
+    nextDayShort,
+    active,
+    dayLessons,
+    timer,
+    dateText,
+    date: displayDate
+  };
+}
+
+function addLockScreenRecap(card, C, lang, stats) {
+  const head = card.addStack();
+  head.centerAlignContent();
+  addSymbol(head, ["chart.bar.fill"], 10, new Color(C.accentHex), "bold");
+  head.addSpacer(4);
+  const title = head.addText(t(lang, "statsWeekNumber", stats.weekNumber));
+  title.font = Font.boldSystemFont(13);
+  title.textColor = Color.white();
+  title.lineLimit = 1;
+  head.addSpacer();
+  const badge = head.addText(t(lang, "statsWeekendBadge"));
+  badge.font = Font.boldSystemFont(7);
+  badge.textColor = new Color(C.accentHex);
+
+  card.addSpacer(3);
+
+  const main = card.addStack();
+  main.centerAlignContent();
+  const done = main.addText(`${stats.doneThisWeek.length}/${stats.taskGoal}`);
+  done.font = Font.boldSystemFont(17);
+  done.textColor = Color.white();
+  main.addSpacer(5);
+  const doneLabel = main.addText(t(lang, "statsTasksDone"));
+  doneLabel.font = Font.mediumSystemFont(8);
+  doneLabel.textColor = new Color("#FFFFFF", 0.82);
+  main.addSpacer();
+  const load = main.addText(`${stats.loadPercent}%`);
+  load.font = Font.boldSystemFont(12);
+  load.textColor = new Color(C.accentHex);
+
+  card.addSpacer(3);
+  const sub = card.addText(
+    `${t(lang, "statsExamsShort", stats.weekExams.length)} · ${t(lang, "statsLessonsShort", stats.lessonsTotal)} · ${stats.loadLabel}`
+  );
+  sub.font = Font.mediumSystemFont(8);
+  sub.textColor = new Color("#FFFFFF", 0.82);
+  sub.lineLimit = 1;
+
+  card.addSpacer(3);
+  const bar = card.addImage(drawSegmentedBar(140, 3.5, stats.loadPercent / 100, C, 10));
+  bar.imageSize = new Size(140, 3.5);
+}
+
 function renderLockScreenWidget(store, now, state, isNight, family, C) {
   const w = new ListWidget();
   const lang = store.settings.language;
   const use12h = store.settings.use12Hour;
-  const isRecap = shouldShowWeekendRecap(store, now);
-  const stats = computeWeekStats(store, now);
-  const display = getDisplayContext(store, now, now, state, isNight);
-  const nextInfo = findNextSchoolDate(store, now, isNight && now.getHours() < (store.settings.morningEndHour ?? 7));
-  const nextFirst = nextInfo.resolved.lessons[0] || null;
-  const nextDayShort = I18N[lang].weekdaysShort[nextInfo.date.getDay()];
+  const celebration = getCelebration(store, now);
+  const data = buildLockScreenData(store, now, state, isNight, store.settings, lang, use12h);
+  const entries = data.entries;
 
   if (family === "accessoryInline") {
-    let line = "";
-    if (isRecap) {
-      line = `${t(lang, "statsWeekNumber", stats.weekNumber)} · ${stats.doneThisWeek.length}/${stats.taskGoal} · ${t(lang, "statsExamsShort", stats.weekExams.length)}`;
-    } else if (!isNight && state.mode === "in_lesson" && state.lesson) {
-      line = `${state.lesson.subject} · ${formatTimeDisplay(state.lesson.end, use12h)}`;
-    } else if (!isNight && state.mode === "break" && state.activeBreak) {
-      line = `${t(lang, "breakTitle")} · ${formatTimeDisplay(state.activeBreak.end, use12h)}`;
-    } else if (!isNight && state.mode === "before_first" && state.lesson) {
-      line = `${formatTimeDisplay(state.lesson.start, use12h)} · ${state.lesson.subject}`;
-    } else if (nextFirst) {
-      line = `${nextDayShort} ${formatTimeDisplay(nextFirst.start, use12h)} · ${nextFirst.subject}`;
+    let line;
+    if (celebration) {
+      line = getCelebrationText(lang, celebration);
+      if (celebration.settings.showAge && celebration.age != null) {
+        line += ` · ${t(lang, "birthdayAge", celebration.age)}`;
+      }
     } else {
-      line = store.profile.group || t(lang, "defaultPlannerTitle");
+      line = entries.slice(0, 2).map(item => item.text).join(" · ");
+      if (!line) line = store.profile.group || t(lang, "defaultPlannerTitle");
     }
-    const text = w.addText(line);
+    const text = w.addText(line.slice(0, 96));
     text.font = Font.semiboldSystemFont(12);
+    text.lineLimit = 1;
+    text.minimumScaleFactor = 0.6;
     return w;
   }
 
@@ -4761,31 +5201,48 @@ function renderLockScreenWidget(store, now, state, isNight, family, C) {
     stack.centerAlignContent();
 
     const white = Color.white();
-    if (isRecap) {
-      const ring = stack.addImage(drawRing(52, stats.goalRate, white, new Color("#FFFFFF", 0.24), {
-        label: `${stats.doneThisWeek.length}`,
-        sublabel: `/${stats.taskGoal}`,
+    const track = new Color("#FFFFFF", 0.24);
+
+    if (celebration) {
+      const ring = stack.addImage(drawRing(52, 1, white, track, {
+        label: celebration.settings.showAge && celebration.age != null ? `${celebration.age}` : "🎂",
+        sublabel: "🎉",
         labelColor: white,
         subLabelColor: new Color("#FFFFFF", 0.72),
         thickness: 4,
         labelSize: 15,
-        subLabelSize: 7
+        subLabelSize: 9
       }));
       ring.imageSize = new Size(52, 52);
       return w;
     }
 
-    const active = !isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime;
-    const topLabel = !isNight && state.mode === "in_lesson" && state.lesson
-      ? formatTimeDisplay(state.lesson.end, false)
-      : (!isNight && state.mode === "break" && state.activeBreak
-        ? formatTimeDisplay(state.activeBreak.end, false)
-        : nextDayShort);
+    const blocks = data.settings.blocks;
+    let ratio = 1;
+    let label = "—";
+    let sublabel = data.nextDayShort;
 
-    const ringRatio = active ? state.progress : (state.mode === "before_first" ? 0 : 1);
-    const ring = stack.addImage(drawRing(52, ringRatio, white, new Color("#FFFFFF", 0.24), {
-      label: active ? `${getMinutesUntil(state.targetTime, now)}` : (nextFirst ? formatTimeDisplay(nextFirst.start, false) : "—"),
-      sublabel: active ? getMinuteUnit(lang) : topLabel,
+    if (blocks.includes("timer") && data.active) {
+      ratio = state.progress;
+      label = `${getMinutesUntil(state.targetTime, now)}`;
+      sublabel = getMinuteUnit(lang);
+    } else if (blocks.includes("next_lesson") && data.lesson) {
+      ratio = data.active ? state.progress : (state.mode === "before_first" ? 0 : 1);
+      label = formatTimeDisplay(data.lesson.start, false);
+      sublabel = state.mode === "in_lesson" && data.todayLesson
+        ? formatTimeDisplay(data.todayLesson.end, false)
+        : data.nextDayShort;
+    } else if (blocks.includes("date")) {
+      label = `${data.date.getDate()}`;
+      sublabel = I18N[lang].monthsShort[data.date.getMonth()];
+    } else if (blocks.includes("day_schedule")) {
+      label = `${data.dayLessons.length}`;
+      sublabel = t(lang, "statsDays");
+    }
+
+    const ring = stack.addImage(drawRing(52, ratio, white, track, {
+      label,
+      sublabel,
       labelColor: white,
       subLabelColor: new Color("#FFFFFF", 0.72),
       thickness: 4,
@@ -4811,110 +5268,65 @@ function renderLockScreenWidget(store, now, state, isNight, family, C) {
   const white = Color.white();
   const subWhite = new Color("#FFFFFF", 0.82);
 
-  if (isRecap) {
+  if (celebration) {
     const head = card.addStack();
     head.centerAlignContent();
-    addSymbol(head, ["chart.bar.fill"], 10, new Color(C.accentHex), "bold");
+    addSymbol(head, ["party.popper.fill", "birthday.cake.fill", "gift.fill"], 12, new Color(C.accentHex), "bold");
     head.addSpacer(4);
-    const title = head.addText(`${t(lang, "statsWeekNumber", stats.weekNumber)}`);
-    title.font = Font.boldSystemFont(13);
+    const title = head.addText(getCelebrationText(lang, celebration));
+    title.font = Font.boldSystemFont(13.5);
     title.textColor = white;
     title.lineLimit = 1;
-    head.addSpacer();
-    const badge = head.addText(t(lang, "statsWeekendBadge"));
-    badge.font = Font.boldSystemFont(7);
-    badge.textColor = new Color(C.accentHex);
+    title.minimumScaleFactor = 0.6;
+    if (celebration.settings.showAge && celebration.age != null) {
+      head.addSpacer(3);
+      const badge = head.addText(t(lang, "birthdayAge", celebration.age));
+      badge.font = Font.boldSystemFont(9);
+      badge.textColor = new Color(C.accentHex);
+      badge.lineLimit = 1;
+    }
 
-    card.addSpacer(3);
-
-    const main = card.addStack();
-    main.centerAlignContent();
-    const done = main.addText(`${stats.doneThisWeek.length}/${stats.taskGoal}`);
-    done.font = Font.boldSystemFont(17);
-    done.textColor = white;
-    main.addSpacer(5);
-    const doneLabel = main.addText(t(lang, "statsTasksDone"));
-    doneLabel.font = Font.mediumSystemFont(8);
-    doneLabel.textColor = subWhite;
-    main.addSpacer();
-    const load = main.addText(`${stats.loadPercent}%`);
-    load.font = Font.boldSystemFont(12);
-    load.textColor = new Color(C.accentHex);
-
-    card.addSpacer(3);
-    const sub = card.addText(
-      `${t(lang, "statsExamsShort", stats.weekExams.length)} · ${t(lang, "statsLessonsShort", stats.lessonsTotal)} · ${stats.loadLabel}`
-    );
-    sub.font = Font.mediumSystemFont(8);
-    sub.textColor = subWhite;
-    sub.lineLimit = 1;
-
-    card.addSpacer(3);
-    const bar = card.addImage(drawSegmentedBar(140, 3.5, stats.loadPercent / 100, C, 10));
-    bar.imageSize = new Size(140, 3.5);
+    for (const entry of entries.slice(0, 2)) {
+      card.addSpacer(3);
+      const line = card.addText(entry.text);
+      line.font = Font.semiboldSystemFont(10.5);
+      line.textColor = subWhite;
+      line.lineLimit = 1;
+      line.minimumScaleFactor = 0.68;
+    }
     return w;
   }
 
-  const activeLesson = isNight ? nextFirst : state.lesson;
-  if (activeLesson) {
-    const sCol = getLessonColor(activeLesson, C);
-    const title = card.addText(activeLesson.subject);
-    title.font = Font.boldSystemFont(14.5);
-    title.textColor = white;
-    title.lineLimit = 1;
-    title.minimumScaleFactor = 0.72;
-
-    card.addSpacer(3);
-
-    const row = card.addStack();
-    row.centerAlignContent();
-    const timeText = isNight
-      ? `${nextDayShort} · ${formatTimeDisplay(activeLesson.start, use12h)}`
-      : (state.mode === "in_lesson"
-        ? `${t(lang, "statsUntil", formatTimeDisplay(activeLesson.end, use12h))}`
-        : (state.mode === "break"
-          ? `${t(lang, "statsBreak")} · ${formatTimeDisplay(activeLesson.start, use12h)}`
-          : `${formatTimeDisplay(activeLesson.start, use12h)}–${formatTimeDisplay(activeLesson.end, use12h)}`));
-    const time = row.addText(timeText);
-    time.font = Font.semiboldSystemFont(11);
-    time.textColor = subWhite;
-    time.lineLimit = 1;
-    row.addSpacer();
-    if (!isNight && (state.mode === "in_lesson" || state.mode === "break") && state.targetTime) {
-      const timer = row.addStack();
-      timer.setPadding(1, 4, 1, 4);
-      timer.cornerRadius = 5;
-      timer.backgroundColor = new Color("#FFFFFF", 0.18);
-      addTimerPill(timer, state.targetTime, Font.boldSystemFont(10), white, 38, 13);
-    } else if (activeLesson.room) {
-      const room = row.addText(t(lang, "roomShort", activeLesson.room));
-      room.font = Font.mediumSystemFont(9);
-      room.textColor = subWhite;
-    }
-
-    card.addSpacer(4);
-    const bar = card.addImage(drawProgressBar(140, 3, !isNight && (state.mode === "in_lesson" || state.mode === "break") ? state.progress : 1, sCol, new Color("#FFFFFF", 0.22)));
-    bar.imageSize = new Size(140, 3);
-  } else {
-    const title = card.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
-    title.font = Font.boldSystemFont(14);
-    title.textColor = white;
-    title.lineLimit = 1;
-
-    card.addSpacer(3);
-    const sub = card.addText(nextFirst ? `${nextDayShort} · ${formatTimeDisplay(nextFirst.start, use12h)} · ${nextFirst.subject}` : t(lang, "freeDaySubtitle"));
-    sub.font = Font.semiboldSystemFont(10.5);
-    sub.textColor = subWhite;
-    sub.lineLimit = 1;
-    sub.minimumScaleFactor = 0.72;
-
-    card.addSpacer(3);
-    const statsLine = card.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsExamsShort", stats.weekExams.length)}`);
-    statsLine.font = Font.mediumSystemFont(8);
-    statsLine.textColor = subWhite;
-    statsLine.lineLimit = 1;
+  if (entries.length) {
+    entries.slice(0, 3).forEach((entry, index) => {
+      if (index > 0) card.addSpacer(3);
+      const primary = index === 0;
+      const line = card.addText(entry.text);
+      line.font = primary ? Font.boldSystemFont(13.5) : Font.semiboldSystemFont(10.5);
+      line.textColor = primary ? white : subWhite;
+      line.lineLimit = 1;
+      line.minimumScaleFactor = 0.66;
+      line.leftAlignText();
+    });
+    return w;
   }
 
+  const stats = computeWeekStats(store, now);
+  if (shouldShowWeekendRecap(store, now)) {
+    addLockScreenRecap(card, C, lang, stats);
+    return w;
+  }
+
+  const title = card.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+  title.font = Font.boldSystemFont(14);
+  title.textColor = white;
+  title.lineLimit = 1;
+
+  card.addSpacer(3);
+  const sub = card.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsExamsShort", stats.weekExams.length)}`);
+  sub.font = Font.mediumSystemFont(9);
+  sub.textColor = subWhite;
+  sub.lineLimit = 1;
   return w;
 }
 
@@ -5282,7 +5694,7 @@ function addWidgetFooter(parent, C, lang, tasks, stats, use12h) {
   });
 }
 
-function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage) {
+function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage, celebration = null) {
   const w = new ListWidget();
   w.setPadding(10, 10, 10, 10);
   w.url = URLScheme.forRunningScript();
@@ -5319,6 +5731,11 @@ function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNigh
   date.font = Font.semiboldSystemFont(8);
   date.textColor = C.textMuted;
   date.lineLimit = 1;
+
+  if (celebration) {
+    w.addSpacer(4);
+    addBirthdayBanner(w, C, lang, celebration, { size: 8.5, padV: 4, padH: 6, radius: 8 });
+  }
 
   w.addSpacer(4);
 
@@ -5380,7 +5797,7 @@ function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNigh
   return w;
 }
 
-function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage) {
+function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage, celebration = null) {
   const w = new ListWidget();
   w.setPadding(9, 10, 9, 10);
   w.url = URLScheme.forRunningScript();
@@ -5415,6 +5832,11 @@ function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNig
     dateSize: 8,
     gap: 1
   });
+
+  if (celebration) {
+    w.addSpacer(3);
+    addBirthdayBanner(w, C, lang, celebration, { size: 10, padV: 4, padH: 7, radius: 9 });
+  }
 
   addHeroBlock(w, "medium", C, {
     store, lang, use12h, tasks, stats, display, state, isNight, now, contentW
@@ -5470,7 +5892,7 @@ function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNig
   return w;
 }
 
-function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage) {
+function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNight, C, bgImage, celebration = null) {
   const w = new ListWidget();
   w.setPadding(12, 12, 12, 12);
   w.url = URLScheme.forRunningScript();
@@ -5506,6 +5928,11 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
     gap: 3
   });
 
+  if (celebration) {
+    w.addSpacer(4);
+    addBirthdayBanner(w, C, lang, celebration, { size: 11.5, padV: 5, padH: 9, radius: 11 });
+  }
+
   addHeroBlock(w, "large", C, {
     store, lang, use12h, tasks, stats, display, state, isNight, now, contentW
   });
@@ -5519,8 +5946,9 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
 
   const content = w.addStack();
   content.layoutHorizontally();
-  const leftBlocks = layout.leftBlocks || [];
-  const rightBlocks = layout.rightBlocks || [];
+  const maxPerColumn = Math.max(1, Math.min(4, Number(layout.maxBlocksPerColumn) || 3));
+  const leftBlocks = (layout.leftBlocks || []).slice(0, maxPerColumn);
+  const rightBlocks = (layout.rightBlocks || []).slice(0, maxPerColumn);
   if (leftBlocks.length && rightBlocks.length) {
     const gap = 8;
     const leftW = Math.floor((contentW - gap) / 2);
@@ -5609,11 +6037,12 @@ function renderWidget(store, now, familyOverride = null) {
   const isNight = shouldUseNightMode(store, renderNow, state, isViewingToday);
   const C = getTheme(store.settings);
   const bgImage = loadCustomBgImage(store.settings);
+  const celebration = getCelebration(renderStore, renderNow);
 
   let widget;
   if (String(family).startsWith("accessory")) {
     widget = renderLockScreenWidget(renderStore, renderNow, state, isNight, family, C);
-  } else if (debugState === "weekend_recap" || (!debugState && shouldShowWeekendRecap(store, renderNow))) {
+  } else if (!celebration && (debugState === "weekend_recap" || (!debugState && shouldShowWeekendRecap(store, renderNow)))) {
     if (family === "small") {
       widget = renderWeekendRecapSmall(store, renderNow, C, bgImage);
     } else if (family === "medium") {
@@ -5622,11 +6051,11 @@ function renderWidget(store, now, familyOverride = null) {
       widget = renderWeekendRecapLarge(store, renderNow, C, bgImage);
     }
   } else if (family === "small") {
-    widget = renderSmallWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage);
+    widget = renderSmallWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage, celebration);
   } else if (family === "medium") {
-    widget = renderMediumWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage);
+    widget = renderMediumWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage, celebration);
   } else {
-    widget = renderLargeWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage);
+    widget = renderLargeWidget(renderStore, renderNow, targetDate, isViewingToday, state, isNight, C, bgImage, celebration);
   }
 
   widget.refreshAfterDate = computeNextRefreshDate(store, renderNow, state, isNight);
@@ -6004,6 +6433,22 @@ async function runSetupWizard(store) {
           tap: async () => {
             const v = await promptTextInput(t(lang, "wizDefaultRoom"), "", t(lang, "wizDefaultRoomPh"), store.profile.defaultRoom, lang);
             if (v !== null) { store.profile.defaultRoom = v; renderStep(); table.reload(); }
+          }
+        },
+        {
+          label: t(lang, "profileName"),
+          val: store.profile.name || "—",
+          tap: async () => {
+            const v = await promptTextInput(t(lang, "profileName"), "", t(lang, "profileNamePh"), store.profile.name || "", lang);
+            if (v !== null) { store.profile.name = v.replace(/\s+/g, " ").trim().slice(0, 80); renderStep(); table.reload(); }
+          }
+        },
+        {
+          label: t(lang, "birthdayTitle"),
+          val: store.profile.birthday || "—",
+          tap: async () => {
+            const v = await promptTextInput(t(lang, "birthdayTitle"), t(lang, "birthdayHint"), t(lang, "birthdayPh"), store.profile.birthday || "", lang);
+            if (v !== null) { store.profile.birthday = normalizeBirthdayInput(v); renderStep(); table.reload(); }
           }
         },
         {
@@ -7070,6 +7515,121 @@ async function openPersonalizationSection(store) {
         title: t(lang, "subjectLinks"),
         sub: store.schedule.subjects.length ? `${store.schedule.subjects.length}` : t(lang, "subjectLinksEmpty"),
         tap: async () => { await openSubjectLinksSection(store); }
+      },
+      {
+        title: t(lang, "profileName"),
+        sub: store.profile.name || "—",
+        tap: async () => {
+          const value = await promptTextInput(t(lang, "profileName"), "", t(lang, "profileNamePh"), store.profile.name || "", lang);
+          if (value === null) return;
+          store.profile.name = value.replace(/\s+/g, " ").trim().slice(0, 80);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "birthdayTitle"),
+        sub: store.profile.birthday || "—",
+        tap: async () => {
+          const value = await promptTextInput(t(lang, "birthdayTitle"), t(lang, "birthdayHint"), t(lang, "birthdayPh"), store.profile.birthday || "", lang);
+          if (value === null) return;
+          store.profile.birthday = normalizeBirthdayInput(value);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "celebrationTitle"),
+        sub: store.settings.celebration.enabled ? t(lang, "yes") : t(lang, "no"),
+        tap: () => {
+          store.settings.celebration.enabled = !store.settings.celebration.enabled;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "celebrationShowAge"),
+        sub: store.settings.celebration.showAge ? t(lang, "yes") : t(lang, "no"),
+        tap: () => {
+          store.settings.celebration.showAge = !store.settings.celebration.showAge;
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "lockScreenTitle"),
+        sub: `${store.settings.lockScreen.blocks.length}/${LOCK_SCREEN_BLOCK_IDS.length}`,
+        tap: async () => {
+          const blockKeys = {
+            next_lesson: "lockBlockNextLesson",
+            timer: "lockBlockTimer",
+            day_schedule: "lockBlockDaySchedule",
+            custom_text: "lockBlockCustomText",
+            date: "lockBlockDate"
+          };
+          const pick = new Alert();
+          pick.title = t(lang, "lockScreenTitle");
+          LOCK_SCREEN_BLOCK_IDS.forEach(id => {
+            const enabled = store.settings.lockScreen.blocks.includes(id);
+            pick.addAction(`${t(lang, blockKeys[id])} · ${enabled ? t(lang, "yes") : t(lang, "no")}`);
+          });
+          pick.addCancelAction(t(lang, "cancel"));
+          const blockIndex = await pick.presentSheet();
+          if (blockIndex < 0) return;
+
+          const id = LOCK_SCREEN_BLOCK_IDS[blockIndex];
+          const list = store.settings.lockScreen.blocks;
+          const index = list.indexOf(id);
+          const actionSheet = new Alert();
+          actionSheet.title = t(lang, blockKeys[id]);
+          [index >= 0 ? "layoutOff" : "layoutOn", "layoutMoveUp", "layoutMoveDown"]
+            .forEach(key => actionSheet.addAction(t(lang, key)));
+          actionSheet.addCancelAction(t(lang, "cancel"));
+          const actionIndex = await actionSheet.presentSheet();
+          if (actionIndex < 0) return;
+
+          if (actionIndex === 0) {
+            if (index >= 0) list.splice(index, 1);
+            else list.push(id);
+          } else if (actionIndex === 1 && index > 0) {
+            [list[index - 1], list[index]] = [list[index], list[index - 1]];
+          } else if (actionIndex === 2 && index >= 0 && index < list.length - 1) {
+            [list[index + 1], list[index]] = [list[index], list[index + 1]];
+          }
+          store.settings.lockScreen = sanitizeLockScreenSettings(store.settings.lockScreen);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "lockCustomTextTitle"),
+        sub: store.settings.lockScreen.customText || "—",
+        tap: async () => {
+          const value = await promptTextInput(t(lang, "lockCustomTextTitle"), "", t(lang, "lockCustomTextPh"), store.settings.lockScreen.customText || "", lang);
+          if (value === null) return;
+          store.settings.lockScreen.customText = value.slice(0, 120);
+          store.settings.lockScreen = sanitizeLockScreenSettings(store.settings.lockScreen);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "layoutMaxBlocks"),
+        sub: `${store.settings.layout.maxBlocksPerColumn}`,
+        tap: () => {
+          const next = (Number(store.settings.layout.maxBlocksPerColumn) || 3) % 4 + 1;
+          store.settings.layout.maxBlocksPerColumn = next;
+          store.settings.layout = sanitizeWidgetLayout(store.settings.layout);
+          saveStore(store);
+          render();
+          table.reload();
+        }
       },
       {
         title: t(lang, "layoutBgStyle"),
