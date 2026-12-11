@@ -23,12 +23,16 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
 
@@ -43,6 +47,10 @@ class DesignFragment : Fragment(), Refreshable {
     private var themesList: RecyclerView? = null
     private var preview: TextView? = null
     private var title: TextView? = null
+    private var updateCard: UpdateCard? = null
+
+    /** Continues after the user returns from the "install unknown apps" screen. */
+    private var afterInstallPermission: (() -> Unit)? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_design, container, false)
@@ -69,6 +77,27 @@ class DesignFragment : Fragment(), Refreshable {
             (activity as? MainActivity)?.loadDemoSchedule()
         }
         refresh()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                AppUpdater.state.collect { state ->
+                    updateCard?.render(state)
+                    openInstallerIfReady()
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val next = afterInstallPermission
+        afterInstallPermission = null
+        if (next != null && AppUpdater.canInstall(requireContext())) next()
+        openInstallerIfReady()
+    }
+
+    override fun onDestroyView() {
+        updateCard = null
+        super.onDestroyView()
     }
 
     override fun refresh() {
@@ -423,7 +452,49 @@ class DesignFragment : Fragment(), Refreshable {
         container.addView(exportActions, matchWrap(dp(8)))
         container.addView(hint(
             if (store.rawConfig != null) AppStrings.t(lang, "loaded") else AppStrings.t(lang, "noData")))
-        container.addView(versionFooter(lang), matchWrap(0))
+        container.addView(updateBlock(lang), matchWrap(0))
+    }
+
+    // ------------------------------------------------------------------
+    // App update
+    // ------------------------------------------------------------------
+
+    private fun updateBlock(lang: String): UpdateCard {
+        val app = requireContext().applicationContext
+        return UpdateCard(
+            requireContext(), lang, versionFooter(lang),
+            onCheck = { AppUpdater.check(app) },
+            onDownload = { release -> withInstallPermission { AppUpdater.download(app, release) } },
+            onInstall = { withInstallPermission { context?.let(AppUpdater::install) } }
+        ).also {
+            updateCard = it
+            it.render(AppUpdater.state.value)
+        }
+    }
+
+    /** The installer may only be opened from a visible screen, so a hidden tab waits for onResume. */
+    private fun openInstallerIfReady() {
+        if (!isResumed || AppUpdater.state.value !is UpdateState.ReadyToInstall) return
+        if (AppUpdater.takeInstallPending()) withInstallPermission { context?.let(AppUpdater::install) }
+    }
+
+    /** Runs [action] now, or explains the Android permission and runs it once it is granted. */
+    private fun withInstallPermission(action: () -> Unit) {
+        val context = requireContext()
+        if (AppUpdater.canInstall(context)) {
+            action()
+            return
+        }
+        val lang = (activity as? MainActivity)?.store?.language
+        AlertDialog.Builder(context)
+            .setTitle(AppStrings.t(lang, "updPermTitle"))
+            .setMessage(AppStrings.t(lang, "updPermText"))
+            .setNegativeButton(AppStrings.t(lang, "cancel"), null)
+            .setPositiveButton(AppStrings.t(lang, "updPermOpen")) { _, _ ->
+                // Without that screen the system installer asks for the permission itself.
+                if (AppUpdater.openInstallPermission(context)) afterInstallPermission = action else action()
+            }
+            .show()
     }
 
     // Like Android's "build number": 5 quick taps open the developer tools.
@@ -435,7 +506,7 @@ class DesignFragment : Fragment(), Refreshable {
         textSize = 12f
         gravity = Gravity.CENTER
         setTextColor(UiKit.secondary(context))
-        setPadding(0, dp(28), 0, dp(12))
+        setPadding(0, dp(14), 0, dp(4))
         contentDescription = text
         setOnClickListener {
             val now = SystemClock.elapsedRealtime()

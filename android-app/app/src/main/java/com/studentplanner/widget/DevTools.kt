@@ -138,7 +138,13 @@ object DevTools {
      * GET with timeouts, a size limit, no redirects and a log entry (path only,
      * never the body). Honours the "slow network" flag. Never throws.
      */
-    suspend fun httpGet(context: Context, url: String, maxBytes: Int, timeoutMs: Int = 10_000): HttpResult =
+    suspend fun httpGet(
+        context: Context,
+        url: String,
+        maxBytes: Int,
+        timeoutMs: Int = 10_000,
+        headers: Map<String, String> = emptyMap()
+    ): HttpResult =
         withContext(Dispatchers.IO) {
             val safeUrl = DevRedact.url(url)
             val slow = flags(context).slowNet
@@ -151,6 +157,7 @@ object DevTools {
                     readTimeout = timeoutMs
                     instanceFollowRedirects = false
                     useCaches = false
+                    headers.forEach { (name, value) -> setRequestProperty(name, value) }
                 }
                 try {
                     val code = conn.responseCode

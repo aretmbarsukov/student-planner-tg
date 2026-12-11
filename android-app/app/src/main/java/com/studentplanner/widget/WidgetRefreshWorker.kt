@@ -25,11 +25,15 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Worker(c
     companion object {
         const val WORK_NAME = "student_planner_widget_refresh"
 
-        fun schedule(context: Context) {
+        /** After an app update pass UPDATE so the stored work switches to the new definition. */
+        fun schedule(
+            context: Context,
+            policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP
+        ) {
             val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15L, TimeUnit.MINUTES).build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                policy,
                 request
             )
         }

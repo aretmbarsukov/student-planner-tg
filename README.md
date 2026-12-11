@@ -107,6 +107,16 @@ Template (template.js)
 
 The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.
 
+### Publishing an app update
+
+The app checks the latest GitHub release and offers it when its tag is newer than the installed `versionName`. To publish an update:
+
+1. Increase both `versionName` and `versionCode` in `android-app/app/build.gradle.kts`.
+2. Describe the changes in `android-app/RELEASE_NOTES.md` (shown in the app).
+3. Push to `main`. The workflow publishes the signed APK as release `v<versionName>` once and marks it as latest.
+
+Pushes without a new `versionName` only refresh `latest-apk`, which the bot uses. Updates install over the existing app, with data and widgets kept, only when both APKs are signed with the same key.
+
 ### Android release signing
 
 The GitHub APK release uses a stable release keystore so future APKs can update the same installation. Create the keystore locally and back it up securely; never commit it or send it in chat:

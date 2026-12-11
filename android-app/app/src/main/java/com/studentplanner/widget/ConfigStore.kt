@@ -53,6 +53,26 @@ private fun JsonObject.child(key: String): JsonObject? =
 private fun JsonObject.primitive(key: String): JsonPrimitive? =
     if (has(key) && get(key).isJsonPrimitive) getAsJsonPrimitive(key) else null
 
+/** Null instead of an exception when the stored value is not a number. */
+internal fun JsonObject.intOrNull(key: String): Int? = try {
+    primitive(key)?.asInt
+} catch (_: NumberFormatException) {
+    null
+}
+
+internal fun JsonObject.doubleOrNull(key: String): Double? = try {
+    primitive(key)?.asDouble
+} catch (_: NumberFormatException) {
+    null
+}
+
+/** The default when an older app version stored the same key with another type. */
+internal inline fun <T> typedPref(def: T, read: () -> T): T = try {
+    read()
+} catch (_: ClassCastException) {
+    def
+}
+
 /**
  * Single source of truth for the imported planner and every local customization.
  *
@@ -69,7 +89,7 @@ class ConfigStore(context: Context) {
 
     var rawConfig: JsonObject?
         get() {
-            val s = prefs.getString("config_json", null)
+            val s = typedPref(null) { prefs.getString("config_json", null) }
             if (s == null) {
                 cachedConfig = null
                 cachedJson = null
@@ -92,6 +112,13 @@ class ConfigStore(context: Context) {
             prefs.edit().putString("config_json", json).apply()
         }
 
+    /** Schedule state for the log after an app update; no personal data. */
+    fun storedConfigStatus(): String = when {
+        !prefs.contains("config_json") -> "none"
+        rawConfig != null -> "ok"
+        else -> "unreadable"
+    }
+
     // ---------------------------------------------------------------------
     // Settings (mirrored into the imported config)
     // ---------------------------------------------------------------------
@@ -101,26 +128,26 @@ class ConfigStore(context: Context) {
     private fun layoutObject(): JsonObject? = settingsObject()?.child("layout")
 
     private fun readSettingString(key: String, def: String): String =
-        settingsObject()?.primitive(key)?.asString ?: prefs.getString("setting_$key", def) ?: def
+        settingsObject()?.primitive(key)?.asString ?: typedPref(def) { prefs.getString("setting_$key", def) ?: def }
 
     private fun readSettingBool(key: String, def: Boolean): Boolean {
         val fromConfig = settingsObject()?.primitive(key)?.asBoolean
-        return fromConfig ?: prefs.getBoolean("setting_$key", def)
+        return fromConfig ?: typedPref(def) { prefs.getBoolean("setting_$key", def) }
     }
 
     private fun readSettingInt(key: String, def: Int): Int {
-        val fromConfig = settingsObject()?.primitive(key)?.asInt
-        return fromConfig ?: prefs.getInt("setting_$key", def)
+        val fromConfig = settingsObject()?.intOrNull(key)
+        return fromConfig ?: typedPref(def) { prefs.getInt("setting_$key", def) }
     }
 
     private fun readLayoutString(key: String, def: String): String =
-        layoutObject()?.primitive(key)?.asString ?: prefs.getString("layout_$key", def) ?: def
+        layoutObject()?.primitive(key)?.asString ?: typedPref(def) { prefs.getString("layout_$key", def) ?: def }
 
     private fun readLayoutBool(key: String, def: Boolean): Boolean =
-        layoutObject()?.primitive(key)?.asBoolean ?: prefs.getBoolean("layout_$key", def)
+        layoutObject()?.primitive(key)?.asBoolean ?: typedPref(def) { prefs.getBoolean("layout_$key", def) }
 
     private fun readLayoutInt(key: String, def: Int): Int =
-        layoutObject()?.primitive(key)?.asInt ?: prefs.getInt("layout_$key", def)
+        layoutObject()?.intOrNull(key) ?: typedPref(def) { prefs.getInt("layout_$key", def) }
 
     private fun mutateConfig(block: (JsonObject) -> Unit) {
         val cfg = rawConfig ?: return
@@ -157,7 +184,7 @@ class ConfigStore(context: Context) {
         }
 
     var themeId: String
-        get() = readSettingString("theme", prefs.getString("theme_id", "aurora") ?: "aurora")
+        get() = readSettingString("theme", typedPref("aurora") { prefs.getString("theme_id", "aurora") ?: "aurora" })
         set(value) {
             prefs.edit().putString("theme_id", value).putString("setting_theme", value).apply()
             mutateSettings { it.addProperty("theme", value) }
@@ -179,7 +206,7 @@ class ConfigStore(context: Context) {
         }
 
     var backgroundImageUri: String
-        get() = prefs.getString("background_image_uri", "").orEmpty()
+        get() = typedPref("") { prefs.getString("background_image_uri", "").orEmpty() }
         set(value) {
             prefs.edit().putString("background_image_uri", value).apply()
         }
@@ -193,8 +220,8 @@ class ConfigStore(context: Context) {
 
     var gpaTarget: Double
         get() {
-            val fromConfig = settingsObject()?.primitive("gpaTarget")?.asDouble
-            return fromConfig ?: prefs.getFloat("gpa_target", 0f).toDouble()
+            val fromConfig = settingsObject()?.doubleOrNull("gpaTarget")
+            return fromConfig ?: typedPref(0.0) { prefs.getFloat("gpa_target", 0f).toDouble() }
         }
         set(value) {
             val clamped = value.coerceIn(0.0, 10.0)
@@ -203,7 +230,7 @@ class ConfigStore(context: Context) {
         }
 
     var attendanceLimit: Int
-        get() = readSettingInt("attendanceLimit", prefs.getInt("attendance_limit", 3)).coerceIn(0, 100)
+        get() = readSettingInt("attendanceLimit", typedPref(3) { prefs.getInt("attendance_limit", 3) }).coerceIn(0, 100)
         set(value) {
             val clamped = value.coerceIn(0, 100)
             prefs.edit().putInt("attendance_limit", clamped).putInt("setting_attendanceLimit", clamped).apply()
@@ -294,7 +321,7 @@ class ConfigStore(context: Context) {
         val values = when {
             array != null -> array.mapNotNull { if (it.isJsonPrimitive) it.asString else null }
             prefs.contains("layout_$key") ->
-                prefs.getString("layout_$key", "")?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+                typedPref(null) { prefs.getString("layout_$key", "") }?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
             else -> null
         } ?: return def
         return values.filter { allowed.contains(it) }.distinct()
@@ -419,7 +446,7 @@ class ConfigStore(context: Context) {
     // ---------------------------------------------------------------------
 
     fun widgetDate(appWidgetId: Int): LocalDate? {
-        val raw = prefs.getString("widget_date_$appWidgetId", null) ?: return null
+        val raw = typedPref(null) { prefs.getString("widget_date_$appWidgetId", null) } ?: return null
         return try {
             LocalDate.parse(raw)
         } catch (_: Exception) {

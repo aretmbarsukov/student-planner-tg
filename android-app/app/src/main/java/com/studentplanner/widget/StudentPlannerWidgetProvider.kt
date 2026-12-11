@@ -103,7 +103,14 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
         private fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val provider = ComponentName(context, StudentPlannerWidgetProvider::class.java)
-            manager.getAppWidgetIds(provider).forEach { updateWidget(context, manager, it) }
+            manager.getAppWidgetIds(provider).forEach { id ->
+                // One broken widget must not stop the others from redrawing.
+                try {
+                    updateWidget(context, manager, id)
+                } catch (error: Exception) {
+                    DevTools.error(TAG, "Failed to update widget", error)
+                }
+            }
         }
 
         private fun handleNavigation(context: Context, intent: Intent, direction: Int) {

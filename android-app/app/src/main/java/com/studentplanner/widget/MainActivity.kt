@@ -125,6 +125,7 @@ class MainActivity : ThemedActivity() {
             index >= 0
         }
         rebuildTabs()
+        AppUpdater.onAppStart(this)
 
         handleIntent(intent)
         handleWidgetDate(intent)
