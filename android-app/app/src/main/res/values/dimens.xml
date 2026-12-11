@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spacing and radii from public/styles.css -->
+    <dimen name="sp_page_padding">14dp</dimen>
+    <dimen name="sp_card_padding">14dp</dimen>
+    <dimen name="sp_card_gap">12dp</dimen>
+    <dimen name="sp_radius_card">16dp</dimen>
+    <dimen name="sp_radius_button">12dp</dimen>
+    <dimen name="sp_radius_field">11dp</dimen>
+    <dimen name="sp_radius_sheet">20dp</dimen>
+    <dimen name="sp_button_height">46dp</dimen>
+    <dimen name="sp_nav_height">64dp</dimen>
+</resources>

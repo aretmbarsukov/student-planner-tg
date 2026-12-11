@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Card style "shadow": borderless surface with a soft drop shadow (invisible in dark mode). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/sp_shadow" />
+            <corners android:radius="?attr/spCardRadius" />
+        </shape>
+    </item>
+    <item android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="?attr/colorSurface" />
+            <corners android:radius="?attr/spCardRadius" />
+        </shape>
+    </item>
+</layer-list>

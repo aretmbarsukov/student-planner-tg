@@ -144,8 +144,8 @@ class GradesFragment : Fragment(), Refreshable {
             val row = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(UiKit.dp(requireContext(), 10), UiKit.dp(requireContext(), 8), UiKit.dp(requireContext(), 10), UiKit.dp(requireContext(), 8))
-                setBackgroundColor(UiKit.surface(requireContext()))
+                setPadding(UiKit.dp(requireContext(), 12), UiKit.dp(requireContext(), 8), UiKit.dp(requireContext(), 4), UiKit.dp(requireContext(), 8))
+                background = UiStyle.cardBackground(requireContext())
             }
             val info = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
             info.addView(UiKit.label(requireContext(), exam.subject, 14f, UiKit.onSurface(requireContext()), true))
@@ -202,8 +202,8 @@ class GradesFragment : Fragment(), Refreshable {
         val context = requireContext()
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(UiKit.dp(context, 12), UiKit.dp(context, 10), UiKit.dp(context, 12), UiKit.dp(context, 10))
-            setBackgroundColor(UiKit.surface(context))
+            setPadding(UiKit.dp(context, 14), UiKit.dp(context, 12), UiKit.dp(context, 14), UiKit.dp(context, 10))
+            background = UiStyle.cardBackground(context)
         }
         val average = extra.grades.takeIf { it.isNotEmpty() }?.average()
         row.addView(UiKit.label(

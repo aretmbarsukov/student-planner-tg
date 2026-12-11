@@ -14,7 +14,6 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
-import android.util.Log
 import androidx.core.graphics.ColorUtils
 
 /**
@@ -236,7 +235,7 @@ object WidgetBackground {
             }
             true
         } catch (error: Exception) {
-            Log.w("WidgetBackground", "Unable to load custom background image", error)
+            DevTools.warn("WidgetBackground", "Unable to load custom background image", error)
             false
         }
     }

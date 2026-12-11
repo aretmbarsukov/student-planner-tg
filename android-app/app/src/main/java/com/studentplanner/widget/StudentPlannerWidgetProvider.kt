@@ -10,7 +10,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.BatteryManager
 import android.os.Bundle
-import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.google.gson.JsonObject
@@ -142,7 +141,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_root, openPending)
 
             if (config == null) {
-                renderEmpty(context, views, lang, palette)
+                renderEmpty(views, lang, palette)
             } else {
                 try {
                     val viewDate = renderWidget(context, views, store, config, lang, layout, size, appWidgetId)
@@ -155,7 +154,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     )
                     views.setOnClickPendingIntent(R.id.widget_root, datedPending)
                 } catch (error: Exception) {
-                    Log.e(TAG, "Failed to render widget", error)
+                    DevTools.error(TAG, "Failed to render widget", error)
                     views.setTextViewText(R.id.widget_current, AppStrings.t(lang, "widgetError"))
                     views.setTextColor(R.id.widget_current, Color.parseColor(palette.accent))
                     views.setViewVisibility(R.id.widget_timer, View.GONE)
@@ -273,7 +272,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_lessons_card, View.GONE)
         }
 
-        private fun renderEmpty(context: Context, views: RemoteViews, lang: String, palette: ThemePalette) {
+        private fun renderEmpty(views: RemoteViews, lang: String, palette: ThemePalette) {
             views.setTextViewText(R.id.widget_title, AppStrings.t(lang, "appName"))
             views.setTextViewText(R.id.widget_day_label, "")
             views.setTextViewText(R.id.widget_current, AppStrings.t(lang, "widgetNoData"))
@@ -363,6 +362,11 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val next = if (viewingToday) ScheduleEngine.nextLesson(day, now) else null
             val activeBreak = if (viewingToday) ScheduleEngine.activeBreak(day, now) else null
 
+            // A tall widget with a busy day switches to a compact body so every
+            // lesson stays visible instead of being clipped at the bottom.
+            var denseLessons = false
+            var hideStats = false
+
             // ---- Hero -----------------------------------------------------
             val heroMode = layout.heroMode
             if (heroMode == "hidden") {
@@ -383,18 +387,18 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     secondary = ""
                 } else if (!viewingToday) {
                     hero = day.lessons[0].name
-                    secondary = AppStrings.time(lang, day.lessons[0].start.hour, day.lessons[0].start.minute, use12h)
+                    secondary = AppStrings.time(day.lessons[0].start.hour, day.lessons[0].start.minute, use12h)
                 } else if (current != null) {
                     hero = current.name
                     secondary = if (layout.showRooms && current.room.isNotBlank()) current.room
                     else if (layout.showTeachers && current.teacher.isNotBlank()) current.teacher
-                    else next?.let { AppStrings.t(lang, "widgetNext", lessonLabel(it, lang, layout, use12h)) }.orEmpty()
+                    else next?.let { AppStrings.t(lang, "widgetNext", lessonLabel(it, layout, use12h)) }.orEmpty()
                 } else if (activeBreak != null && next != null) {
                     hero = next.name
-                    secondary = AppStrings.time(lang, next.start.hour, next.start.minute, use12h)
+                    secondary = AppStrings.time(next.start.hour, next.start.minute, use12h)
                 } else if (next != null) {
                     hero = next.name
-                    secondary = AppStrings.time(lang, next.start.hour, next.start.minute, use12h)
+                    secondary = AppStrings.time(next.start.hour, next.start.minute, use12h)
                 } else {
                     hero = AppStrings.t(lang, "widgetEndOfDay")
                     secondary = ""
@@ -405,9 +409,9 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(
                     R.id.widget_status_pill,
                     when {
-                        current != null -> "● #${current.slot} · ${AppStrings.time(lang, current.start.hour, current.start.minute, use12h)}"
-                        activeBreak != null -> "☕ ${AppStrings.time(lang, activeBreak.start.hour, activeBreak.start.minute, use12h)}–${AppStrings.time(lang, activeBreak.end.hour, activeBreak.end.minute, use12h)}"
-                        next != null -> "● #${next.slot} · ${AppStrings.time(lang, next.start.hour, next.start.minute, use12h)}"
+                        current != null -> "● #${current.slot} · ${AppStrings.time(current.start.hour, current.start.minute, use12h)}"
+                        activeBreak != null -> "☕ ${AppStrings.time(activeBreak.start.hour, activeBreak.start.minute, use12h)}–${AppStrings.time(activeBreak.end.hour, activeBreak.end.minute, use12h)}"
+                        next != null -> "● #${next.slot} · ${AppStrings.time(next.start.hour, next.start.minute, use12h)}"
                         else -> AppStrings.t(lang, "widgetFree").uppercase(AppStrings.locale(lang))
                     }
                 )
@@ -438,8 +442,8 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     )
                     activeBreak != null -> AppStrings.t(
                         lang, "widgetBreak",
-                        AppStrings.time(lang, activeBreak.start.hour, activeBreak.start.minute, use12h),
-                        AppStrings.time(lang, activeBreak.end.hour, activeBreak.end.minute, use12h)
+                        AppStrings.time(activeBreak.start.hour, activeBreak.start.minute, use12h),
+                        AppStrings.time(activeBreak.end.hour, activeBreak.end.minute, use12h)
                     )
                     next != null -> AppStrings.t(
                         lang, "widgetStartsIn",
@@ -538,23 +542,43 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val showLessonList = capacity >= 2 && day.lessons.isNotEmpty() && size != WidgetSizeProfile.SQUARE
             if (showLessonList) {
                 val display = buildLessonDisplay(day, current, now, viewingToday, capacity, layout.lessonsPerDay)
+                denseLessons = size == WidgetSizeProfile.TALL && display.size >= 4
+                hideStats = size == WidgetSizeProfile.TALL && display.size >= 8
                 views.setViewVisibility(
                     R.id.widget_lessons_card,
                     if (display.isNotEmpty()) View.VISIBLE else View.GONE
                 )
-                if (display.isNotEmpty() && !size.isCompact) {
+                if (display.isNotEmpty() && !size.isCompact && !denseLessons) {
                     views.setViewVisibility(R.id.widget_lessons_header, View.VISIBLE)
                     views.setTextViewText(
                         R.id.widget_lessons_header,
                         "${AppStrings.t(lang, "tabSchedule").uppercase(AppStrings.locale(lang))} · ${day.lessons.size}"
                     )
                 }
+                if (denseLessons) {
+                    // Compact hero: title + time only, no ring/pill/next line.
+                    views.setViewVisibility(R.id.widget_ring, View.GONE)
+                    views.setViewVisibility(R.id.widget_status_pill, View.GONE)
+                    views.setViewVisibility(R.id.widget_timer, View.GONE)
+                    views.setViewVisibility(R.id.widget_next_lesson, View.GONE)
+                    views.setTextViewTextSize(
+                        R.id.widget_current, android.util.TypedValue.COMPLEX_UNIT_SP, 14f
+                    )
+                    views.setInt(R.id.widget_current, "setMaxLines", 1)
+                }
+                val lessonTextSize = when {
+                    display.size >= 10 -> 9f
+                    display.size >= 8 -> 9.5f
+                    display.size >= 6 -> 10f
+                    size == WidgetSizeProfile.WIDE -> 10.5f
+                    else -> 11f
+                }
                 display.forEachIndexed { index, lesson ->
                     if (index >= lessonViewIds.size) return@forEachIndexed
                     val viewId = lessonViewIds[index]
                     val text = buildString {
                         append(if (lesson == current) "▶ " else "   ")
-                        append(lessonLabel(lesson, lang, layout, use12h))
+                        append(lessonLabel(lesson, layout, use12h))
                     }
                     views.setViewVisibility(viewId, View.VISIBLE)
                     views.setTextViewText(viewId, text)
@@ -570,7 +594,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     views.setTextViewTextSize(
                         viewId,
                         android.util.TypedValue.COMPLEX_UNIT_SP,
-                        if (size == WidgetSizeProfile.WIDE) 10.5f else 11f
+                        lessonTextSize
                     )
                 }
             }
@@ -581,7 +605,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             if (debug == "exam_tomorrow" && exams.none { it.date == today.plusDays(1) }) {
                 exams.add(ExamEntry("debug", "Test exam", today.plusDays(1), "", null))
             }
-            val upcomingExams = exams.filter { it.grade == null && it.date != null && it.date!! >= today }
+            val upcomingExams = exams.filter { it.grade == null && it.date != null && it.date >= today }
                 .sortedBy { it.date }
             val average = ScheduleEngine.averageGrade(store)
             val attendance = ScheduleEngine.attendancePercent(store)
@@ -604,7 +628,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 "gpa" to AppStrings.t(lang, "statGpa"),
                 "attendance" to AppStrings.t(lang, "statAttendance")
             )
-            if (size.showsStats && layout.showStatsRow) {
+            if (size.showsStats && layout.showStatsRow && !hideStats) {
                 views.setViewVisibility(R.id.widget_stats, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_stats_row, View.VISIBLE)
                 views.setTextViewText(
@@ -628,7 +652,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val tiles = mutableMapOf<String, String>()
             tiles["timeline"] = buildString {
                 val anchor = current ?: next
-                if (anchor != null) append(AppStrings.t(lang, "widgetNext", lessonLabel(anchor, lang, layout, use12h)))
+                if (anchor != null) append(AppStrings.t(lang, "widgetNext", lessonLabel(anchor, layout, use12h)))
             }
             tiles["tasks"] = tasks.take(3).takeIf { it.isNotEmpty() }
                 ?.joinToString(", ")?.let { AppStrings.t(lang, "widgetTasks", it) } ?: ""
@@ -638,11 +662,11 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     val prefix = if (date != null) AppStrings.shortDate(lang, date) + " " else ""
                     "$prefix${exam.subject}"
                 }?.let { AppStrings.t(lang, "widgetExams", it) } ?: ""
-            tiles["next_day"] = buildNextDayText(store, viewDate, lang, layout, use12h)
+            tiles["next_day"] = buildNextDayText(store, viewDate, lang, use12h)
             tiles["free_windows"] = buildFreeWindowsText(day, lang, use12h)
 
             val contentLines = mutableListOf<String>()
-            if (size.showsBlocks) {
+            if (size.showsBlocks && !denseLessons) {
                 val leftLines = layout.leftBlocks.mapNotNull { id -> tiles[id]?.takeIf { it.isNotBlank() } }
                 val rightLines = layout.rightBlocks.mapNotNull { id -> tiles[id]?.takeIf { it.isNotBlank() } }
                 if (leftLines.isNotEmpty() && rightLines.isNotEmpty()) {
@@ -688,7 +712,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             }
 
             // ---- Footer ----------------------------------------------------
-            if (size.showsFooter && layout.showFooter) {
+            if (size.showsFooter && layout.showFooter && !denseLessons) {
                 val battery = if (store.showBattery) batteryLevel(context) else null
                 val footer = buildString {
                     append(
@@ -729,6 +753,9 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
         ): List<Lesson> {
             val lessons = day.lessons
             if (lessons.isEmpty()) return emptyList()
+            // A normal school day fits entirely: show the whole timetable so
+            // nothing is hidden at the bottom of the widget.
+            if (lessons.size <= capacity) return lessons
             if (!viewingToday) return lessons.take(capacity)
             if (lessonsPerDay == 0) return lessons.take(capacity)
             val currentIndex = if (current != null) lessons.indexOf(current) else -1
@@ -738,9 +765,9 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             return lessons.takeLast(capacity)
         }
 
-        private fun lessonLabel(lesson: Lesson, lang: String, layout: WidgetLayout, use12h: Boolean): String {
-            val start = AppStrings.time(lang, lesson.start.hour, lesson.start.minute, use12h)
-            val end = AppStrings.time(lang, lesson.end.hour, lesson.end.minute, use12h)
+        private fun lessonLabel(lesson: Lesson, layout: WidgetLayout, use12h: Boolean): String {
+            val start = AppStrings.time(lesson.start.hour, lesson.start.minute, use12h)
+            val end = AppStrings.time(lesson.end.hour, lesson.end.minute, use12h)
             val details = mutableListOf<String>()
             if (layout.showRooms && lesson.room.isNotBlank()) details.add(lesson.room)
             if (layout.showTeachers && lesson.teacher.isNotBlank()) details.add(lesson.teacher)
@@ -769,22 +796,21 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             store: ConfigStore,
             from: LocalDate,
             lang: String,
-            layout: WidgetLayout,
             use12h: Boolean
         ): String {
             val nextDate = ScheduleEngine.findNextSchoolDate(store, from, 1, requireLessons = true)
             val nextDay = ScheduleEngine.resolve(store, nextDate)
             val first = nextDay.lessons.firstOrNull() ?: return ""
             val weekday = AppStrings.weekdayShort(lang, nextDate)
-            val time = AppStrings.time(lang, first.start.hour, first.start.minute, use12h)
+            val time = AppStrings.time(first.start.hour, first.start.minute, use12h)
             return "${AppStrings.t(lang, "blockNextDay")}: $weekday $time · ${first.name}"
         }
 
         private fun buildFreeWindowsText(day: DaySchedule, lang: String, use12h: Boolean): String {
             val windows = ScheduleEngine.freeWindows(day.lessons, day.breaks)
             val first = windows.firstOrNull() ?: return ""
-            val start = AppStrings.time(lang, first.first.hour, first.first.minute, use12h)
-            val end = AppStrings.time(lang, first.second.hour, first.second.minute, use12h)
+            val start = AppStrings.time(first.first.hour, first.first.minute, use12h)
+            val end = AppStrings.time(first.second.hour, first.second.minute, use12h)
             return AppStrings.t(lang, "widgetWindow", start, end)
         }
     }

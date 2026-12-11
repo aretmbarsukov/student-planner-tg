@@ -41,10 +41,15 @@ class StatsFragment : Fragment(), Refreshable {
         val stats = ScheduleEngine.weekStats(store)
         val today = LocalDate.now()
 
-        root.addView(UiKit.label(context, AppStrings.t(lang, "statsTitle"), 20f, UiKit.onSurface(context), true))
+        root.addView(UiKit.label(context, AppStrings.t(lang, "statsTitle"), 24f, UiKit.onSurface(context), true).apply {
+            // Mini App h1: 24px, tight letter-spacing.
+            if (UiStyle.isApple(context)) letterSpacing = -0.03f
+        })
         val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
         val range = "${AppStrings.shortDate(lang, weekStart)} – ${AppStrings.shortDate(lang, weekStart.plusDays(6))}"
-        root.addView(UiKit.label(context, "${AppStrings.t(lang, "statsWeek", stats.weekNumber)} · $range", 12f, UiKit.secondary(context)))
+        root.addView(UiKit.label(context, "${AppStrings.t(lang, "statsWeek", stats.weekNumber)} · $range", 14f, UiKit.secondary(context)).apply {
+            setPadding(0, UiKit.dp(context, 6), 0, 0)
+        })
 
         addSpacer(root, 16)
         val hero = card(context)
@@ -60,7 +65,7 @@ class StatsFragment : Fragment(), Refreshable {
         hero.addView(progress(context, stats.loadPercent))
         root.addView(hero)
 
-        addSpacer(root, 10)
+        addSpacer(root, 12)
         val goalCard = card(context)
         val goalLabel = UiKit.label(
             context,
@@ -84,7 +89,7 @@ class StatsFragment : Fragment(), Refreshable {
         goalCard.addView(studyLabel)
         root.addView(goalCard)
 
-        addSpacer(root, 10)
+        addSpacer(root, 12)
         val metrics = card(context)
         metrics.addView(metricRow(context, AppStrings.t(lang, "statsAverage"),
             stats.averageGrade?.let { String.format(Locale.US, "%.2f", it) } ?: "—"))
@@ -149,7 +154,7 @@ class StatsFragment : Fragment(), Refreshable {
         settingsCard.addView(weekendSpinner)
         root.addView(settingsCard)
 
-        addSpacer(root, 10)
+        addSpacer(root, 12)
         val debugCard = card(context)
         debugCard.addView(UiKit.label(context, AppStrings.t(lang, "debugState"), 14f, UiKit.onSurface(context), true))
         val debugSpinner = Spinner(context)
@@ -181,8 +186,8 @@ class StatsFragment : Fragment(), Refreshable {
     private fun card(context: android.content.Context): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(UiKit.dp(context, 14), UiKit.dp(context, 12), UiKit.dp(context, 14), UiKit.dp(context, 12))
-            setBackgroundColor(UiKit.surface(context))
+            setPadding(UiKit.dp(context, 14), UiKit.dp(context, 14), UiKit.dp(context, 14), UiKit.dp(context, 14))
+            background = UiStyle.cardBackground(context)
         }
 
     private fun metricRow(context: android.content.Context, label: String, value: String): View {

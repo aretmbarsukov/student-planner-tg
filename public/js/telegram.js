@@ -103,3 +103,16 @@ export function showAlert(message, callback) {
   window.alert(message);
   if (typeof callback === "function") callback();
 }
+
+// Native confirm dialog with a browser fallback; `onYes` runs only on approval.
+export function confirmAction(message, onYes) {
+  if (tg && typeof tg.showConfirm === "function" && tg.initData) {
+    try {
+      tg.showConfirm(message, ok => { if (ok) onYes(); });
+      return;
+    } catch (error) {
+      // Older clients: fall back to the browser dialog.
+    }
+  }
+  if (window.confirm(message)) onYes();
+}

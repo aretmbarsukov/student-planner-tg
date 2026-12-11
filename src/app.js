@@ -70,6 +70,16 @@ function createApp({ bot = null } = {}) {
     res.status(404).json({ ok: false, error: "Not found" });
   });
 
+  // Last-resort handler: always JSON, never a stack trace or file paths.
+  // eslint-disable-next-line no-unused-vars
+  app.use((error, _req, res, _next) => {
+    const status = Number(error && (error.status || error.statusCode));
+    if (status === 413) return res.status(413).json({ ok: false, error: "Payload too large" });
+    if (status >= 400 && status < 500) return res.status(400).json({ ok: false, error: "Invalid request" });
+    console.error("Unhandled request error:", error && error.message);
+    return res.status(500).json({ ok: false, error: "Internal error" });
+  });
+
   return app;
 }
 

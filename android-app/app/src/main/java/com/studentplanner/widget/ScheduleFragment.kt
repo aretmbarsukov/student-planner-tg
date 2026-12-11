@@ -579,11 +579,11 @@ class ScheduleFragment : Fragment(), Refreshable {
             val accent = accentColor()
             currentView.setTextColor(accent)
             currentView.text = when {
-                current != null -> AppStrings.t(lang, "widgetNow", lessonText(current, lang, store))
+                current != null -> AppStrings.t(lang, "widgetNow", lessonText(current, store))
                 activeBreak != null -> AppStrings.t(
                     lang, "widgetBreak",
-                    AppStrings.time(lang, activeBreak.start.hour, activeBreak.start.minute, store.use12Hour),
-                    AppStrings.time(lang, activeBreak.end.hour, activeBreak.end.minute, store.use12Hour)
+                    AppStrings.time(activeBreak.start.hour, activeBreak.start.minute, store.use12Hour),
+                    AppStrings.time(activeBreak.end.hour, activeBreak.end.minute, store.use12Hour)
                 )
                 !day.isSchoolDay -> AppStrings.t(lang, "widgetDayOff")
                 day.lessons.isEmpty() -> AppStrings.t(lang, "widgetNoLessons")
@@ -592,9 +592,9 @@ class ScheduleFragment : Fragment(), Refreshable {
             nextView.text = when {
                 current != null -> AppStrings.t(
                     lang, "widgetNext",
-                    next?.let { lessonText(it, lang, store) } ?: AppStrings.t(lang, "widgetEndOfDay")
+                    next?.let { lessonText(it, store) } ?: AppStrings.t(lang, "widgetEndOfDay")
                 )
-                next != null -> AppStrings.t(lang, "widgetNext", lessonText(next, lang, store))
+                next != null -> AppStrings.t(lang, "widgetNext", lessonText(next, store))
                 else -> AppStrings.t(lang, "widgetEndOfDay")
             }
         }
@@ -611,9 +611,9 @@ class ScheduleFragment : Fragment(), Refreshable {
                         val subject = lesson.subjectId?.let { ScheduleEngine.subjects(store)[it] }
                         if (subject != null) {
                             editSubjectLink(
-                                lesson.subjectId ?: "",
+                                lesson.subjectId,
                                 lesson.name,
-                                store.getSubjectExtras()[lesson.subjectId ?: ""],
+                                store.getSubjectExtras()[lesson.subjectId],
                                 subject
                             )
                         }
@@ -627,8 +627,8 @@ class ScheduleFragment : Fragment(), Refreshable {
                     if (brk != null) {
                         val label = AppStrings.t(
                             lang, "widgetBreak",
-                            AppStrings.time(lang, brk.start.hour, brk.start.minute, store.use12Hour),
-                            AppStrings.time(lang, brk.end.hour, brk.end.minute, store.use12Hour)
+                            AppStrings.time(brk.start.hour, brk.start.minute, store.use12Hour),
+                            AppStrings.time(brk.end.hour, brk.end.minute, store.use12Hour)
                         )
                         container.addView(breakRow(label))
                     }
@@ -640,7 +640,7 @@ class ScheduleFragment : Fragment(), Refreshable {
         StudentPlannerWidgetProvider.requestUpdate(requireContext())
     }
 
-    private fun lessonText(lesson: Lesson, lang: String, store: ConfigStore): String {
+    private fun lessonText(lesson: Lesson, store: ConfigStore): String {
         val details = mutableListOf<String>()
         if (store.showRooms && lesson.room.isNotBlank()) details.add(lesson.room)
         if (store.showTeachers && lesson.teacher.isNotBlank()) details.add(lesson.teacher)
@@ -650,20 +650,29 @@ class ScheduleFragment : Fragment(), Refreshable {
 
     private fun lessonRow(lesson: Lesson, isCurrent: Boolean, store: ConfigStore, onClick: () -> Unit): View {
         val context = requireContext()
-        val lang = store.language
         val accent = accentColor()
         val surface = surfaceColor()
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = WidgetBackground.cardDrawable(
-                ThemePalettes.toHex(if (isCurrent) ColorUtils.blendARGB(surface, accent, 0.14f) else surface),
-                WidgetBackground.radiusDp(store.cardRadius)
-            )
+            background = if (UiStyle.isApple(context)) {
+                // Mini App .card, with the current lesson tinted by the accent.
+                val section = UiStyle.surfaceColor(context)
+                UiStyle.cardBackground(
+                    context,
+                    if (isCurrent) ColorUtils.blendARGB(section, accent, 0.12f) else section
+                )
+            } else {
+                WidgetBackground.cardDrawable(
+                    ThemePalettes.toHex(if (isCurrent) ColorUtils.blendARGB(surface, accent, 0.14f) else surface),
+                    WidgetBackground.radiusDp(store.cardRadius)
+                )
+            }
+            UiStyle.pressable(this)
         }
         val bar = View(context).apply {
-            setBackgroundColor(accent)
+            background = UiStyle.roundedBox(context, accent, radiusDp = 2f)
         }
         row.addView(bar, LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT).apply {
             marginEnd = dp(10)
@@ -671,8 +680,8 @@ class ScheduleFragment : Fragment(), Refreshable {
         val timeColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val start = AppStrings.time(lang, lesson.start.hour, lesson.start.minute, store.use12Hour)
-        val end = AppStrings.time(lang, lesson.end.hour, lesson.end.minute, store.use12Hour)
+        val start = AppStrings.time(lesson.start.hour, lesson.start.minute, store.use12Hour)
+        val end = AppStrings.time(lesson.end.hour, lesson.end.minute, store.use12Hour)
         timeColumn.addView(TextView(context).apply {
             text = start
             textSize = 15f
@@ -684,9 +693,11 @@ class ScheduleFragment : Fragment(), Refreshable {
             textSize = 11f
             setTextColor(secondaryColor())
         })
-        row.addView(timeColumn, LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = dp(10)
-        })
+        if (AppearancePrefs(context).showLessonTimes) {
+            row.addView(timeColumn, LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(10)
+            })
+        }
 
         val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         info.addView(TextView(context).apply {
@@ -717,7 +728,7 @@ class ScheduleFragment : Fragment(), Refreshable {
         }
         row.setOnClickListener { onClick() }
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        params.bottomMargin = dp(6)
+        params.bottomMargin = dp(8)
         row.layoutParams = params
         return row
     }
@@ -760,8 +771,8 @@ class ScheduleFragment : Fragment(), Refreshable {
             val room = subject.get("room")?.asString.orEmpty()
             val row = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(dp(12), dp(8), dp(4), dp(8))
-                setBackgroundColor(surfaceColor())
+                setPadding(dp(14), dp(8), dp(4), dp(8))
+                background = UiStyle.cardBackground(requireContext())
             }
             val details = TextView(requireContext()).apply {
                 text = buildString {
@@ -772,6 +783,7 @@ class ScheduleFragment : Fragment(), Refreshable {
                 }
                 setPadding(0, dp(6), dp(8), dp(6))
                 textSize = 13f
+                setTextColor(onSurfaceColor())
                 if (url != null) {
                     setOnClickListener {
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -779,10 +791,8 @@ class ScheduleFragment : Fragment(), Refreshable {
                 }
             }
             row.addView(details, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(MaterialButton(requireContext()).apply {
-                text = AppStrings.t(lang, "edit")
-                textSize = 11f
-                setOnClickListener { editSubjectLink(id, name, extra, subject) }
+            row.addView(UiKit.actionButton(requireContext(), AppStrings.t(lang, "edit")) {
+                editSubjectLink(id, name, extra, subject)
             })
             val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             params.bottomMargin = dp(6)

@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#2481CC</color>
+
+    <!-- Design tokens mirrored from public/styles.css (Telegram theme fallbacks, light). -->
+    <color name="sp_accent">#2481CC</color>
+    <color name="sp_accent_soft">#1F2481CC</color>
+    <color name="sp_on_accent">#FFFFFF</color>
+    <color name="sp_page_bg">#F2F2F7</color>
+    <color name="sp_section_bg">#FFFFFF</color>
+    <color name="sp_field_bg">#F2F2F7</color>
+    <color name="sp_text">#111111</color>
+    <color name="sp_hint">#8E8E93</color>
+    <color name="sp_destructive">#FF3B30</color>
+    <!-- rgba(128,128,128,0.22) -->
+    <color name="sp_separator">#38808080</color>
+    <!-- Tab bar: page background at 88% opacity, like the Mini App .nav -->
+    <color name="sp_nav_bg">#E0F2F2F7</color>
+    <color name="sp_switch_off">#E9E9EB</color>
+    <color name="sp_thumb_shadow">#29000000</color>
+    <color name="sp_shadow">#14000000</color>
+    <color name="sp_scrim">#6B000000</color>
 </resources>

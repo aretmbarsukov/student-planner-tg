@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="sp_base_padding_bottom" type="id" />
+    <item name="sp_dev_overlay_listener" type="id" />
+</resources>

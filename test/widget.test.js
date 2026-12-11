@@ -31,7 +31,8 @@ function loadCore() {
     "MAX_CUSTOM_TEXT_LENGTH", "defaultLockScreenSettings", "sanitizeLockScreenSettings",
     "composeLockScreenEntries", "defaultCelebrationSettings", "sanitizeCelebrationSettings",
     "daysInMonth", "normalizeBirthdayInput", "parseBirthday", "birthdayInfo",
-    "formatCelebrationMessage", "defaultWidgetLayout", "sanitizeWidgetLayout"
+    "formatCelebrationMessage", "defaultWidgetLayout", "sanitizeWidgetLayout",
+    "timelineRowDensity"
   ];
   const code = `${readCoreSource()}\n;globalThis.__widget = { ${exported.join(", ")} };`;
   vm.runInNewContext(code, sandbox, { filename: "template.js#WIDGET_CORE" });
@@ -288,5 +289,36 @@ describe("widget core: home screen layout", () => {
     assert.equal(layout.heroMode, "ring");
     assert.equal(layout.widgetSize, "auto");
     assert.equal(layout.lessonsPerDay, -1);
+  });
+});
+
+describe("widget core: timeline density", () => {
+  it("keeps a short day airy without growing the card forever", () => {
+    const short = core.timelineRowDensity(2, { comfortRows: 5, rowSize: 8.5, rowPadV: 2.5 });
+    assert.equal(short.rowSize, 8.5);
+    assert.ok(short.rowPadV > 2.5);
+    assert.ok(short.rowPadV <= 6.5);
+
+    const empty = core.timelineRowDensity(0, { comfortRows: 5 });
+    assert.ok(empty.rowPadV <= 6.5);
+  });
+
+  it("shrinks a busy day to a readable floor", () => {
+    const busy = core.timelineRowDensity(12, { comfortRows: 5, rowSize: 8.5, rowPadV: 2.5 });
+    assert.ok(busy.rowSize >= 6.5);
+    assert.ok(busy.rowSize < 8.5);
+    assert.ok(busy.rowPadV >= 0.5);
+    assert.ok(busy.rowPadV < 2.5);
+    assert.ok(busy.breakPadV < 1.5);
+  });
+
+  it("clamps hostile row counts and keeps 10 lessons above the floor", () => {
+    for (const value of [-5, 0, 1, 10, 999, "7", null, undefined, NaN]) {
+      const density = core.timelineRowDensity(value, { comfortRows: 5 });
+      assert.ok(Number.isFinite(density.rowSize) && density.rowSize >= 6.5);
+      assert.ok(density.rowPadV >= 0.5);
+    }
+    const ten = core.timelineRowDensity(10, { comfortRows: 5, rowSize: 8.5 });
+    assert.ok(ten.rowSize >= 6.5);
   });
 });

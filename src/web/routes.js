@@ -17,6 +17,7 @@ const { buildScript } = require("../schedule/generator");
 const { deliverBuilt, deliverGenerated } = require("../bot/actions");
 const { makeTestConfig } = require("../bot/ui");
 const { renderImportPage } = require("./importPage");
+const { version: APP_VERSION } = require("../../package.json");
 
 function getVerifiedMiniAppUser(initData, expectedUserId) {
   if (!BOT_TOKEN) return { ok: false, error: "Mini App authentication is unavailable" };
@@ -94,6 +95,30 @@ function registerRoutes(app, { bot }) {
     if (!isAdmin(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
     res.set("Cache-Control", "no-store");
     return res.json({ ok: true, ...userMetrics() });
+  });
+
+  // Server side of the Mini App dev panel. Only non-secret facts: versions,
+  // uptime, memory and yes/no flags. Never env values, tokens or user records.
+  app.get("/api/admin/diag", adminLimiter, (req, res) => {
+    const auth = getVerifiedMiniAppUser(req.headers["x-telegram-init-data"], req.query.userId);
+    if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
+    if (!isAdmin(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+    const memory = process.memoryUsage();
+    const toMb = bytes => Math.round((bytes / 1024 / 1024) * 10) / 10;
+    const metrics = userMetrics();
+    res.set("Cache-Control", "no-store");
+    return res.json({
+      ok: true,
+      version: APP_VERSION,
+      node: process.version,
+      platform: process.platform,
+      uptimeSec: Math.round(process.uptime()),
+      memoryMb: { rss: toMb(memory.rss), heapUsed: toMb(memory.heapUsed), heapTotal: toMb(memory.heapTotal) },
+      mode: bot && WEBAPP_URL ? "webhook" : bot ? "polling" : "no-bot",
+      botConfigured: Boolean(bot),
+      users: { total: metrics.total, activeToday: metrics.activeToday, ios: metrics.ios, android: metrics.android },
+      serverTime: new Date().toISOString()
+    });
   });
 
   app.post("/api/admin/test", adminLimiter, async (req, res) => {

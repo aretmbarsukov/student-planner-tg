@@ -1,32 +1,93 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.StudentPlanner" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#007AFF</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#DCEBFF</item>
-        <item name="colorOnPrimaryContainer">#00428F</item>
-        <item name="colorSecondary">#5856D6</item>
-        <item name="colorSecondaryContainer">#E5E4FF</item>
-        <item name="colorOnSecondaryContainer">#25236D</item>
-        <item name="android:colorBackground">#F2F2F7</item>
-        <item name="colorSurface">#FFFFFF</item>
-        <item name="colorSurfaceVariant">#F2F2F7</item>
-        <item name="colorOnSurface">#1C1C1E</item>
-        <item name="colorOnSurfaceVariant">#6D6D72</item>
-        <item name="colorOutline">#D1D1D6</item>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        Apple theme (default). Every colour, radius and size mirrors the Telegram Mini App
+        (public/styles.css) so Android and iPhone read as one product. Light/dark values
+        live in values/colors.xml and values-night/colors.xml.
+    -->
+    <style name="Base.Theme.StudentPlanner" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/sp_accent</item>
+        <item name="colorOnPrimary">@color/sp_on_accent</item>
+        <item name="colorPrimaryContainer">@color/sp_accent_soft</item>
+        <item name="colorOnPrimaryContainer">@color/sp_accent</item>
+        <item name="colorSecondary">@color/sp_accent</item>
+        <item name="colorOnSecondary">@color/sp_on_accent</item>
+        <item name="colorSecondaryContainer">@color/sp_field_bg</item>
+        <item name="colorOnSecondaryContainer">@color/sp_accent</item>
+        <item name="colorTertiary">@color/sp_accent</item>
+        <item name="android:colorBackground">@color/sp_page_bg</item>
+        <item name="colorSurface">@color/sp_section_bg</item>
+        <item name="colorSurfaceVariant">@color/sp_field_bg</item>
+        <item name="colorOnSurface">@color/sp_text</item>
+        <item name="colorOnBackground">@color/sp_text</item>
+        <item name="colorOnSurfaceVariant">@color/sp_hint</item>
+        <item name="android:textColorPrimary">@color/sp_text</item>
+        <item name="android:textColorSecondary">@color/sp_hint</item>
+        <item name="android:textColorHint">@color/sp_hint</item>
+        <item name="colorOutline">@color/sp_separator</item>
+        <item name="colorOutlineVariant">@color/sp_separator</item>
+        <item name="colorError">@color/sp_destructive</item>
+        <item name="colorAccent">@color/sp_accent</item>
+        <item name="colorControlActivated">@color/sp_accent</item>
+        <!-- No Material ripples: feedback comes from the press-scale animator instead. -->
+        <item name="colorControlHighlight">@android:color/transparent</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.StudentPlanner.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.StudentPlanner.Medium</item>
         <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.StudentPlanner.Large</item>
-        <item name="materialButtonStyle">@style/Widget.StudentPlanner.AppleButton</item>
+        <item name="materialButtonStyle">@style/SP.Button.Primary</item>
         <item name="materialCardViewStyle">@style/Widget.StudentPlanner.AppleCard</item>
-        <item name="android:fontFamily">sans</item>
-        <item name="android:statusBarColor">#F2F2F7</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="extendedFloatingActionButtonStyle">@style/SP.Fab</item>
+        <item name="materialSwitchStyle">@style/SP.Switch</item>
+        <item name="android:editTextStyle">@style/SP.EditText</item>
+        <item name="editTextStyle">@style/SP.EditText</item>
+        <item name="textInputStyle">@style/SP.TextInputLayout</item>
+        <item name="android:spinnerStyle">@style/SP.Spinner</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.SP.Dialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SP.Dialog</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <!-- Edge-to-edge: content draws behind transparent system bars; insets are applied in MainActivity. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="q">false</item>
+        <item name="android:enforceStatusBarContrast" tools:targetApi="q">false</item>
+
+        <item name="spCardBackground">@drawable/sp_card</item>
+        <item name="spCardRadius">@dimen/sp_radius_card</item>
+        <item name="spButtonPrimaryStyle">@style/SP.Button.Primary</item>
+        <item name="spButtonSecondaryStyle">@style/SP.Button.Secondary</item>
+        <item name="spButtonTonalStyle">@style/SP.Button.Tonal</item>
+        <item name="spButtonGhostStyle">@style/SP.Button.Ghost</item>
+        <item name="spTextH1Style">@style/SP.Text.H1</item>
+        <item name="spTextH2Style">@style/SP.Text.H2</item>
+        <item name="spTextLeadStyle">@style/SP.Text.Lead</item>
+        <item name="spTextLabelStyle">@style/SP.Text.Label</item>
+        <item name="spTextValueStyle">@style/SP.Text.Value</item>
     </style>
 
-    <style name="Theme.StudentPlanner.Classic" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.StudentPlanner" parent="Base.Theme.StudentPlanner">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
+    </style>
+
+    <!-- Classic theme: the previous Material look, kept as an explicit opt-in. -->
+    <style name="Base.Theme.StudentPlanner.Classic" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="spCardBackground">@null</item>
+        <item name="spCardRadius">@dimen/sp_radius_card</item>
+        <item name="spButtonPrimaryStyle">@style/Classic.Button.Primary</item>
+        <item name="spButtonSecondaryStyle">@style/Classic.Button.Outlined</item>
+        <item name="spButtonTonalStyle">@style/Classic.Button.Tonal</item>
+        <item name="spButtonGhostStyle">@style/Widget.Material3.Button.TextButton</item>
+        <item name="spTextH1Style">@style/Classic.Text.H1</item>
+        <item name="spTextH2Style">@style/Classic.Text.H2</item>
+        <item name="spTextLeadStyle">@style/Classic.Text.Lead</item>
+        <item name="spTextLabelStyle">@style/Classic.Text.Label</item>
+        <item name="spTextValueStyle">@style/Classic.Text.Value</item>
+    </style>
+
+    <style name="Theme.StudentPlanner.Classic" parent="Base.Theme.StudentPlanner.Classic">
         <item name="colorPrimary">#2563EB</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorPrimaryContainer">#DBEAFE</item>
@@ -40,31 +101,224 @@
         <item name="colorOnSurface">#111827</item>
         <item name="colorOnSurfaceVariant">#6B7280</item>
         <item name="colorOutline">#D6DFEC</item>
-        <item name="android:statusBarColor">#F3F5FA</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
     </style>
 
     <style name="ShapeAppearance.StudentPlanner.Small" parent="ShapeAppearance.Material3.SmallComponent">
-        <item name="cornerSize">12dp</item>
+        <item name="cornerSize">@dimen/sp_radius_field</item>
     </style>
     <style name="ShapeAppearance.StudentPlanner.Medium" parent="ShapeAppearance.Material3.MediumComponent">
-        <item name="cornerSize">20dp</item>
+        <item name="cornerSize">@dimen/sp_radius_button</item>
     </style>
     <style name="ShapeAppearance.StudentPlanner.Large" parent="ShapeAppearance.Material3.LargeComponent">
-        <item name="cornerSize">28dp</item>
-    </style>
-    <style name="Widget.StudentPlanner.AppleButton" parent="Widget.Material3.Button">
-        <item name="cornerRadius">16dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="android:textAllCaps">false</item>
+        <item name="cornerSize">?attr/spCardRadius</item>
     </style>
 
     <style name="Widget.StudentPlanner.AppleCard" parent="Widget.Material3.CardView.Filled">
         <item name="shapeAppearance">@style/ShapeAppearance.StudentPlanner.Large</item>
         <item name="cardElevation">0dp</item>
+        <item name="cardBackgroundColor">?attr/colorSurface</item>
+        <item name="strokeColor">?attr/colorOutline</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <!-- Buttons: Mini App .btn (12px radius, 46px min height, 15px extra-bold, scale on press). -->
+    <style name="SP.Button.Primary" parent="Widget.Material3.Button">
+        <item name="cornerRadius">@dimen/sp_radius_button</item>
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="android:textColor">@color/sp_on_accent</item>
+        <item name="iconTint">@color/sp_on_accent</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">@dimen/sp_button_height</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="rippleColor">@android:color/transparent</item>
+        <item name="elevation">0dp</item>
+        <item name="android:stateListAnimator">@animator/sp_press_scale</item>
+    </style>
+
+    <!-- Mini App .btn.secondary: field background, link-coloured text, separator border. -->
+    <style name="SP.Button.Secondary" parent="SP.Button.Primary">
+        <item name="backgroundTint">?attr/colorSurfaceVariant</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="strokeColor">?attr/colorOutline</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="SP.Button.Tonal" parent="SP.Button.Primary">
+        <item name="backgroundTint">?attr/colorPrimaryContainer</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="iconTint">?attr/colorPrimary</item>
+    </style>
+
+    <!-- Mini App .btn.ghost / .mini-btn link: transparent, accent text. -->
+    <style name="SP.Button.Ghost" parent="SP.Button.Primary">
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+    </style>
+
+    <style name="SP.Button.Dialog" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="rippleColor">@android:color/transparent</item>
+        <item name="android:stateListAnimator">@animator/sp_press_scale</item>
+    </style>
+
+    <style name="SP.Fab" parent="Widget.Material3.ExtendedFloatingActionButton.Icon.Primary">
+        <item name="shapeAppearanceOverlay">@style/SP.Fab.Shape</item>
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="android:textColor">@color/sp_on_accent</item>
+        <item name="iconTint">@color/sp_on_accent</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minHeight">@dimen/sp_button_height</item>
+        <item name="rippleColor">@android:color/transparent</item>
+        <item name="elevation">0dp</item>
+        <item name="android:stateListAnimator">@animator/sp_press_scale</item>
+    </style>
+    <style name="SP.Fab.Shape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/sp_radius_button</item>
+    </style>
+
+    <!-- iOS-style switch (Mini App .switch: 50x30 track, white 24dp knob). -->
+    <style name="SP.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:thumb">@drawable/sp_switch_thumb</item>
+        <item name="thumbTint">@null</item>
+        <item name="thumbIcon">@null</item>
+        <item name="track">@drawable/sp_switch_track</item>
+        <item name="trackTint">@color/sp_switch_track</item>
+        <item name="trackDecoration">@null</item>
+        <item name="android:background">@null</item>
+    </style>
+
+    <style name="SP.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/sp_input</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/sp_text</item>
+        <item name="android:textColorHint">@color/sp_hint</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <!-- The input itself draws the field; the layout only floats its label above it. -->
+    <style name="SP.TextInputLayout" parent="Widget.Material3.TextInputLayout.FilledBox">
+        <item name="boxBackgroundMode">none</item>
+        <item name="hintTextColor">?attr/colorPrimary</item>
+        <item name="android:textColorHint">@color/sp_hint</item>
+        <item name="hintTextAppearance">@style/SP.Text.FieldLabel</item>
+    </style>
+
+    <style name="SP.Spinner" parent="Widget.AppCompat.Spinner">
+        <item name="android:background">@drawable/sp_spinner</item>
+        <item name="android:popupBackground">@drawable/sp_popup</item>
+        <item name="android:dropDownVerticalOffset">4dp</item>
+        <item name="android:popupElevation">8dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SP.Dialog" parent="ThemeOverlay.Material3.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/sp_dialog</item>
+        <item name="android:windowAnimationStyle">@style/SP.DialogAnimation</item>
+        <item name="android:backgroundDimAmount">0.42</item>
+        <item name="colorControlHighlight">@android:color/transparent</item>
+        <item name="buttonBarPositiveButtonStyle">@style/SP.Button.Dialog</item>
+        <item name="buttonBarNegativeButtonStyle">@style/SP.Button.Dialog</item>
+        <item name="buttonBarNeutralButtonStyle">@style/SP.Button.Dialog</item>
+    </style>
+    <style name="SP.DialogAnimation" parent="">
+        <item name="android:windowEnterAnimation">@anim/sp_dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/sp_dialog_out</item>
+    </style>
+
+    <!-- Typography: Mini App h1 / h2 / .lead / .field > span. -->
+    <style name="SP.Text.H1" parent="">
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.03</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="SP.Text.H2" parent="">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="SP.Text.Lead" parent="">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="SP.Text.Label" parent="">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.03</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="SP.Text.FieldLabel" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.03</item>
+    </style>
+    <style name="SP.Text.Value" parent="">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.03</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="SP.TabLabel" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">10sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <!-- Classic equivalents: the values the layouts used before the reskin. -->
+    <style name="Classic.Text.H1" parent="">
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="Classic.Text.H2" parent="">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="Classic.Text.Lead" parent="">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="Classic.Text.Label" parent="">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="Classic.Text.Value" parent="">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="Classic.Button.Primary" parent="Widget.Material3.Button">
+        <item name="cornerRadius">14dp</item>
+    </style>
+    <style name="Classic.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="cornerRadius">14dp</item>
+    </style>
+    <style name="Classic.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="cornerRadius">14dp</item>
     </style>
 
     <style name="WidgetLessonRow">

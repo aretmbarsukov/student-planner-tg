@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dialog surface: section background with the Mini App sheet radius. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="16dp"
+    android:insetTop="24dp"
+    android:insetRight="16dp"
+    android:insetBottom="24dp">
+    <shape android:shape="rectangle">
+        <solid android:color="?attr/colorSurface" />
+        <corners android:radius="@dimen/sp_radius_sheet" />
+    </shape>
+</inset>

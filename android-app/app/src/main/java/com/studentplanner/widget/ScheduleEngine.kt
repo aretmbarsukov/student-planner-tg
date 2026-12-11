@@ -364,7 +364,7 @@ object ScheduleEngine {
         val exams = examEntries(store)
         val upcoming = exams.filter { it.grade == null && it.date != null && it.date >= now }
             .sortedBy { it.date }
-        val weekExamList = exams.filter { it.date != null && it.date!! >= weekStart && it.date!! <= weekStart.plusDays(6) }
+        val weekExamList = exams.filter { it.date != null && it.date >= weekStart && it.date <= weekStart.plusDays(6) }
         val gradedWeek = weekExamList.mapNotNull { it.grade }
         val nextWeekStart = weekStart.plusDays(7)
         val nextWeekLessons = (0..6).sumOf { offset ->

@@ -11,7 +11,7 @@ enum class WidgetSizeProfile(
 ) {
     SQUARE("2x2", 150 to 150, 1),
     WIDE("4x2", 300 to 120, 2),
-    TALL("4x4", 300 to 300, 5),
+    TALL("4x4", 300 to 300, 10),
     FULL("4x6", 300 to 460, 10);
 
     val isCompact: Boolean get() = this == SQUARE || this == WIDE

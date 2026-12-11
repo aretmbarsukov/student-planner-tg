@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mini App .btn:active { transform: scale(0.98) } with a 100ms ease. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true" android:state_enabled="true">
+        <set>
+            <objectAnimator android:propertyName="scaleX" android:valueTo="0.98" android:duration="100" android:interpolator="@android:interpolator/decelerate_quad" />
+            <objectAnimator android:propertyName="scaleY" android:valueTo="0.98" android:duration="100" android:interpolator="@android:interpolator/decelerate_quad" />
+            <objectAnimator android:propertyName="alpha" android:valueTo="0.9" android:duration="100" />
+        </set>
+    </item>
+    <item>
+        <set>
+            <objectAnimator android:propertyName="scaleX" android:valueTo="1" android:duration="150" android:interpolator="@android:interpolator/decelerate_quad" />
+            <objectAnimator android:propertyName="scaleY" android:valueTo="1" android:duration="150" android:interpolator="@android:interpolator/decelerate_quad" />
+            <objectAnimator android:propertyName="alpha" android:valueTo="1" android:duration="150" />
+        </set>
+    </item>
+</selector>

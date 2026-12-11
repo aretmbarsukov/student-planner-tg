@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
     android:clipToPadding="false"
-    android:padding="16dp">
+    android:padding="@dimen/sp_page_padding">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -30,28 +30,24 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Student Planner"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
+                    style="?attr/spTextH1Style" />
 
                 <TextView
                     android:id="@+id/schedule_subtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="6dp"
                     android:text="Твій розклад на сьогодні"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="13sp" />
+                    style="?attr/spTextLeadStyle" />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_pin_widget_top"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="?attr/spButtonTonalStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="📌 Віджет"
-                android:textSize="12sp"
-                app:cornerRadius="16dp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -60,7 +56,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:orientation="vertical"
-            android:padding="20dp"
+            android:background="?attr/spCardBackground"
+            android:padding="@dimen/sp_card_padding"
             android:visibility="gone">
 
             <TextView
@@ -81,29 +78,27 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_onboard_file"
+                style="?attr/spButtonPrimaryStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="📂 Відкрити файл з бота (.json)"
-                app:cornerRadius="16dp" />
+                android:text="📂 Відкрити файл з бота (.json)" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_onboard_clipboard"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="?attr/spButtonTonalStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="📋 Вставити з буфера"
-                app:cornerRadius="16dp" />
+                android:text="📋 Вставити з буфера" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_onboard_demo"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="?attr/spButtonSecondaryStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="⚡ Спробувати демо-розклад"
-                app:cornerRadius="16dp" />
+                android:text="⚡ Спробувати демо-розклад" />
         </LinearLayout>
 
         <LinearLayout
@@ -122,7 +117,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_prev_day"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="?attr/spButtonSecondaryStyle"
                     android:layout_width="48dp"
                     android:layout_height="44dp"
                     android:minWidth="0dp"
@@ -135,18 +130,20 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:gravity="center"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_today"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    style="?attr/spButtonGhostStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="44dp"
                     android:text="Сьогодні" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_next_day"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="?attr/spButtonSecondaryStyle"
                     android:layout_width="48dp"
                     android:layout_height="44dp"
                     android:minWidth="0dp"
@@ -159,62 +156,73 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:textSize="12sp" />
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12.5sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_edit_timetable"
+                    android:layout_marginEnd="4dp"
+                    style="?attr/spButtonPrimaryStyle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Редагувати розклад"
-                    android:textSize="11sp" />
+                    android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_manage_subjects"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_marginStart="4dp"
+                    style="?attr/spButtonSecondaryStyle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Предмети"
-                    android:textSize="11sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_edit_bell_times"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_marginEnd="4dp"
+                    style="?attr/spButtonGhostStyle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Час дзвінків"
-                    android:textSize="11sp" />
+                    android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_edit_exceptions"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_marginStart="4dp"
+                    style="?attr/spButtonGhostStyle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Винятки дат"
-                    android:textSize="11sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_import_schedule"
+                    android:layout_marginEnd="4dp"
+                    style="?attr/spButtonPrimaryStyle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -222,7 +230,8 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_share_schedule"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_marginStart="4dp"
+                    style="?attr/spButtonSecondaryStyle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -233,9 +242,10 @@
                 android:id="@+id/hero_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="@dimen/sp_card_gap"
                 android:orientation="vertical"
-                android:padding="18dp">
+                android:background="?attr/spCardBackground"
+                android:padding="@dimen/sp_card_padding">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -298,35 +308,33 @@
                 android:id="@+id/week_toggle_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="@dimen/sp_card_gap"
                 android:orientation="horizontal"
                 android:visibility="gone">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_week_1"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                    style="?attr/spButtonTonalStyle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:text="Тиждень 1"
-                    app:cornerRadius="14dp" />
+                    android:text="Тиждень 1" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_week_2"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="?attr/spButtonSecondaryStyle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    android:text="Тиждень 2"
-                    app:cornerRadius="14dp" />
+                    android:text="Тиждень 2" />
             </LinearLayout>
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="@dimen/sp_card_gap"
                 android:scrollbars="none">
 
                 <LinearLayout
@@ -342,9 +350,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="Заняття дня"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                style="?attr/spTextH2Style" />
 
             <LinearLayout
                 android:id="@+id/lessons_container"
@@ -358,9 +364,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="Посилання та нотатки предметів"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                style="?attr/spTextH2Style" />
 
             <LinearLayout
                 android:id="@+id/subject_links"

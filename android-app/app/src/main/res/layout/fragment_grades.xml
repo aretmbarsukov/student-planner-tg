@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
     android:clipToPadding="false"
-    android:padding="16dp">
+    android:padding="@dimen/sp_page_padding">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -18,22 +18,19 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/tab_grades"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            style="?attr/spTextH1Style" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="6dp"
             android:text="Середній бал, пропуски та іспити"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="13sp" />
+            style="?attr/spTextLeadStyle" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="@dimen/sp_card_gap"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -43,16 +40,15 @@
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:background="?attr/spCardBackground"
+                android:padding="@dimen/sp_card_padding">
 
                 <TextView
                     android:id="@+id/grades_average_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Середній бал"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    style="?attr/spTextLabelStyle" />
 
                 <TextView
                     android:id="@+id/gpa_value"
@@ -60,9 +56,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="—"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
+                    style="?attr/spTextValueStyle" />
 
                 <TextView
                     android:id="@+id/gpa_target"
@@ -82,16 +76,15 @@
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:background="?attr/spCardBackground"
+                android:padding="@dimen/sp_card_padding">
 
                 <TextView
                     android:id="@+id/attendance_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Відвідуваність"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    style="?attr/spTextLabelStyle" />
 
                 <TextView
                     android:id="@+id/attendance_value"
@@ -99,9 +92,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="—"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textSize="28sp"
-                    android:textStyle="bold" />
+                    style="?attr/spTextValueStyle" />
 
                 <TextView
                     android:id="@+id/attendance_limit_label"
@@ -123,23 +114,21 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_present"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="?attr/spButtonTonalStyle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:text="✓ Відвідав пару"
-                app:cornerRadius="14dp" />
+                android:text="✓ Відвідав пару" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_absent"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="?attr/spButtonSecondaryStyle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="✕ Пропустив"
-                app:cornerRadius="14dp" />
+                android:text="✕ Пропустив" />
         </LinearLayout>
 
         <LinearLayout
@@ -148,7 +137,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:background="?attr/spCardBackground"
+            android:padding="@dimen/sp_card_padding">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -162,18 +152,15 @@
                     android:layout_weight="1"
                     android:id="@+id/exams_title"
                     android:text="Іспити та контрольні"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    style="?attr/spTextH2Style" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_add_exam"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                    style="?attr/spButtonTonalStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="+ Додати"
-                    android:textSize="12sp"
-                    app:cornerRadius="12dp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <TextView
@@ -183,7 +170,7 @@
                 android:layout_marginTop="8dp"
                 android:text="Немає запланованих іспитів"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13.5sp" />
+                android:textSize="14sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -198,8 +185,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            style="?attr/spTextH2Style" />
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/layout_gpa_target"

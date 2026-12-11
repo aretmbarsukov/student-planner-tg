@@ -7,6 +7,10 @@
   <title>Student Planner</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <!-- Dev tools core first: its log hooks must see the earliest requests. -->
+  <script src="/js/devtools-core.js"></script>
+  <!-- Applies saved appearance settings before <body> renders (no flash). -->
+  <script src="/js/appearance-core.js"></script>
 </head>
 <body>
   <div class="app">
@@ -19,10 +23,14 @@
             <div class="brand-sub" data-i18n="appSubtitle">Your schedule in 2 minutes</div>
           </div>
         </div>
-        <div class="lang-switch" id="langSwitch" role="group" aria-label="Language">
-          <button class="lang-btn" data-lang="uk" type="button" title="Українська">🇺🇦</button>
-          <button class="lang-btn" data-lang="ru" type="button" title="Русский">🇷🇺</button>
-          <button class="lang-btn" data-lang="en" type="button" title="English">🇬🇧</button>
+        <div class="topbar-actions">
+          <button class="gear-btn" id="devToolsBtn" type="button" aria-label="Dev tools" hidden>🛠</button>
+          <button class="gear-btn" id="appearanceBtn" type="button" aria-label="Appearance">⚙️</button>
+          <div class="lang-switch" id="langSwitch" role="group" aria-label="Language">
+            <button class="lang-btn" data-lang="uk" type="button" title="Українська">🇺🇦</button>
+            <button class="lang-btn" data-lang="ru" type="button" title="Русский">🇷🇺</button>
+            <button class="lang-btn" data-lang="en" type="button" title="English">🇬🇧</button>
+          </div>
         </div>
       </div>
       <div class="progress" id="progress">
@@ -32,19 +40,6 @@
       <div class="platform-picker" id="platformPicker">
         <button class="btn secondary" type="button" data-platform="ios">🍎 iPhone (Scriptable)</button>
         <button class="btn secondary" type="button" data-platform="android">🤖 Android (APK)</button>
-      </div>
-      <div class="admin-debug" id="adminDebug">
-        <strong>👑 Admin testing</strong>
-        <div class="choice-grid">
-          <button class="choice-card" type="button" data-admin-test="in_lesson">На занятті</button>
-          <button class="choice-card" type="button" data-admin-test="big_break">Велика перерва</button>
-          <button class="choice-card" type="button" data-admin-test="weekend_recap">Вихідний огляд</button>
-          <button class="choice-card" type="button" data-admin-test="exam_tomorrow">Іспит завтра</button>
-        </div>
-        <div class="choice-grid">
-          <button class="choice-card" type="button" data-admin-delivery="ios">Тест iOS</button>
-          <button class="choice-card" type="button" data-admin-delivery="android">Тест Android</button>
-        </div>
       </div>
       <div class="steps-meta">
         <span id="stepCounter">Step 1 of 5</span>
@@ -189,6 +184,14 @@
       <div class="sheet-list" id="sheetList"></div>
       <button class="btn secondary block sheet-close" id="sheetCancel" type="button">Cancel</button>
     </div>
+  </div>
+
+  <div class="sheet-backdrop hidden" id="appearanceBackdrop" aria-hidden="true">
+    <div class="sheet ap-sheet" role="dialog" aria-modal="true" aria-labelledby="appearanceTitle" id="appearanceSheet"></div>
+  </div>
+
+  <div class="sheet-backdrop hidden" id="devBackdrop" aria-hidden="true">
+    <div class="sheet ap-sheet dev-sheet" role="dialog" aria-modal="true" aria-labelledby="devTitle" id="devSheet"></div>
   </div>
 
   <div class="boot-skeleton" id="bootSkeleton" aria-hidden="true">

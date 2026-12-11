@@ -4,6 +4,7 @@ const fs = require("fs");
 const { InlineKeyboard, InputFile } = require("grammy");
 const { APK_URL, APK_PATH, WEBAPP_URL } = require("../config");
 const { escapeHtml } = require("../utils/strings");
+const { fetchWithRetry } = require("../utils/http");
 const { saveSharedPreset } = require("../data/presets");
 
 const APK_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -34,10 +35,7 @@ async function fetchApkBuffer() {
     const headers = process.env.GITHUB_TOKEN
       ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
       : {};
-    const response = await fetch(APK_URL, {
-      headers,
-      signal: AbortSignal.timeout(25000)
-    });
+    const response = await fetchWithRetry(APK_URL, { headers }, { retries: 1, timeoutMs: 25000 });
     if (!response.ok) {
       console.warn(`Android APK download failed: HTTP ${response.status}`);
       return null;
@@ -105,7 +103,12 @@ async function sendAndroidPlanner(api, chatId, normalized, lang) {
       apkDelivered = true;
     } else {
       const apkUrl = APK_URL || "https://github.com";
-      await api.sendMessage(chatId, `⚠️ APK тимчасово недоступний. Завантаж його тут: ${escapeHtml(apkUrl)}`, {
+      const unavailable = {
+        uk: "⚠️ APK тимчасово недоступний. Завантаж його тут:",
+        ru: "⚠️ APK временно недоступен. Скачай его здесь:",
+        en: "⚠️ The APK is temporarily unavailable. Download it here:"
+      }[lang] || "⚠️ The APK is temporarily unavailable. Download it here:";
+      await api.sendMessage(chatId, `${unavailable} ${escapeHtml(apkUrl)}`, {
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
         ...(keyboard ? { reply_markup: keyboard } : {})

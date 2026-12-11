@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark tokens: iOS/Telegram dark palette. Separator is lighter than in light mode
+         so card borders stay visible on #1C1C1E surfaces. -->
+    <color name="sp_accent">#3E88F7</color>
+    <color name="sp_accent_soft">#333E88F7</color>
+    <color name="sp_on_accent">#FFFFFF</color>
+    <color name="sp_page_bg">#000000</color>
+    <color name="sp_section_bg">#1C1C1E</color>
+    <color name="sp_field_bg">#2C2C2E</color>
+    <color name="sp_text">#FFFFFF</color>
+    <color name="sp_hint">#8E8E93</color>
+    <color name="sp_destructive">#FF453A</color>
+    <color name="sp_separator">#2EFFFFFF</color>
+    <color name="sp_nav_bg">#E0000000</color>
+    <color name="sp_switch_off">#39393D</color>
+    <color name="sp_thumb_shadow">#40000000</color>
+    <color name="sp_shadow">#00000000</color>
+    <color name="sp_scrim">#99000000</color>
+</resources>

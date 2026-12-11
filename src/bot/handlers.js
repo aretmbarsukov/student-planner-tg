@@ -7,6 +7,7 @@ const { trackUser, userLanguages, userPlatforms } = require("../data/users");
 const { isAdmin } = require("../security/admin");
 const { replyWithUsersCsv, replyWithUsersXlsx } = require("../export/replies");
 const { extractJson } = require("../schedule/generator");
+const { fetchWithRetry } = require("../utils/http");
 const {
   clearBotMenuMessages,
   replaceBotMenu,
@@ -208,7 +209,7 @@ function registerHandlers(bot) {
     if (!text.includes("{")) {
       await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
         parse_mode: "HTML",
-        reply_markup: mainKeyboard(lang)
+        reply_markup: mainKeyboard(lang, ctx)
       });
       return;
     }
@@ -218,7 +219,7 @@ function registerHandlers(bot) {
     } catch (error) {
       await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
         parse_mode: "HTML",
-        reply_markup: mainKeyboard(lang)
+        reply_markup: mainKeyboard(lang, ctx)
       });
       return;
     }
@@ -234,7 +235,7 @@ function registerHandlers(bot) {
     if (!name.endsWith(".json") && !name.endsWith(".txt")) {
       await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
         parse_mode: "HTML",
-        reply_markup: mainKeyboard(lang)
+        reply_markup: mainKeyboard(lang, ctx)
       });
       return;
     }
@@ -243,7 +244,7 @@ function registerHandlers(bot) {
       if (text === null) {
         await replaceBotMenu(ctx, tr(lang, "fileTooLarge"), {
           parse_mode: "HTML",
-          reply_markup: mainKeyboard(lang)
+          reply_markup: mainKeyboard(lang, ctx)
         });
         return;
       }
@@ -254,7 +255,7 @@ function registerHandlers(bot) {
       console.error("Document config failed:", error.message);
       await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
         parse_mode: "HTML",
-        reply_markup: mainKeyboard(lang)
+        reply_markup: mainKeyboard(lang, ctx)
       });
     }
   });

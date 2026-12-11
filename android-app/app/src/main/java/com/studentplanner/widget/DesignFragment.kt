@@ -4,6 +4,8 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.widget.Toast
+import android.os.SystemClock
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -31,6 +33,11 @@ import java.time.LocalDate
 import java.util.Locale
 
 class DesignFragment : Fragment(), Refreshable {
+
+    private companion object {
+        const val VERSION_TAPS = 5
+        const val VERSION_TAP_WINDOW_MS = 600L
+    }
 
     private var root: LinearLayout? = null
     private var themesList: RecyclerView? = null
@@ -89,7 +96,7 @@ class DesignFragment : Fragment(), Refreshable {
         }
         view?.findViewById<TextView>(R.id.import_status)?.text =
             if (store.rawConfig == null) AppStrings.t(lang, "noConfig") else "Конфігурація активна"
-        renderThemes(store, lang)
+        renderThemes(store)
         buildSettings(store, lang)
     }
 
@@ -97,7 +104,7 @@ class DesignFragment : Fragment(), Refreshable {
     // Theme grid
     // ------------------------------------------------------------------
 
-    private fun renderThemes(store: ConfigStore, lang: String) {
+    private fun renderThemes(store: ConfigStore) {
         val current = store.themeId
         themesList?.adapter = object : RecyclerView.Adapter<ThemeVH>() {
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ThemeVH {
@@ -160,6 +167,8 @@ class DesignFragment : Fragment(), Refreshable {
         val container = root ?: return
         container.removeAllViews()
 
+        appearanceEntry(container, lang)
+
         section(container, AppStrings.t(lang, "appStyle"))
         container.addView(chipRow(
             listOf(
@@ -171,7 +180,7 @@ class DesignFragment : Fragment(), Refreshable {
             store.appStyle = value
             (activity as? MainActivity)?.recreate()
         })
-        container.addView(hint(container, AppStrings.t(lang, "appStyleHint")))
+        container.addView(hint(AppStrings.t(lang, "appStyleHint")))
 
         section(container, AppStrings.t(lang, "widgetPreview"))
         preview = TextView(requireContext()).apply {
@@ -202,7 +211,7 @@ class DesignFragment : Fragment(), Refreshable {
             store.lessonsPerDay = value.toInt()
             onSettingChanged(store, rebuild = true)
         })
-        container.addView(hint(container, AppStrings.t(lang, "sizeHint")))
+        container.addView(hint(AppStrings.t(lang, "sizeHint")))
 
         section(container, AppStrings.t(lang, "accent"))
         container.addView(chipRow(
@@ -412,8 +421,35 @@ class DesignFragment : Fragment(), Refreshable {
             setOnClickListener { (activity as? MainActivity)?.sharePreset() }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         container.addView(exportActions, matchWrap(dp(8)))
-        container.addView(hint(container,
+        container.addView(hint(
             if (store.rawConfig != null) AppStrings.t(lang, "loaded") else AppStrings.t(lang, "noData")))
+        container.addView(versionFooter(lang), matchWrap(0))
+    }
+
+    // Like Android's "build number": 5 quick taps open the developer tools.
+    private var versionTaps = 0
+    private var lastVersionTap = 0L
+
+    private fun versionFooter(lang: String): TextView = TextView(requireContext()).apply {
+        text = "Student Planner ${DevInfo.versionName(context)} (${DevInfo.versionCode(context)})"
+        textSize = 12f
+        gravity = Gravity.CENTER
+        setTextColor(UiKit.secondary(context))
+        setPadding(0, dp(28), 0, dp(12))
+        contentDescription = text
+        setOnClickListener {
+            val now = SystemClock.elapsedRealtime()
+            versionTaps = if (now - lastVersionTap <= VERSION_TAP_WINDOW_MS) versionTaps + 1 else 1
+            lastVersionTap = now
+            val left = VERSION_TAPS - versionTaps
+            when {
+                left <= 0 -> {
+                    versionTaps = 0
+                    (activity as? MainActivity)?.openDevTools()
+                }
+                left <= 2 -> Toast.makeText(context, AppStrings.t(lang, "devTapsLeft", left), Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -462,7 +498,7 @@ class DesignFragment : Fragment(), Refreshable {
             val next = if (date == today) ScheduleEngine.nextLesson(day, java.time.LocalTime.now()) else null
             val first = current ?: next ?: day.lessons.firstOrNull()
             if (first != null) {
-                append(lessonLine(first, store, lang), palette.accent, true, 1.15f)
+                append(lessonLine(first, store), palette.accent, true, 1.15f)
                 append("\n", palette.primaryText)
             } else {
                 append(AppStrings.t(lang, "widgetNoLessons") + "\n", palette.secondaryText)
@@ -470,7 +506,7 @@ class DesignFragment : Fragment(), Refreshable {
         }
         if (capacity >= 2) {
             day.lessons.take(capacity).forEach { lesson ->
-                append((if (lesson == day.lessons.firstOrNull()) "▶ " else "   ") + lessonLine(lesson, store, lang) + "\n",
+                append((if (lesson == day.lessons.firstOrNull()) "▶ " else "   ") + lessonLine(lesson, store) + "\n",
                     palette.primaryText, false, 0.95f)
             }
         }
@@ -515,9 +551,9 @@ class DesignFragment : Fragment(), Refreshable {
         view.text = builder
     }
 
-    private fun lessonLine(lesson: Lesson, store: ConfigStore, lang: String): String {
-        val start = AppStrings.time(lang, lesson.start.hour, lesson.start.minute, store.use12Hour)
-        val end = AppStrings.time(lang, lesson.end.hour, lesson.end.minute, store.use12Hour)
+    private fun lessonLine(lesson: Lesson, store: ConfigStore): String {
+        val start = AppStrings.time(lesson.start.hour, lesson.start.minute, store.use12Hour)
+        val end = AppStrings.time(lesson.end.hour, lesson.end.minute, store.use12Hour)
         val details = mutableListOf<String>()
         if (store.showRooms && lesson.room.isNotBlank()) details.add(lesson.room)
         val suffix = if (details.isEmpty()) "" else " · ${details.joinToString(" · ")}"
@@ -548,20 +584,61 @@ class DesignFragment : Fragment(), Refreshable {
         })
     }
 
-    private fun hint(parent: ViewGroup?, text: String): TextView =
+    private fun hint(text: String): TextView =
         TextView(requireContext()).apply {
             this.text = text
-            textSize = 11f
+            textSize = 12.5f
             setTextColor(UiKit.secondary(requireContext()))
             setPadding(0, dp(4), 0, dp(4))
+            if (!AppearancePrefs(requireContext()).showHints) visibility = View.GONE
         }
+
+    /** Prominent entry to the app Appearance screen (accent, theme, cards, density, details). */
+    private fun appearanceEntry(container: LinearLayout, lang: String) {
+        val context = requireContext()
+        val accent = UiKit.accent(context)
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = UiStyle.cardBackground(context)
+            UiStyle.pressable(this)
+            setOnClickListener { (activity as? MainActivity)?.openAppearanceSettings() }
+        }
+        row.addView(TextView(context).apply {
+            text = "🎨"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            background = UiStyle.roundedBox(context, UiStyle.withAlpha(accent, 36), radiusDp = 10f)
+        }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
+        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(context).apply {
+            text = AppStrings.t(lang, "apTitle")
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(UiKit.onSurface(context))
+        })
+        texts.addView(TextView(context).apply {
+            text = AppStrings.t(lang, "apEntryHint")
+            textSize = 12.5f
+            setTextColor(UiKit.secondary(context))
+        })
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(TextView(context).apply {
+            text = "›"
+            textSize = 22f
+            setTextColor(UiKit.secondary(context))
+        })
+        container.addView(row, matchWrap(dp(4)))
+    }
 
     private fun row(container: LinearLayout, label: String, value: String, onClick: () -> Unit) {
         val row = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(UiKit.surface(requireContext()))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = UiStyle.cardBackground(requireContext(), radiusDp = 12f)
+            UiStyle.pressable(this)
             setOnClickListener { onClick() }
         }
         row.addView(TextView(requireContext()).apply {
@@ -586,7 +663,10 @@ class DesignFragment : Fragment(), Refreshable {
         val switch = MaterialSwitch(requireContext()).apply {
             text = label
             isChecked = checked
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            textSize = 14f
+            setTextColor(UiKit.onSurface(requireContext()))
+            background = UiStyle.cardBackground(requireContext(), radiusDp = 12f)
         }
         switch.setOnCheckedChangeListener { _, value -> onChange(value) }
         container.addView(switch, matchWrap(dp(2)))
@@ -603,7 +683,13 @@ class DesignFragment : Fragment(), Refreshable {
             text = label
             textSize = 12f
             setTextColor(UiKit.secondary(requireContext()))
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(10), 0, dp(6))
+            if (UiStyle.isApple(requireContext())) {
+                // Mini App .field > span: bold uppercase label above the control.
+                setTypeface(typeface, Typeface.BOLD)
+                isAllCaps = true
+                letterSpacing = 0.03f
+            }
         })
         val spinner = Spinner(requireContext())
         spinner.adapter = ArrayAdapter(

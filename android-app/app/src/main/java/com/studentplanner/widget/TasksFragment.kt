@@ -66,8 +66,9 @@ class TasksFragment : Fragment(), Refreshable {
                 val row = LinearLayout(parent.context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
-                    setBackgroundColor(surfaceColor())
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = UiStyle.cardBackground(parent.context)
+                    UiStyle.pressable(this)
                 }
                 val marker = TextView(parent.context).apply {
                     textSize = 18f
@@ -96,7 +97,7 @@ class TasksFragment : Fragment(), Refreshable {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                params.bottomMargin = dp(6)
+                params.bottomMargin = dp(8)
                 row.layoutParams = params
                 return VH(row, marker, title, details, due)
             }
@@ -105,7 +106,6 @@ class TasksFragment : Fragment(), Refreshable {
 
             override fun onBindViewHolder(holder: VH, position: Int) {
                 val task = tasks[position]
-                val lang = store.language
                 holder.marker.text = if (task.done) "✓" else "○"
                 holder.marker.setTextColor(if (task.done) secondaryColor() else accentColor())
                 holder.title.text = task.title

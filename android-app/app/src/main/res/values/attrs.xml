@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme hooks so layouts stay shared between the Apple and Classic themes. -->
+    <attr name="spCardBackground" format="reference" />
+    <!-- Card corner radius; user-selectable in the Appearance screen. -->
+    <attr name="spCardRadius" format="dimension" />
+    <attr name="spButtonPrimaryStyle" format="reference" />
+    <attr name="spButtonSecondaryStyle" format="reference" />
+    <attr name="spButtonTonalStyle" format="reference" />
+    <attr name="spButtonGhostStyle" format="reference" />
+    <attr name="spTextH1Style" format="reference" />
+    <attr name="spTextH2Style" format="reference" />
+    <attr name="spTextLeadStyle" format="reference" />
+    <attr name="spTextLabelStyle" format="reference" />
+    <attr name="spTextValueStyle" format="reference" />
+</resources>

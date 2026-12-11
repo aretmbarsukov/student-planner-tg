@@ -6,33 +6,33 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
-import android.util.Log
-import android.view.ViewGroup
+import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import com.studentplanner.widget.databinding.ActivityMainBinding
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDate
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ThemedActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var viewPager: ViewPager2
@@ -88,18 +88,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val savedStyle = getSharedPreferences(ConfigStore.PREFERENCES_NAME, MODE_PRIVATE)
-            .getString(ConfigStore.APP_STYLE_KEY, "apple")
-        setTheme(
-            if (savedStyle == "classic") R.style.Theme_StudentPlanner_Classic
-            else R.style.Theme_StudentPlanner
-        )
+        // ThemedActivity applies the base theme and the user's appearance overlays.
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(binding.root)
         store = ConfigStore(this)
         viewPager = binding.viewPager
         applyAppChrome()
+        applyWindowInsets()
 
         val widgetProvider = ComponentName(this, StudentPlannerWidgetProvider::class.java)
         if (AppWidgetManager.getInstance(this).getAppWidgetIds(widgetProvider).isNotEmpty()) {
@@ -118,7 +115,7 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNav.setOnItemSelectedListener { item ->
             val index = navIds.indexOf(item.itemId)
             if (index >= 0 && binding.viewPager.currentItem != index) {
-                binding.viewPager.setCurrentItem(index, true)
+                showTab(index)
             }
             index >= 0
         }
@@ -162,7 +159,30 @@ class MainActivity : AppCompatActivity() {
 
     fun navigateToTab(index: Int) {
         val clamped = index.coerceIn(0, 3)
-        binding.viewPager.setCurrentItem(clamped, true)
+        if (binding.viewPager.currentItem != clamped) showTab(clamped)
+    }
+
+    /**
+     * Tab-bar taps switch pages in place and play the Mini App step transition
+     * (fade in + 6dp rise over 220ms) instead of a horizontal pager scroll.
+     * Swiping stays enabled: it is the only way to reach the statistics page.
+     */
+    private fun showTab(index: Int) {
+        binding.viewPager.setCurrentItem(index, false)
+        if (store.appStyle != "apple" || !AppearancePrefs(this).animations) return
+        binding.viewPager.post {
+            // FragmentStateAdapter tags each page "f" + its item id (the position here).
+            val page = supportFragmentManager.findFragmentByTag("f$index")?.view ?: return@post
+            page.animate().cancel()
+            page.alpha = 0f
+            page.translationY = UiStyle.dpF(this, 6f)
+            page.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(220)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -227,34 +247,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isAllowedImportOrigin(origin: String): Boolean {
-        if (origin.startsWith("https://")) return true
-        // Cleartext is only allowed for local development hosts.
-        return origin.startsWith("http://127.0.0.1") ||
-            origin.startsWith("http://localhost") ||
-            origin.startsWith("http://10.0.2.2")
-    }
+    private fun isAllowedImportOrigin(origin: String): Boolean = DevTools.isAllowedOrigin(origin)
 
     private fun fetchRemotePreset(serverOrigin: String, presetId: String) {
         if (!presetId.matches(Regex("[A-Za-z0-9_-]{4,32}"))) return
         if (!isAllowedImportOrigin(serverOrigin)) return
         Toast.makeText(this, "Завантажую розклад…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            val body = withContext(Dispatchers.IO) {
-                try {
-                    val conn = (URL("$serverOrigin/api/preset/$presetId").openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 10000
-                        readTimeout = 10000
-                        instanceFollowRedirects = false
-                    }
-                    if (conn.responseCode in 200..299 && conn.contentLengthLong <= MAX_IMPORT_BYTES) {
-                        conn.inputStream.use { readLimitedText(it) }
-                    } else null
-                } catch (_: Exception) {
-                    null
-                }
-            }
+            // Logged (path only) and slowed by the dev "slow network" flag.
+            val body = DevTools.fetchPreset(this@MainActivity, serverOrigin, presetId)
             if (body != null && store.importAny(body)) {
+                // Remembered so the dev panel can ping this server and re-sync.
+                DevTools.rememberImport(this@MainActivity, serverOrigin, presetId)
                 onConfigImported("Розклад завантажено в 1 дотик")
             } else {
                 Toast.makeText(this@MainActivity, "Не вдалося завантажити. Відкрий .json файл із бота.", Toast.LENGTH_LONG).show()
@@ -294,6 +298,14 @@ class MainActivity : AppCompatActivity() {
         if (store.importFromJson(ConfigStore.buildDemoConfigJson())) {
             onConfigImported("Демо-розклад активовано")
         }
+    }
+
+    fun openAppearanceSettings() {
+        startActivity(Intent(this, AppearanceActivity::class.java))
+    }
+
+    fun openDevTools() {
+        startActivity(Intent(this, DevToolsActivity::class.java))
     }
 
     fun pinWidgetToHomeScreen() {
@@ -346,9 +358,9 @@ class MainActivity : AppCompatActivity() {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (error: SecurityException) {
-                Log.w("MainActivity", "Background photo permission was already unavailable", error)
+                DevTools.warn("MainActivity", "Background photo permission was already unavailable", error)
             } catch (error: IllegalArgumentException) {
-                Log.w("MainActivity", "Stored background photo URI is invalid", error)
+                DevTools.warn("MainActivity", "Stored background photo URI is invalid", error)
             }
         }
         store.backgroundImageUri = ""
@@ -361,22 +373,67 @@ class MainActivity : AppCompatActivity() {
         refreshTabsExcept(null)
     }
 
+    private var navOverlap = 0
+
     private fun applyAppChrome() {
         if (store.appStyle != "apple") return
-        val params = binding.bottomNav.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        val inset = UiStyle.dp(this, 12f)
-        params.marginStart = inset
-        params.marginEnd = inset
-        params.bottomMargin = UiStyle.dp(this, 8f)
-        binding.bottomNav.layoutParams = params
-        binding.bottomNav.background = UiStyle.roundedBox(
-            this,
-            UiStyle.attrColor(this, com.google.android.material.R.attr.colorSurface, Color.WHITE),
-            radiusDp = 24f,
-            strokeColor = UiStyle.attrColor(this, com.google.android.material.R.attr.colorOutline, Color.LTGRAY)
+        val nav = binding.bottomNav
+        // iOS-style tab bar matching the Mini App .nav: full width, translucent page
+        // background, hairline separator on top, no Material indicator pill or ripple.
+        nav.background = ContextCompat.getDrawable(this, R.drawable.sp_nav_bg)
+        nav.elevation = 0f
+        nav.isItemActiveIndicatorEnabled = false
+        nav.itemRippleColor = null
+        val itemColors = ContextCompat.getColorStateList(this, R.color.sp_nav_item)
+        nav.itemIconTintList = itemColors
+        nav.itemTextColor = itemColors
+        nav.setItemTextAppearanceActive(R.style.SP_TabLabel)
+        nav.setItemTextAppearanceInactive(R.style.SP_TabLabel)
+        nav.itemIconSize = UiStyle.dp(this, 24f)
+        nav.minimumHeight = UiStyle.dp(this, 56f)
+        nav.itemPaddingTop = UiStyle.dp(this, 7f)
+        nav.itemPaddingBottom = UiStyle.dp(this, 5f)
+    }
+
+    /**
+     * Edge-to-edge layout: the status bar inset pads the root, the gesture/3-button
+     * navigation inset pads the tab bar, and every page gets bottom padding equal to the
+     * tab bar height so its last item can scroll clear of it.
+     */
+    private fun applyWindowInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { root, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            root.setPadding(bars.left, bars.top, bars.right, if (imeVisible) imeBottom else 0)
+            binding.bottomNav.updatePadding(bottom = if (imeVisible) 0 else bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        binding.bottomNav.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val height = bottom - top
+            if (height != navOverlap) {
+                navOverlap = height
+                binding.root.post {
+                    supportFragmentManager.fragments.forEach { fragment -> fragment.view?.let(::applyNavOverlap) }
+                }
+            }
+        }
+        supportFragmentManager.registerFragmentLifecycleCallbacks(
+            object : FragmentManager.FragmentLifecycleCallbacks() {
+                override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
+                    applyNavOverlap(v)
+                }
+            },
+            false
         )
-        binding.bottomNav.elevation = UiStyle.dpF(this, 6f)
-        binding.bottomNav.clipToOutline = true
+    }
+
+    private fun applyNavOverlap(page: View) {
+        val base = page.getTag(R.id.sp_base_padding_bottom) as? Int
+            ?: page.paddingBottom.also { page.setTag(R.id.sp_base_padding_bottom, it) }
+        page.updatePadding(bottom = base + navOverlap)
     }
 
     private fun rebuildTabs() {

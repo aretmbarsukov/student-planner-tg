@@ -1,32 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.StudentPlanner" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#0A84FF</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#093A71</item>
-        <item name="colorOnPrimaryContainer">#DCEBFF</item>
-        <item name="colorSecondary">#7D7AFF</item>
-        <item name="colorSecondaryContainer">#302F62</item>
-        <item name="colorOnSecondaryContainer">#E5E4FF</item>
-        <item name="android:colorBackground">#000000</item>
-        <item name="colorSurface">#1C1C1E</item>
-        <item name="colorSurfaceVariant">#2C2C2E</item>
-        <item name="colorOnSurface">#F2F2F7</item>
-        <item name="colorOnSurfaceVariant">#AEAEB2</item>
-        <item name="colorOutline">#3A3A3C</item>
-        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.StudentPlanner.Small</item>
-        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.StudentPlanner.Medium</item>
-        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.StudentPlanner.Large</item>
-        <item name="materialButtonStyle">@style/Widget.StudentPlanner.AppleButton</item>
-        <item name="materialCardViewStyle">@style/Widget.StudentPlanner.AppleCard</item>
-        <item name="android:fontFamily">sans</item>
-        <item name="android:statusBarColor">#000000</item>
-        <item name="android:navigationBarColor">#1C1C1E</item>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Dark mode shares every style with values/themes.xml; colours switch via values-night/colors.xml. -->
+    <style name="Theme.StudentPlanner" parent="Base.Theme.StudentPlanner">
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
     </style>
 
-    <style name="Theme.StudentPlanner.Classic" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.StudentPlanner.Classic" parent="Base.Theme.StudentPlanner.Classic">
         <item name="colorPrimary">#60A5FA</item>
         <item name="colorOnPrimary">#071326</item>
         <item name="colorPrimaryContainer">#1D3359</item>
@@ -40,8 +20,7 @@
         <item name="colorOnSurface">#F3F4F6</item>
         <item name="colorOnSurfaceVariant">#9CA3AF</item>
         <item name="colorOutline">#2B354B</item>
-        <item name="android:statusBarColor">#0D111A</item>
-        <item name="android:navigationBarColor">#161C29</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
     </style>
 </resources>

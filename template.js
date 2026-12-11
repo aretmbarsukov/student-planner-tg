@@ -299,6 +299,46 @@ function sanitizeWidgetLayout(raw) {
     widgetSize: ["auto", "2x2", "4x2", "4x4", "4x6"].includes(src.widgetSize) ? src.widgetSize : "auto"
   };
 }
+
+// Computes how compact a day timeline must become so that every lesson stays
+// visible. `rowUnits` is the number of rendered rows (lessons + visible
+// breaks). A busy day shrinks the fonts/padding down to a readable floor, a
+// short day spreads the rows out instead of leaving an empty card.
+function timelineRowDensity(rowUnits, options = {}) {
+  const opts = options && typeof options === "object" ? options : {};
+  const comfort = Math.max(1, Math.min(8, Math.trunc(Number(opts.comfortRows)) || 5));
+  const units = Math.max(0, Math.min(24, Math.trunc(Number(rowUnits)) || 0));
+  const crowded = units > comfort;
+  const ratio = crowded ? comfort / units : 1;
+  const fontScale = crowded ? Math.max(0.78, Math.sqrt(ratio)) : 1;
+  const padScale = crowded ? Math.max(0.55, ratio) : 1;
+
+  const num = (value, fallback) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  };
+  const baseRowSize = num(opts.rowSize, 8.5);
+  const baseTimeSize = num(opts.timeSize, 8);
+  const baseMetaSize = num(opts.metaSize, 7);
+  const rawPadV = Number(opts.rowPadV);
+  const basePadV = Number.isFinite(rawPadV) ? Math.max(0, rawPadV) : 2.5;
+  const baseGap = num(opts.rowGap, 2);
+  const spare = Math.max(0, comfort - units);
+  const rawExtraPad = Number(opts.sparePadV);
+  const extraPad = Number.isFinite(rawExtraPad) ? Math.max(0, rawExtraPad) : 0.9;
+  const maxPad = num(opts.maxRowPadV, 6.5);
+
+  return {
+    rowSize: Math.max(6.5, baseRowSize * fontScale),
+    timeSize: Math.max(6, baseTimeSize * fontScale),
+    metaSize: Math.max(5.5, baseMetaSize * fontScale),
+    rowPadV: Math.min(maxPad, Math.max(0.5, basePadV * padScale + spare * extraPad)),
+    rowGap: Math.max(0.5, baseGap * (crowded ? padScale : 1)),
+    breakSize: Math.max(6.5, 7.5 * fontScale),
+    breakPadV: Math.max(0, 1.5 * padScale),
+    breakGap: Math.max(0.5, 2 * padScale)
+  };
+}
 // <<< WIDGET_CORE_END
 
 const SUBJECT_COLOR_PRESETS = [
@@ -2361,7 +2401,7 @@ function lessonCapFor(layout, family, autoCap) {
   const setting = Number.isInteger(layout && layout.lessonsPerDay) ? layout.lessonsPerDay : -1;
   if (setting === 0) return familyCap;
   if (setting > 0) return Math.min(setting, familyCap);
-  const profileCaps = { "2x2": 1, "4x2": 2, "4x4": 5, "4x6": 10 };
+  const profileCaps = { "2x2": 1, "4x2": 2, "4x4": 10, "4x6": 10 };
   const profileCap = profileCaps[layout && layout.widgetSize] || autoCap;
   return Math.min(profileCap, familyCap);
 }
@@ -4199,28 +4239,57 @@ function addExamsCard(parent, C, lang, upcoming, avg, lastGraded, opts = {}) {
 }
 
 function addTimelineCard(parent, C, lang, lessons, breaks, state, isNight, isViewingToday, use12h, opts = {}) {
+  const family = opts.family || "large";
+  const max = Math.max(1, opts.max || 10);
+  const visible = lessons.slice(0, max);
+  const breakLimit = visible.length >= 10 ? 1 : visible.length >= 8 ? 2 : 3;
+
+  // Count the break rows that will actually be rendered so the density is
+  // computed from the real number of rows, not only lessons.
+  let plannedBreaks = 0;
+  if (opts.showBreaks !== false) {
+    for (const lesson of visible) {
+      if (plannedBreaks >= breakLimit) break;
+      if ((breaks || []).some(item => item && item.afterSlot === lesson.slot)) plannedBreaks++;
+    }
+  }
+
+  const density = timelineRowDensity(visible.length + plannedBreaks, {
+    comfortRows: family === "small" ? 1 : family === "medium" ? 2 : 5,
+    rowSize: opts.rowSize,
+    timeSize: opts.timeSize,
+    metaSize: opts.metaSize,
+    rowPadV: opts.rowPadV,
+    rowGap: opts.rowGap
+  });
+
+  // Busy days lose two points of card padding; short days keep the airy look.
+  const basePadding = opts.padding || 8;
+  const cardPadding = visible.length >= 8 ? Math.max(4, basePadding - 2) : basePadding;
+  const headSize = visible.length >= 8 ? Math.max(7.5, (opts.headSize || 9) - 0.5) : (opts.headSize || 9);
+
   const card = addGlassCard(parent, C, {
     radius: opts.radius || 13,
-    paddingTop: opts.padding || 8,
-    paddingBottom: opts.padding || 8,
-    paddingLeft: opts.padding || 8,
-    paddingRight: opts.padding || 8
+    paddingTop: cardPadding,
+    paddingBottom: cardPadding,
+    paddingLeft: cardPadding,
+    paddingRight: cardPadding
   });
 
   const head = card.addStack();
   head.centerAlignContent();
-  addSymbol(head, ["clock.fill", "calendar"], opts.headSize || 9, C.accent, "bold");
+  addSymbol(head, ["clock.fill", "calendar"], headSize, C.accent, "bold");
   head.addSpacer(4);
   const title = head.addText(t(lang, "statsLessons"));
-  title.font = Font.boldSystemFont(opts.headSize || 9);
+  title.font = Font.boldSystemFont(headSize);
   title.textColor = C.textPrimary;
   title.lineLimit = 1;
   head.addSpacer();
   const count = head.addText(`${lessons.length}`);
-  count.font = Font.boldSystemFont(opts.headSize || 9);
+  count.font = Font.boldSystemFont(headSize);
   count.textColor = C.accent;
 
-  card.addSpacer(opts.gap || 4);
+  card.addSpacer(visible.length >= 8 ? 2 : (opts.gap || 4));
 
   if (!lessons.length) {
     const empty = card.addText(t(lang, "freeDayTitle"));
@@ -4230,15 +4299,17 @@ function addTimelineCard(parent, C, lang, lessons, breaks, state, isNight, isVie
     return card;
   }
 
-  const max = opts.max || 6;
-  const visible = lessons.slice(0, max);
+  const dotSize = Math.max(3.5, Math.min(4.5, density.rowSize * 0.53));
+  const gapX = density.rowSize >= 8 ? 4 : 3;
+  const breakSize = Math.max(6.5, density.breakSize);
+  let renderedBreaks = 0;
 
   visible.forEach((lesson, index) => {
     const sCol = getLessonColor(lesson, C);
     const isNow = !isNight && isViewingToday && state.mode === "in_lesson" && state.lesson && state.lesson.slot === lesson.slot;
     const row = card.addStack();
     row.centerAlignContent();
-    row.setPadding(opts.rowPadV || 2.5, 5, opts.rowPadV || 2.5, 5);
+    row.setPadding(density.rowPadV, 5, density.rowPadV, 5);
     row.cornerRadius = 7;
     if (isNow) {
       row.backgroundColor = new Color(sCol.hex, C.isLight ? 0.16 : 0.24);
@@ -4247,41 +4318,41 @@ function addTimelineCard(parent, C, lang, lessons, breaks, state, isNight, isVie
     }
 
     const dot = row.addStack();
-    dot.size = new Size(4.5, 4.5);
-    dot.cornerRadius = 2.25;
+    dot.size = new Size(dotSize, dotSize);
+    dot.cornerRadius = dotSize / 2;
     dot.backgroundColor = sCol;
-    row.addSpacer(4);
+    row.addSpacer(gapX);
 
     const num = row.addText(`${lesson.slot}`);
-    num.font = Font.boldSystemFont(opts.rowSize || 8.5);
+    num.font = Font.boldSystemFont(density.rowSize);
     num.textColor = sCol;
-    row.addSpacer(4);
+    row.addSpacer(gapX);
 
     const time = row.addText(formatTimeDisplay(lesson.start, use12h));
-    time.font = Font.mediumSystemFont(opts.timeSize || 8);
+    time.font = Font.mediumSystemFont(density.timeSize);
     time.textColor = C.textMuted;
     time.lineLimit = 1;
-    row.addSpacer(4);
+    row.addSpacer(gapX);
 
     const subject = row.addText(lesson.subject);
-    subject.font = isNow ? Font.boldSystemFont(opts.rowSize || 8.5) : Font.semiboldSystemFont(opts.rowSize || 8.5);
+    subject.font = isNow ? Font.boldSystemFont(density.rowSize) : Font.semiboldSystemFont(density.rowSize);
     subject.textColor = C.textPrimary;
     subject.lineLimit = 1;
     subject.minimumScaleFactor = 0.62;
 
     if (opts.showRooms !== false && lesson.room) {
-      row.addSpacer(4);
+      row.addSpacer(gapX);
       const room = row.addText(t(lang, "roomShort", lesson.room));
-      room.font = Font.mediumSystemFont(opts.metaSize || 7);
+      room.font = Font.mediumSystemFont(density.metaSize);
       room.textColor = C.textMuted;
       room.lineLimit = 1;
       room.minimumScaleFactor = 0.6;
     }
 
     if (opts.showTeachers === true && lesson.teacher) {
-      row.addSpacer(3);
+      row.addSpacer(Math.max(2, gapX - 1));
       const teacher = row.addText(lesson.teacher);
-      teacher.font = Font.mediumSystemFont(opts.metaSize || 7);
+      teacher.font = Font.mediumSystemFont(density.metaSize);
       teacher.textColor = C.textSecondary;
       teacher.lineLimit = 1;
       teacher.minimumScaleFactor = 0.6;
@@ -4291,30 +4362,35 @@ function addTimelineCard(parent, C, lang, lessons, breaks, state, isNight, isVie
 
     if (isNow) {
       const live = row.addText("●");
-      live.font = Font.boldSystemFont(6);
+      live.font = Font.boldSystemFont(Math.max(5, density.rowSize - 2.5));
       live.textColor = sCol;
     }
 
-    if (index < visible.length - 1) card.addSpacer(opts.rowGap || 2);
+    if (index < visible.length - 1) card.addSpacer(density.rowGap);
 
-    const brk = (breaks || []).find(item => item.afterSlot === lesson.slot);
-    if (brk && opts.showBreaks !== false) {
-      card.addSpacer(2);
+    const brk = renderedBreaks < breakLimit && opts.showBreaks !== false
+      ? (breaks || []).find(item => item && item.afterSlot === lesson.slot)
+      : null;
+    if (brk) {
+      renderedBreaks++;
+      card.addSpacer(density.breakGap);
       const breakRow = card.addStack();
       breakRow.centerAlignContent();
-      breakRow.setPadding(1.5, 5, 1.5, 5);
+      breakRow.setPadding(density.breakPadV, 5, density.breakPadV, 5);
       breakRow.cornerRadius = 6;
       breakRow.backgroundColor = new Color(C.warningHex, C.isLight ? 0.10 : 0.14);
-      addSymbol(breakRow, ["cup.and.saucer.fill", "pause.circle.fill"], 7.5, C.warning, "bold");
-      breakRow.addSpacer(4);
+      addSymbol(breakRow, ["cup.and.saucer.fill", "pause.circle.fill"], breakSize, C.warning, "bold");
+      breakRow.addSpacer(gapX);
       const label = breakRow.addText(brk.label || t(lang, "statsBreak"));
-      label.font = Font.semiboldSystemFont(7.5);
+      label.font = Font.semiboldSystemFont(breakSize);
       label.textColor = C.warning;
       label.lineLimit = 1;
+      label.minimumScaleFactor = 0.7;
       breakRow.addSpacer();
       const timeRange = breakRow.addText(`${formatTimeDisplay(brk.start, false)}–${formatTimeDisplay(brk.end, false)}`);
-      timeRange.font = Font.mediumSystemFont(7);
+      timeRange.font = Font.mediumSystemFont(Math.max(6, breakSize - 0.5));
       timeRange.textColor = C.warning;
+      timeRange.lineLimit = 1;
     }
   });
 
@@ -4459,7 +4535,8 @@ function renderWidgetBlock(parent, blockId, ctx, opts = {}) {
       rowPadV: opts.rowPadV || 2.5,
       rowGap: opts.rowGap || 2,
       gap: opts.gap || 4,
-      max: opts.timelineMax || opts.max || 6,
+      family: opts.family || "large",
+      max: opts.timelineMax || opts.max || 10,
       showBreaks,
       showRooms,
       showTeachers,
@@ -4561,7 +4638,7 @@ function renderWidgetColumn(parent, blockIds, ctx, width, family, opts = {}) {
           gap: 4,
           max: 2
         };
-    renderWidgetBlock(col, blockId, ctx, { ...blockOpts, ...opts.blockOpts });
+    renderWidgetBlock(col, blockId, ctx, { ...blockOpts, ...opts.blockOpts, family });
   }
   return col;
 }
@@ -5350,6 +5427,24 @@ function addHeroBlock(parent, family, C, ctx) {
     large: { subject: 15, meta: 9, sub: 8.5, title: 10, ring: 56, ringThickness: 4, ringLabel: 17, ringSub: 8, progressW: Math.max(90, contentW * 0.52), padV: 9, padH: 11, gap: 3, heroGap: 8 }
   };
   const cfg = sizes[family] || sizes.large;
+  // Long days need a smaller hero so all lesson rows still fit on screen.
+  const lessonCount = Array.isArray(display.lessons) ? display.lessons.length : 0;
+  const denseHero = family === "large" && lessonCount >= 7;
+  const hcfg = denseHero
+    ? {
+        ...cfg,
+        subject: lessonCount >= 10 ? 13 : 14,
+        ring: lessonCount >= 10 ? 38 : 46,
+        ringThickness: 3.2,
+        ringLabel: lessonCount >= 10 ? 11 : 13,
+        ringSub: 6.5,
+        progressW: Math.max(90, contentW * 0.46),
+        padV: lessonCount >= 10 ? 4 : 6,
+        padH: 9,
+        gap: 2,
+        heroGap: 6
+      }
+    : cfg;
 
   const metaText = activeLesson
     ? (isNight
@@ -5443,10 +5538,10 @@ function addHeroBlock(parent, family, C, ctx) {
   }
 
   const hero = addGlassCard(parent, C, {
-    paddingTop: cfg.padV,
-    paddingBottom: cfg.padV,
-    paddingLeft: cfg.padH,
-    paddingRight: cfg.padH
+    paddingTop: hcfg.padV,
+    paddingBottom: hcfg.padV,
+    paddingLeft: hcfg.padH,
+    paddingRight: hcfg.padH
   });
   hero.layoutHorizontally();
   hero.centerAlignContent();
@@ -5464,7 +5559,7 @@ function addHeroBlock(parent, family, C, ctx) {
     dot.backgroundColor = sCol;
     meta.addSpacer(4);
     const metaLabel = meta.addText(metaText);
-    metaLabel.font = Font.boldSystemFont(cfg.meta);
+    metaLabel.font = Font.boldSystemFont(hcfg.meta);
     metaLabel.textColor = sCol;
     metaLabel.lineLimit = 1;
     metaLabel.minimumScaleFactor = 0.7;
@@ -5475,27 +5570,27 @@ function addHeroBlock(parent, family, C, ctx) {
       room.textColor = C.textSecondary;
     }
 
-    heroInfo.addSpacer(cfg.gap);
+    heroInfo.addSpacer(hcfg.gap);
     const subject = heroInfo.addText(activeLesson.subject);
-    subject.font = Font.boldSystemFont(cfg.subject);
+    subject.font = Font.boldSystemFont(hcfg.subject);
     subject.textColor = C.textPrimary;
     subject.lineLimit = 1;
     subject.minimumScaleFactor = 0.7;
 
     heroInfo.addSpacer(1);
     const sub = heroInfo.addText(subText);
-    sub.font = Font.regularSystemFont(cfg.sub);
+    sub.font = Font.regularSystemFont(hcfg.sub);
     sub.textColor = C.textMuted;
     sub.lineLimit = 1;
 
     if (!isNight && (state.mode === "in_lesson" || state.mode === "break")) {
       heroInfo.addSpacer(family === "large" ? 5 : 2);
       const barH = family === "large" ? 3.5 : 2.6;
-      const bar = heroInfo.addImage(drawProgressBar(cfg.progressW, barH, state.progress, sCol, C.trackBg));
-      bar.imageSize = new Size(cfg.progressW, barH);
+      const bar = heroInfo.addImage(drawProgressBar(hcfg.progressW, barH, state.progress, sCol, C.trackBg));
+      bar.imageSize = new Size(hcfg.progressW, barH);
     }
 
-    hero.addSpacer(cfg.heroGap);
+    hero.addSpacer(hcfg.heroGap);
     let ringLabel = `${stats.doneThisWeek.length}`;
     let ringSub = `/${stats.taskGoal}`;
     let ringRatio = stats.goalRate;
@@ -5508,49 +5603,49 @@ function addHeroBlock(parent, family, C, ctx) {
       ringSub = getMinuteUnit(lang);
       ringRatio = 0;
     }
-    const ring = hero.addImage(drawRing(cfg.ring, ringRatio, sCol, C.trackBg, {
+    const ring = hero.addImage(drawRing(hcfg.ring, ringRatio, sCol, C.trackBg, {
       label: ringLabel,
       sublabel: ringSub,
       labelColor: C.textPrimary,
       subLabelColor: C.textMuted,
-      thickness: cfg.ringThickness,
-      labelSize: cfg.ringLabel,
-      subLabelSize: cfg.ringSub
+      thickness: hcfg.ringThickness,
+      labelSize: hcfg.ringLabel,
+      subLabelSize: hcfg.ringSub
     }));
-    ring.imageSize = new Size(cfg.ring, cfg.ring);
+    ring.imageSize = new Size(hcfg.ring, hcfg.ring);
     return hero;
   }
 
   const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
-  title.font = Font.boldSystemFont(cfg.title);
+  title.font = Font.boldSystemFont(hcfg.title);
   title.textColor = C.night;
   title.lineLimit = 1;
-  heroInfo.addSpacer(cfg.gap);
+  heroInfo.addSpacer(hcfg.gap);
 
   const next = display.lessons[0] || null;
   const main = heroInfo.addText(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
-  main.font = Font.boldSystemFont(cfg.subject);
+  main.font = Font.boldSystemFont(hcfg.subject);
   main.textColor = C.textPrimary;
   main.lineLimit = family === "small" ? 2 : 1;
   main.minimumScaleFactor = 0.7;
   heroInfo.addSpacer(1);
 
   const hint = heroInfo.addText(`${t(lang, "statsTasksShort", stats.doneThisWeek.length, stats.taskGoal)} · ${t(lang, "statsLoadShort")} ${stats.loadPercent}%`);
-  hint.font = Font.mediumSystemFont(Math.max(7, cfg.sub - 0.5));
+  hint.font = Font.mediumSystemFont(Math.max(7, hcfg.sub - 0.5));
   hint.textColor = C.textMuted;
   hint.lineLimit = 1;
 
-  hero.addSpacer(cfg.heroGap);
-  const ring = hero.addImage(drawRing(cfg.ring, stats.goalRate, C.accent, C.trackBg, {
+  hero.addSpacer(hcfg.heroGap);
+  const ring = hero.addImage(drawRing(hcfg.ring, stats.goalRate, C.accent, C.trackBg, {
     label: `${stats.doneThisWeek.length}`,
     sublabel: `/${stats.taskGoal}`,
     labelColor: C.textPrimary,
     subLabelColor: C.textMuted,
-    thickness: cfg.ringThickness,
-    labelSize: cfg.ringLabel,
-    subLabelSize: cfg.ringSub
+    thickness: hcfg.ringThickness,
+    labelSize: hcfg.ringLabel,
+    subLabelSize: hcfg.ringSub
   }));
-  ring.imageSize = new Size(cfg.ring, cfg.ring);
+  ring.imageSize = new Size(hcfg.ring, hcfg.ring);
   return hero;
 }
 
@@ -5956,7 +6051,7 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
     renderWidgetColumn(content, leftBlocks, blockCtx, leftW, "large", {
       gap: 5,
       blockOpts: {
-        timelineMax: lessonCapFor(layout, "large", 4),
+        timelineMax: lessonCapFor(layout, "large", 10),
         showBreaks: layout.showBreaks,
         showRooms: layout.showRooms,
         showTeachers: layout.showTeachers
@@ -5966,7 +6061,7 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
     renderWidgetColumn(content, rightBlocks, blockCtx, rightW, "large", {
       gap: 5,
       blockOpts: {
-        timelineMax: lessonCapFor(layout, "large", 4),
+        timelineMax: lessonCapFor(layout, "large", 10),
         showBreaks: layout.showBreaks,
         showRooms: layout.showRooms,
         showTeachers: layout.showTeachers
@@ -5976,7 +6071,7 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
     renderWidgetColumn(content, leftBlocks.length ? leftBlocks : rightBlocks, blockCtx, contentW, "large", {
       gap: 5,
       blockOpts: {
-        timelineMax: lessonCapFor(layout, "large", 4),
+        timelineMax: lessonCapFor(layout, "large", 10),
         showBreaks: layout.showBreaks,
         showRooms: layout.showRooms,
         showTeachers: layout.showTeachers

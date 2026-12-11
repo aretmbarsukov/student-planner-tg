@@ -1,5 +1,7 @@
 // Student Planner Mini App ? wizard state, rendering and Telegram integration.
 import { T } from "./i18n.js";
+import { initAppearance } from "./appearance.js";
+import { initDevTools } from "./devtools.js";
 import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS } from "./constants.js";
 import {
   clampInt, escapeHtml, safeColor, toMinutes, toHHMM,
@@ -77,7 +79,6 @@ const el = {
   progress: document.getElementById("progress"),
   stepPills: document.getElementById("stepPills"),
   platformPicker: document.getElementById("platformPicker"),
-  adminDebug: document.getElementById("adminDebug"),
   stepCounter: document.getElementById("stepCounter"),
   stepName: document.getElementById("stepName"),
   groupInput: document.getElementById("groupInput"),
@@ -970,11 +971,18 @@ function buildConfig() {
   };
 }
 
+// fetch() that aborts after `timeoutMs`, so a stalled network never leaves the
+// wizard stuck in the "submitting" state. An abort rejects like a network
+// failure, which the callers already handle.
+function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
+  return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+}
+
 async function trackMiniAppSession() {
   const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
-  if (!tgUser || !tg || !tg.initData) return;
+  if (!tgUser || !tg || !tg.initData) return false;
   try {
-    await fetch("/api/session", {
+    const response = await fetchWithTimeout("/api/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -984,8 +992,10 @@ async function trackMiniAppSession() {
         lang: state.lang
       })
     });
+    return response.ok;
   } catch (error) {
     console.error("Could not register Mini App session", error);
+    return false;
   }
 }
 
@@ -1005,7 +1015,7 @@ async function generateWidget() {
   updateNav();
 
   try {
-    const response = await fetch("/api/generate", {
+    const response = await fetchWithTimeout("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1033,7 +1043,7 @@ async function generateWidget() {
     }
   } catch (error) {
     haptics.error();
-    alertUser(error instanceof TypeError
+    alertUser(error instanceof TypeError || (error && error.name === "TimeoutError")
       ? tr("errorNetwork")
       : error && error.message === "initData"
         ? tr("notInTelegram")
@@ -1130,23 +1140,100 @@ function importPreset() {
   catch (error) { alertUser(tr("presetInvalid")); }
 }
 
-async function loadAdminTools() {
+function adminUser() {
   const user = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
-  if (!user || !tg || !tg.initData) return;
+  return user && tg && tg.initData ? user : null;
+}
+
+// The server answers 404 to non-admins, so the dev panel stays hidden for them.
+async function loadAdminTools() {
+  const user = adminUser();
+  if (!user) return false;
   try {
-    const response = await fetch(`/api/admin/stats?userId=${encodeURIComponent(user.id)}`, {
+    const response = await fetchWithTimeout(`/api/admin/stats?userId=${encodeURIComponent(user.id)}`, {
       headers: { "x-telegram-init-data": tg.initData }
     });
-    if (!response.ok) return;
+    if (!response.ok) return false;
     const data = await response.json();
     if (data.ok && Array.isArray(data.users)) {
-      el.adminDebug.classList.add("visible");
-      el.adminDebug.querySelector("strong").textContent =
-        `👑 ${tr("adminTestsReady")} · ${data.total} users · ${data.activeToday} active today`;
+      devTools.enable({ total: data.total, activeToday: data.activeToday });
+      return true;
     }
   } catch (error) {
     console.error("Could not load admin test tools", error);
   }
+  return false;
+}
+
+async function fetchAdminDiag() {
+  const user = adminUser();
+  if (!user) return null;
+  try {
+    const response = await fetchWithTimeout(`/api/admin/diag?userId=${encodeURIComponent(user.id)}`, {
+      headers: { "x-telegram-init-data": tg.initData }
+    }, 10000);
+    const data = await response.json().catch(() => ({}));
+    return response.ok && data.ok ? data : null;
+  } catch (error) {
+    console.error("Could not load server diagnostics", error);
+    return null;
+  }
+}
+
+async function sendAdminTest(stateName, platform) {
+  const user = adminUser();
+  if (!user) throw new Error("initData");
+  const response = await fetchWithTimeout("/api/admin/test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      userId: user.id,
+      initData: tg.initData,
+      state: stateName,
+      platform: platform || state.platform,
+      lang: state.lang
+    })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.error || "Test delivery failed");
+}
+
+// Mock data (dev panel): the pre-mock wizard state is kept so it can be restored.
+const MOCK_KEYS = [
+  "group", "defaultRoom", "name", "activeDays", "sameCounts", "globalCount", "dayCounts",
+  "sameWeeks", "week", "startTime", "duration", "breakMin", "extraBreaks",
+  "subjects", "subjectSeq", "colorCursor", "timetables"
+];
+let mockSnapshot = null;
+
+function refreshWizardUi() {
+  el.groupInput.value = state.group;
+  el.roomInput.value = state.defaultRoom;
+  el.startInput.value = state.startTime;
+  el.durationInput.value = state.duration;
+  el.breakInput.value = state.breakMin;
+  el.sameCounts.checked = state.sameCounts;
+  el.sameWeeks.checked = state.sameWeeks;
+  ensureTimetables();
+  applyTranslations();
+  renderCurrentStep();
+  updateProgress();
+  updateNav();
+}
+
+function applyMockData() {
+  if (!mockSnapshot) {
+    mockSnapshot = JSON.parse(JSON.stringify(Object.fromEntries(MOCK_KEYS.map(key => [key, state[key]]))));
+  }
+  Object.assign(state, window.SPDevTools.buildMockState(PALETTE));
+  refreshWizardUi();
+}
+
+function clearMockData() {
+  if (!mockSnapshot) return;
+  Object.assign(state, mockSnapshot);
+  mockSnapshot = null;
+  refreshWizardUi();
 }
 
 // -----------------------------------------------------------------------
@@ -1163,6 +1250,8 @@ el.langSwitch.addEventListener("click", event => {
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
   } catch (error) {}
   applyTranslations();
+  appearance.refreshLabels();
+  devTools.refreshLabels();
   renderCurrentStep();
   updateProgress();
   updateNav();
@@ -1180,36 +1269,6 @@ el.platformPicker.addEventListener("click", event => {
   state.platform = button.dataset.platform === "android" ? "android" : "ios";
   updateProgress();
   trackMiniAppSession();
-});
-
-el.adminDebug.addEventListener("click", async event => {
-  const testButton = event.target.closest("[data-admin-test], [data-admin-delivery]");
-  if (!testButton || !tg || !tg.initData) return;
-  const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
-  if (!user) return;
-  const stateName = testButton.dataset.adminTest || "in_lesson";
-  const platform = testButton.dataset.adminDelivery || state.platform;
-  testButton.disabled = true;
-  try {
-    const response = await fetch("/api/admin/test", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        userId: user.id,
-        initData: tg.initData,
-        state: stateName,
-        platform,
-        lang: state.lang
-      })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.ok) throw new Error(data.error || "Test delivery failed");
-    alertUser(tr("testSent"));
-  } catch (error) {
-    alertUser(tr("errorGeneric"));
-  } finally {
-    testButton.disabled = false;
-  }
 });
 
 el.styleCustomizer.addEventListener("click", event => {
@@ -1532,6 +1591,25 @@ el.nextBtn.addEventListener("click", advance);
 // -----------------------------------------------------------------------
 
 initTelegramChrome();
+const appearance = initAppearance({ tr });
+const devTools = initDevTools({
+  tr,
+  hooks: {
+    getState: () => state,
+    applyMock: applyMockData,
+    clearMock: clearMockData,
+    isMockActive: () => Boolean(mockSnapshot),
+    sync: async () => {
+      const [session, admin] = await Promise.all([trackMiniAppSession(), loadAdminTools()]);
+      return session && admin;
+    },
+    fetchDiag: fetchAdminDiag,
+    sendTest: sendAdminTest,
+    getAppearance: () => (window.SPAppearance ? window.SPAppearance.load(window.localStorage) : null),
+    onStorageChanged: () => appearance.reload(),
+    alert: message => showAlert(message)
+  }
+});
 
 el.groupInput.value = state.group;
 el.roomInput.value = state.defaultRoom;

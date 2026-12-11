@@ -3,11 +3,16 @@
 const fs = require("fs");
 const { DATA_DIR, USERS_PATH, LANGS } = require("../config");
 const { boundedString } = require("../utils/strings");
+const { BoundedMap } = require("../utils/boundedMap");
+
+const MAX_CACHED_USERS = 10000;
 
 // Per-process caches. They are intentionally in-memory: the JSON store is the
-// source of truth, these maps only avoid re-reading it on every update.
-const userLanguages = new Map();
-const userPlatforms = new Map();
+// source of truth, these maps only avoid re-reading it on every update. They
+// are bounded so a large audience cannot grow process memory without limit;
+// an evicted entry is simply re-read from the store on the next lookup.
+const userLanguages = new BoundedMap(MAX_CACHED_USERS);
+const userPlatforms = new BoundedMap(MAX_CACHED_USERS);
 
 function readUsers() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
