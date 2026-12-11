@@ -20,13 +20,21 @@ data class Lesson(
     val isOverride: Boolean
 )
 
+/** A lesson hidden on one date, together with the action that hid it. */
+data class CancelledLesson(
+    val lesson: Lesson,
+    val scope: String,
+    val groupId: String
+)
+
 data class BreakTime(val start: LocalTime, val end: LocalTime)
 
 data class DaySchedule(
     val date: LocalDate,
     val isSchoolDay: Boolean,
     val lessons: List<Lesson>,
-    val breaks: List<BreakTime>
+    val breaks: List<BreakTime>,
+    val cancelled: List<CancelledLesson> = emptyList()
 ) {
     val isFreeDay: Boolean get() = !isSchoolDay || lessons.isEmpty()
 }
@@ -94,8 +102,11 @@ object ScheduleEngine {
     private fun array(parent: JsonObject?, key: String): JsonArray? =
         if (parent != null && parent.has(key) && parent.get(key).isJsonArray) parent.getAsJsonArray(key) else null
 
-    private fun subjectMap(store: ConfigStore): Map<String, JsonObject> {
-        val schedule = obj(store.rawConfig, "schedule") ?: return emptyMap()
+    private fun flag(parent: JsonObject?, key: String): Boolean =
+        parent?.get(key)?.let { it.isJsonPrimitive && it.asBoolean } == true
+
+    private fun subjectMap(config: JsonObject?): Map<String, JsonObject> {
+        val schedule = obj(config, "schedule") ?: return emptyMap()
         val subjects = array(schedule, "subjects") ?: return emptyMap()
         val result = LinkedHashMap<String, JsonObject>()
         subjects.forEach { element ->
@@ -108,10 +119,12 @@ object ScheduleEngine {
         return result
     }
 
-    fun subjects(store: ConfigStore): Map<String, JsonObject> = subjectMap(store)
+    fun subjects(store: ConfigStore): Map<String, JsonObject> = subjectMap(store.rawConfig)
 
-    fun activeDays(store: ConfigStore): Set<Int> {
-        val schedule = obj(store.rawConfig, "schedule") ?: return setOf(1, 2, 3, 4, 5)
+    fun activeDays(store: ConfigStore): Set<Int> = activeDays(store.rawConfig)
+
+    private fun activeDays(config: JsonObject?): Set<Int> {
+        val schedule = obj(config, "schedule") ?: return setOf(1, 2, 3, 4, 5)
         val days = array(schedule, "activeDays")?.mapNotNull {
             if (it.isJsonPrimitive && it.asJsonPrimitive.isNumber) it.asInt else null
         }?.filter { it in 0..6 }?.toSet().orEmpty()
@@ -121,42 +134,52 @@ object ScheduleEngine {
     fun weekNumber(date: LocalDate): Int =
         date.get(WeekFields.ISO.weekOfWeekBasedYear())
 
-    fun isSchoolDay(store: ConfigStore, date: LocalDate): Boolean {
-        val schedule = obj(store.rawConfig, "schedule") ?: return false
+    /** True when [date] uses timetableB (even ISO week of an alternating schedule). */
+    fun usesWeekB(schedule: JsonObject, date: LocalDate): Boolean =
+        flag(schedule, "alternatingWeeks") &&
+            obj(schedule, "timetableB") != null &&
+            weekNumber(date) % 2 == 0
+
+    fun slotNumber(slots: JsonArray, index: Int): Int =
+        slots[index].takeIf { it.isJsonObject }?.asJsonObject
+            ?.get("slot")?.takeIf { it.isJsonPrimitive }?.asInt ?: (index + 1)
+
+    fun isSchoolDay(config: JsonObject?, date: LocalDate): Boolean {
+        val schedule = obj(config, "schedule") ?: return false
         val overrides = obj(schedule, "overrides")
         val override = overrides?.let { if (it.has(date.toString())) obj(it, date.toString()) else null }
-        if (override?.get("isDayOff")?.asBoolean == true) return false
+        if (flag(override, "isDayOff")) return false
         val dow = date.dayOfWeek.value % 7
-        val baseActive = activeDays(store).contains(dow)
+        val baseActive = activeDays(config).contains(dow)
         val overrideSlots = obj(override, "slots")
         if (!baseActive && overrideSlots != null && overrideSlots.size() > 0) return true
         return baseActive
     }
 
-    fun resolve(store: ConfigStore, date: LocalDate): DaySchedule {
-        val schedule = obj(store.rawConfig, "schedule")
-        val empty = DaySchedule(date, isSchoolDay(store, date), emptyList(), emptyList())
-        if (schedule == null) return empty
-        if (!isSchoolDay(store, date)) return DaySchedule(date, false, emptyList(), emptyList())
+    fun resolve(store: ConfigStore, date: LocalDate): DaySchedule = resolve(store.rawConfig, date)
 
-        val useWeekB = schedule.get("alternatingWeeks")?.asBoolean == true &&
-            obj(schedule, "timetableB") != null &&
-            weekNumber(date) % 2 == 0
-        val timetable = if (useWeekB) obj(schedule, "timetableB") else obj(schedule, "timetable")
+    fun resolve(config: JsonObject?, date: LocalDate): DaySchedule {
+        val schedule = obj(config, "schedule")
+        if (schedule == null || !isSchoolDay(config, date)) {
+            return DaySchedule(date, false, emptyList(), emptyList())
+        }
+
+        val timetable = if (usesWeekB(schedule, date)) obj(schedule, "timetableB") else obj(schedule, "timetable")
         val dayKey = (date.dayOfWeek.value % 7).toString()
         val dayPlan = array(timetable, dayKey)
         val slots = array(schedule, "slots") ?: JsonArray()
-        val subjects = subjectMap(store)
-        val defaultRoom = store.rawConfig?.let { obj(it, "profile") }
+        val subjects = subjectMap(config)
+        val defaultRoom = config?.let { obj(it, "profile") }
             ?.get("defaultRoom")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
         val overrides = obj(schedule, "overrides")
         val dayOverride = overrides?.let { if (it.has(date.toString())) obj(it, date.toString()) else null }
         val slotOverrides = obj(dayOverride, "slots")
 
         val lessons = mutableListOf<Lesson>()
+        val cancelled = mutableListOf<CancelledLesson>()
         for (index in 0 until slots.size()) {
             val slot = slots[index].takeIf { it.isJsonObject }?.asJsonObject ?: continue
-            val slotNumber = slot.get("slot")?.takeIf { it.isJsonPrimitive }?.asInt ?: (index + 1)
+            val slotNumber = slotNumber(slots, index)
             val start = parseTime(slot.get("start")?.takeIf { it.isJsonPrimitive }?.asString) ?: continue
             val end = parseTime(slot.get("end")?.takeIf { it.isJsonPrimitive }?.asString) ?: continue
             val subjectId = dayPlan?.let { plan ->
@@ -164,41 +187,43 @@ object ScheduleEngine {
             }?.takeIf { it.isJsonPrimitive && !it.isJsonNull }?.asString
             val subject = subjectId?.let { subjects[it] }
             val override = slotOverrides?.let { if (it.has(slotNumber.toString())) obj(it, slotNumber.toString()) else null }
-            if (override?.get("cancelled")?.asBoolean == true) continue
-
-            if (override != null && (override.has("subject") || override.has("subjectId"))) {
+            val lesson = if (override != null && (override.has("subject") || override.has("subjectId"))) {
                 val overrideSubjectId = override.get("subjectId")?.takeIf { it.isJsonPrimitive }?.asString
                 val overrideSubject = overrideSubjectId?.let { subjects[it] }
                 val overrideName = override.get("subject")?.takeIf { it.isJsonPrimitive }?.asString
-                lessons.add(
-                    Lesson(
-                        slot = slotNumber,
-                        start = parseTime(override.get("start")?.takeIf { it.isJsonPrimitive }?.asString) ?: start,
-                        end = parseTime(override.get("end")?.takeIf { it.isJsonPrimitive }?.asString) ?: end,
-                        subjectId = overrideSubjectId ?: subjectId,
-                        name = overrideName ?: overrideSubject?.get("name")?.asString ?: subject?.get("name")?.asString ?: "—",
-                        room = override.get("room")?.takeIf { it.isJsonPrimitive }?.asString
-                            ?: defaultRoom,
-                        teacher = override.get("teacher")?.takeIf { it.isJsonPrimitive }?.asString
-                            ?: overrideSubject?.get("teacher")?.asString ?: "",
-                        color = "#FF375F",
-                        isOverride = true
-                    )
+                Lesson(
+                    slot = slotNumber,
+                    start = parseTime(override.get("start")?.takeIf { it.isJsonPrimitive }?.asString) ?: start,
+                    end = parseTime(override.get("end")?.takeIf { it.isJsonPrimitive }?.asString) ?: end,
+                    subjectId = overrideSubjectId ?: subjectId,
+                    name = overrideName ?: overrideSubject?.get("name")?.asString ?: subject?.get("name")?.asString ?: "—",
+                    room = override.get("room")?.takeIf { it.isJsonPrimitive }?.asString
+                        ?: defaultRoom,
+                    teacher = override.get("teacher")?.takeIf { it.isJsonPrimitive }?.asString
+                        ?: overrideSubject?.get("teacher")?.asString ?: "",
+                    color = "#FF375F",
+                    isOverride = true
                 )
             } else if (subject != null) {
-                lessons.add(
-                    Lesson(
-                        slot = slotNumber,
-                        start = start,
-                        end = end,
-                        subjectId = subjectId,
-                        name = subject.get("name")?.asString ?: "—",
-                        room = subject.get("room")?.asString?.takeIf { it.isNotBlank() } ?: defaultRoom,
-                        teacher = subject.get("teacher")?.asString ?: "",
-                        color = subject.get("color")?.asString ?: "#38BDF8",
-                        isOverride = false
-                    )
+                Lesson(
+                    slot = slotNumber,
+                    start = start,
+                    end = end,
+                    subjectId = subjectId,
+                    name = subject.get("name")?.asString ?: "—",
+                    room = subject.get("room")?.asString?.takeIf { it.isNotBlank() } ?: defaultRoom,
+                    teacher = subject.get("teacher")?.asString ?: "",
+                    color = subject.get("color")?.asString ?: "#38BDF8",
+                    isOverride = false
                 )
+            } else {
+                continue
+            }
+
+            if (LessonCancellation.isCancelled(override)) {
+                cancelled.add(LessonCancellation.describe(lesson, override))
+            } else {
+                lessons.add(lesson)
             }
         }
 
@@ -210,7 +235,7 @@ object ScheduleEngine {
             if (start != null && end != null) BreakTime(start, end) else null
         }.orEmpty()
 
-        return DaySchedule(date, true, lessons, breaks)
+        return DaySchedule(date, true, lessons, breaks, cancelled)
     }
 
     fun findNextSchoolDate(store: ConfigStore, from: LocalDate, direction: Int, requireLessons: Boolean = true): LocalDate {

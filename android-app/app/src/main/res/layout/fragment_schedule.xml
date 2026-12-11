@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground"
+    android:background="?android:attr/colorBackground">
+
+<!-- MainActivity pads this scroll view (not the page root) to clear the tab bar. -->
+<androidx.core.widget.NestedScrollView
+    android:id="@+id/page_scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
     android:clipToPadding="false"
     android:padding="@dimen/sp_page_padding">
 
     <LinearLayout
+        android:id="@+id/schedule_page"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -376,3 +382,15 @@
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>
+
+    <!-- "Cancelled lessons" bar, filled by CancelLessonSheet.bindBar() and kept above the tab bar. -->
+    <LinearLayout
+        android:id="@+id/cancelled_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="@dimen/sp_page_padding"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone" />
+</FrameLayout>

@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +19,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
@@ -94,6 +96,9 @@ class MainActivity : ThemedActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(binding.root)
         store = ConfigStore(this)
+        store.rawConfig?.let { config ->
+            if (LessonCancellation.cleanUp(config, LocalDate.now())) store.rawConfig = config
+        }
         viewPager = binding.viewPager
         applyAppChrome()
         applyWindowInsets()
@@ -430,10 +435,14 @@ class MainActivity : ThemedActivity() {
         )
     }
 
-    private fun applyNavOverlap(page: View) {
+    private fun applyNavOverlap(root: View) {
+        val page = root.findViewById<View>(R.id.page_scroll) ?: root
         val base = page.getTag(R.id.sp_base_padding_bottom) as? Int
             ?: page.paddingBottom.also { page.setTag(R.id.sp_base_padding_bottom, it) }
         page.updatePadding(bottom = base + navOverlap)
+        root.findViewById<View>(R.id.cancelled_bar)?.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            bottomMargin = navOverlap + UiStyle.dp(this@MainActivity, 10f)
+        }
     }
 
     private fun rebuildTabs() {

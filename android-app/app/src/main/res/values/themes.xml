@@ -240,6 +240,24 @@
         <item name="buttonBarNegativeButtonStyle">@style/SP.Button.Dialog</item>
         <item name="buttonBarNeutralButtonStyle">@style/SP.Button.Dialog</item>
     </style>
+    <!-- Mini App .sheet: 20dp top corners on the section colour, which stays visible over a black dark/OLED page. -->
+    <style name="ThemeOverlay.SP.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/SP.BottomSheet</item>
+        <item name="android:backgroundDimAmount">0.42</item>
+        <item name="colorControlHighlight">@android:color/transparent</item>
+    </style>
+    <style name="SP.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">?attr/colorSurface</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.SP.Sheet</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+    <style name="ShapeAppearance.SP.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">@dimen/sp_radius_sheet</item>
+        <item name="cornerSizeTopRight">@dimen/sp_radius_sheet</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
     <style name="SP.DialogAnimation" parent="">
         <item name="android:windowEnterAnimation">@anim/sp_dialog_in</item>
         <item name="android:windowExitAnimation">@anim/sp_dialog_out</item>

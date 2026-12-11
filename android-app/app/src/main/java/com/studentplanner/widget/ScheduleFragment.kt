@@ -1,5 +1,8 @@
 package com.studentplanner.widget
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.app.DatePickerDialog
 import android.graphics.Typeface
@@ -17,6 +20,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.doOnLayout
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import com.google.gson.JsonArray
 import com.google.gson.JsonNull
@@ -27,6 +33,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle
+import java.util.UUID
 
 class ScheduleFragment : Fragment(), Refreshable {
 
@@ -477,22 +484,22 @@ class ScheduleFragment : Fragment(), Refreshable {
                 val choices = (options.map { it.second } + AppStrings.t(store.language, "cancelLesson")).toTypedArray()
                 AlertDialog.Builder(requireContext())
                     .setTitle(labels[index])
-                    .setItems(choices) { _, choice ->
+                    .setItems(choices) pick@{ _, choice ->
+                        if (choice == options.size) {
+                            cancelLesson(store, LocalDate.parse(iso), slotNumber, CancelLessonSheet.Action.DAY, null)
+                            return@pick
+                        }
                         val updated = existing?.deepCopy() ?: JsonObject()
                         updated.addProperty("isDayOff", false)
                         val slotOverrides = updated.getAsJsonObject("slots") ?: JsonObject()
                         val slotOverride = JsonObject()
-                        if (choice == options.size) {
-                            slotOverride.addProperty("cancelled", true)
-                        } else {
-                            val (id, name) = options[choice]
-                            val subject = subjects.firstOrNull {
-                                it.isJsonObject && (it.asJsonObject.get("id")?.asString ?: it.asJsonObject.get("name")?.asString) == id
-                            }?.asJsonObject
-                            slotOverride.addProperty("subjectId", id)
-                            slotOverride.addProperty("subject", name)
-                            slotOverride.addProperty("room", subject?.get("room")?.asString ?: "")
-                        }
+                        val (id, name) = options[choice]
+                        val subject = subjects.firstOrNull {
+                            it.isJsonObject && (it.asJsonObject.get("id")?.asString ?: it.asJsonObject.get("name")?.asString) == id
+                        }?.asJsonObject
+                        slotOverride.addProperty("subjectId", id)
+                        slotOverride.addProperty("subject", name)
+                        slotOverride.addProperty("room", subject?.get("room")?.asString ?: "")
                         slotOverrides.add(slotNumber.toString(), slotOverride)
                         updated.add("slots", slotOverrides)
                         overrides.add(iso, updated)
@@ -512,6 +519,80 @@ class ScheduleFragment : Fragment(), Refreshable {
         (activity as? MainActivity)?.refreshTabsExcept(this)
         refresh()
         Toast.makeText(requireContext(), AppStrings.t(store.language, messageKey), Toast.LENGTH_SHORT).show()
+    }
+
+    // ---- Cancelling and restoring lessons -------------------------------------
+
+    /** [row] is the lesson card to collapse; null when the action starts outside the list. */
+    private fun cancelLesson(store: ConfigStore, date: LocalDate, slot: Int, action: CancelLessonSheet.Action, row: View?) {
+        val config = store.rawConfig ?: return showNoConfig()
+        val groupId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val changed = when (action) {
+            CancelLessonSheet.Action.DAY -> LessonCancellation.cancelDay(config, date, slot, groupId, now)
+            CancelLessonSheet.Action.WEEK -> LessonCancellation.cancelWeek(config, date, slot, groupId, now)
+            CancelLessonSheet.Action.FOREVER -> LessonCancellation.removeForever(config, date, slot)
+        }
+        if (!changed) {
+            Toast.makeText(requireContext(), AppStrings.t(store.language, "lessonGone"), Toast.LENGTH_SHORT).show()
+            refresh()
+            return
+        }
+        // Saved and sent to the widget first; the card animation only follows.
+        publishSchedule(store, config)
+        if (row == null) refresh() else collapse(row) { refresh() }
+    }
+
+    private fun restoreLessons(store: ConfigStore, date: LocalDate, lessons: List<CancelledLesson>) {
+        val config = store.rawConfig ?: return showNoConfig()
+        val restored = lessons.map { LessonCancellation.restore(config, date, it.lesson.slot) }
+        if (restored.any { it }) publishSchedule(store, config)
+        refresh()
+    }
+
+    private fun publishSchedule(store: ConfigStore, config: JsonObject) {
+        store.rawConfig = config
+        StudentPlannerWidgetProvider.requestUpdate(requireContext())
+        (activity as? MainActivity)?.refreshTabsExcept(this)
+    }
+
+    private fun collapse(row: View, onEnd: () -> Unit) {
+        if (!row.isAttachedToWindow || row.height == 0 || !AppearancePrefs(row.context).animations) return onEnd()
+        val height = row.height
+        val margin = (row.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+        ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 220
+            addUpdateListener { animator ->
+                val value = animator.animatedValue as Float
+                row.alpha = value
+                row.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    this.height = (height * value).toInt()
+                    bottomMargin = (margin * value).toInt()
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) = onEnd()
+            })
+            start()
+        }
+    }
+
+    private fun renderCancelledBar(root: View, store: ConfigStore, day: DaySchedule) {
+        val bar = root.findViewById<LinearLayout>(R.id.cancelled_bar)
+        val page = root.findViewById<View>(R.id.schedule_page)
+        val cancelled = day.cancelled
+        CancelLessonSheet.bindBar(bar, store.language, cancelled.size) {
+            if (cancelled.size == 1) {
+                restoreLessons(store, day.date, cancelled)
+            } else {
+                CancelLessonSheet.showRestore(requireContext(), store, day.date, cancelled) {
+                    restoreLessons(store, day.date, it)
+                }
+            }
+        }
+        // Keep the last row scrollable clear of the floating bar.
+        page.updatePadding(bottom = dp(24))
+        if (cancelled.isNotEmpty()) bar.doOnLayout { page.post { page.updatePadding(bottom = dp(34) + it.height) } }
     }
 
     private fun showNoConfig() {
@@ -599,6 +680,7 @@ class ScheduleFragment : Fragment(), Refreshable {
             }
         }
 
+        renderCancelledBar(view, store, day)
         container.removeAllViews()
         if (day.lessons.isEmpty()) {
             container.addView(placeholderRow(AppStrings.t(lang, if (day.isSchoolDay) "noLessonsDay" else "dayOff")))
@@ -607,7 +689,11 @@ class ScheduleFragment : Fragment(), Refreshable {
             day.lessons.forEachIndexed { index, lesson ->
                 val isCurrent = isToday && !now.isBefore(lesson.start) && now.isBefore(lesson.end)
                 container.addView(
-                    lessonRow(lesson, isCurrent, store) {
+                    lessonRow(lesson, isCurrent, store, onCancel = { row ->
+                        CancelLessonSheet.show(requireContext(), store, lesson, selected, isToday) { action ->
+                            cancelLesson(store, selected, lesson.slot, action, row)
+                        }
+                    }) {
                         val subject = lesson.subjectId?.let { ScheduleEngine.subjects(store)[it] }
                         if (subject != null) {
                             editSubjectLink(
@@ -648,7 +734,13 @@ class ScheduleFragment : Fragment(), Refreshable {
         return "${lesson.name}$suffix"
     }
 
-    private fun lessonRow(lesson: Lesson, isCurrent: Boolean, store: ConfigStore, onClick: () -> Unit): View {
+    private fun lessonRow(
+        lesson: Lesson,
+        isCurrent: Boolean,
+        store: ConfigStore,
+        onCancel: (View) -> Unit,
+        onClick: () -> Unit
+    ): View {
         val context = requireContext()
         val accent = accentColor()
         val surface = surfaceColor()
@@ -726,6 +818,17 @@ class ScheduleFragment : Fragment(), Refreshable {
                 setTextColor(accent)
             })
         }
+        // The 48dp touch target reaches into the card padding, so the ✕ sits in the corner.
+        row.clipToPadding = false
+        row.addView(
+            CancelLessonSheet.closeButton(context, AppStrings.t(store.language, "hideLesson", lesson.name)) { onCancel(row) },
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                gravity = Gravity.TOP
+                topMargin = -dp(10)
+                bottomMargin = -dp(10)
+                marginEnd = -dp(10)
+            }
+        )
         row.setOnClickListener { onClick() }
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.bottomMargin = dp(8)
