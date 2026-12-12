@@ -19,6 +19,10 @@ const STRINGS = {
     sendError: "😔 Файл згенеровано, але Telegram не зміг його надіслати. Напиши боту /start і спробуй ще раз.",
     notConfigured: "⚠️ Бот запущено без BOT_TOKEN. Додай BOT_TOKEN у змінні середовища.",
     menu: "Обери дію 👇",
+    updateApp: "⬇️ Оновити застосунок",
+    updateBusy: "Вже надсилаю APK, зачекай трохи",
+    updateScreen: version => `⬇️ <b>Student Planner для Android</b>${version ? `\nОстання версія: <b>${version}</b>` : ""}\n\nНадсилаю APK сюди, у чат. Відкрий файл і встанови поверх старої версії, не видаляючи її: розклад і віджети збережуться.`,
+    updateFailed: "⚠️ Не вдалося надіслати APK. Скачай його через браузер кнопкою нижче або спробуй ще раз трохи пізніше.",
     help: "Надішли мені JSON з промпту — і я поверну готовий StudentPlanner.js разом з інструкцією.",
     guide: `<b>📲 Встановлення віджета за 4 кроки</b>
 
@@ -53,6 +57,10 @@ const STRINGS = {
     sendError: "😔 Файл сгенерирован, но Telegram не смог его отправить. Напиши боту /start и попробуй снова.",
     notConfigured: "⚠️ Бот запущен без BOT_TOKEN. Добавь BOT_TOKEN в переменные окружения.",
     menu: "Выбери действие 👇",
+    updateApp: "⬇️ Обновить приложение",
+    updateBusy: "Уже отправляю APK, подожди немного",
+    updateScreen: version => `⬇️ <b>Student Planner для Android</b>${version ? `\nПоследняя версия: <b>${version}</b>` : ""}\n\nОтправляю APK сюда, в чат. Открой файл и установи поверх старой версии, не удаляя её: расписание и виджеты сохранятся.`,
+    updateFailed: "⚠️ Не удалось отправить APK. Скачай его через браузер кнопкой ниже или попробуй ещё раз чуть позже.",
     help: "Пришли мне JSON из промпта — и я верну готовый StudentPlanner.js вместе с инструкцией.",
     guide: `<b>📲 Установка виджета за 4 шага</b>
 
@@ -87,6 +95,10 @@ const STRINGS = {
     sendError: "😔 The file was generated, but Telegram couldn't deliver it. Send /start to the bot and try again.",
     notConfigured: "⚠️ The bot is running without BOT_TOKEN. Add BOT_TOKEN to the environment variables.",
     menu: "Pick an action 👇",
+    updateApp: "⬇️ Update the app",
+    updateBusy: "Already sending the APK, one moment",
+    updateScreen: version => `⬇️ <b>Student Planner for Android</b>${version ? `\nLatest version: <b>${version}</b>` : ""}\n\nSending the APK to this chat. Open the file and install it over the old version without uninstalling: your schedule and widgets will be kept.`,
+    updateFailed: "⚠️ Couldn't send the APK. Download it in the browser with the button below, or try again a bit later.",
     help: "Send me the JSON from the prompt and I'll return a ready StudentPlanner.js with installation instructions.",
     guide: `<b>📲 Install the widget in 4 steps</b>
 

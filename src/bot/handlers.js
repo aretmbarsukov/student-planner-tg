@@ -20,7 +20,7 @@ const {
   testKeyboard,
   makeTestConfig
 } = require("./ui");
-const { handleConfig } = require("./actions");
+const { handleConfig, sendAppUpdate, isApkUpdateRunning } = require("./actions");
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 
@@ -132,6 +132,17 @@ function registerHandlers(bot) {
     await replaceBotMenu(ctx, tr(langForContext(ctx), "menu"), {
       reply_markup: mainKeyboard(langForContext(ctx), ctx)
     });
+  });
+
+  bot.callbackQuery("apk:update", async ctx => {
+    const lang = langForContext(ctx);
+    if (isApkUpdateRunning(ctx.chat.id)) {
+      await ctx.answerCallbackQuery({ text: tr(lang, "updateBusy") });
+      return;
+    }
+    await ctx.answerCallbackQuery();
+    // Not awaited: a slow upload must not time out the webhook, or Telegram would repeat the tap.
+    sendAppUpdate(ctx, lang).catch(error => console.error("APK update failed:", error.message));
   });
 
   // Universal "back to menu" action so no screen is a dead end.

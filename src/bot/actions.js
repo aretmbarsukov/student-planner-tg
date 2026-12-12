@@ -4,8 +4,11 @@ const { InputFile } = require("grammy");
 const { tr } = require("../i18n");
 const { incrementGeneratedCount } = require("../data/users");
 const { buildScript } = require("../schedule/generator");
-const { sendAndroidPlanner } = require("../services/apk");
-const { platformForUser, sendGuide } = require("./ui");
+const { sendAndroidPlanner, sendApk, getLatestRelease } = require("../services/apk");
+const { platformForUser, sendGuide, replaceBotMenu, updateKeyboard } = require("./ui");
+
+// Chats with an APK upload in progress: repeated taps must not send it twice.
+const apkUpdatesInProgress = new Set();
 
 async function sendPlanner(api, chatId, code, normalized, lang) {
   const group = normalized.profile.group || "Student Planner";
@@ -60,4 +63,33 @@ async function handleConfig(api, chatId, rawConfig, lang, user = null) {
   }
 }
 
-module.exports = { sendPlanner, deliverBuilt, deliverGenerated, handleConfig };
+function isApkUpdateRunning(chatId) {
+  return apkUpdatesInProgress.has(chatId);
+}
+
+// "Update the app": shows the latest version and sends only the APK, without a schedule.
+async function sendAppUpdate(ctx, lang) {
+  const chatId = ctx.chat.id;
+  if (isApkUpdateRunning(chatId)) return;
+  apkUpdatesInProgress.add(chatId);
+  try {
+    const release = await getLatestRelease();
+    const reply_markup = updateKeyboard(lang, release);
+    await replaceBotMenu(ctx, tr(lang, "updateScreen", release && release.version), {
+      parse_mode: "HTML",
+      reply_markup
+    });
+    let delivered = false;
+    try {
+      await ctx.api.sendChatAction(chatId, "upload_document").catch(() => {});
+      delivered = await sendApk(ctx.api, chatId);
+    } catch (error) {
+      console.error("Failed to send the APK update:", error.message);
+    }
+    if (!delivered) await replaceBotMenu(ctx, tr(lang, "updateFailed"), { reply_markup });
+  } finally {
+    apkUpdatesInProgress.delete(chatId);
+  }
+}
+
+module.exports = { sendPlanner, deliverBuilt, deliverGenerated, handleConfig, sendAppUpdate, isApkUpdateRunning };

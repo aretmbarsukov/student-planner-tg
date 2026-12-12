@@ -7,6 +7,7 @@ const { escapeHtml } = require("../utils/strings");
 const { readUsers, userMetrics, userLanguages, userPlatforms } = require("../data/users");
 const { isAdmin } = require("../security/admin");
 const { buildAiPrompt } = require("../schedule/prompt");
+const { apkDownloadKeyboard } = require("../services/apk");
 
 // Message ids of the currently visible bot menu, per chat. Navigation edits the
 // existing menu message instead of flooding the chat with new ones.
@@ -97,18 +98,25 @@ function platformForUser(userId) {
 
 function mainKeyboard(lang, ctx = null) {
   const keyboard = new InlineKeyboard();
+  const platform = ctx && ctx.from ? platformForUser(ctx.from.id) : "ios";
   if (WEBAPP_URL) {
-    const platform = ctx && ctx.from ? platformForUser(ctx.from.id) : "ios";
     keyboard.webApp(tr(lang, "openBuilder"), `${WEBAPP_URL}?lang=${lang}&platform=${platform}`).row();
   }
   keyboard.text(tr(lang, "aiPromptButton"), `prompt:${lang}`).row();
   keyboard.text("🍎 iPhone", "platform:ios").text("🤖 Android", "platform:android").row();
+  if (platform === "android") keyboard.text(tr(lang, "updateApp"), "apk:update").row();
   if (ctx && isAdmin(ctx)) keyboard.text("👑 Адмін / Тест", "admin:home").row();
   keyboard
     .text("🇺🇦 UK", "lang:uk")
     .text("🇷🇺 RU", "lang:ru")
     .text("🇬🇧 EN", "lang:en");
   return keyboard;
+}
+
+// Browser download of the given release (or the rolling build) plus the way back.
+function updateKeyboard(lang, release) {
+  const keyboard = apkDownloadKeyboard(lang, release ? release.url : undefined) || new InlineKeyboard();
+  return keyboard.row().text(tr(lang, "backToMenu"), `menu:${lang}`);
 }
 
 function greetingHtml(lang, ctx) {
@@ -254,6 +262,7 @@ module.exports = {
   langForContext,
   platformForUser,
   mainKeyboard,
+  updateKeyboard,
   greetingHtml,
   sendPrompt,
   adminDashboardMessages,

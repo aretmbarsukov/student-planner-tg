@@ -2,40 +2,89 @@
 
 const fs = require("fs");
 const { InlineKeyboard, InputFile } = require("grammy");
-const { APK_URL, APK_PATH, WEBAPP_URL } = require("../config");
+const { APK_URL, APK_PATH, GITHUB_REPO, WEBAPP_URL } = require("../config");
 const { escapeHtml } = require("../utils/strings");
 const { fetchWithRetry } = require("../utils/http");
 const { saveSharedPreset } = require("../data/presets");
 
-const APK_CACHE_TTL_MS = 10 * 60 * 1000;
-let cachedApkFileId = null;
-let cachedApkAt = 0;
+const APK_NAME = "StudentPlanner.apk";
+// Short, because right after a release the old APK would still be offered.
+// 30 requests per hour stay below GitHub's anonymous limit of 60.
+const RELEASE_TTL_MS = 2 * 60 * 1000;
+const RELEASE_MAX_BYTES = 512 * 1024;
+const VERSION_TAG = /^v?(\d{1,9}(?:\.\d{1,9}){1,3})$/;
 
-function apkDownloadKeyboard(lang) {
-  if (!APK_URL) return undefined;
+let cachedRelease = null;
+let cachedReleaseAt = 0;
+let releaseRequest = null;
+// Telegram file_id of an uploaded APK; valid only for the version it was uploaded for.
+let cachedApk = null;
+
+function githubHeaders() {
+  return process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {};
+}
+
+// { version, url } of a versioned release, or null when the response is not usable.
+function parseRelease(data) {
+  const match = VERSION_TAG.exec(String((data && data.tag_name) || ""));
+  if (!match || !Array.isArray(data.assets)) return null;
+  const asset = data.assets.find(item => item && item.name === APK_NAME);
+  const expected = `https://github.com/${GITHUB_REPO}/releases/download/${data.tag_name}/${APK_NAME}`;
+  return asset && asset.browser_download_url === expected ? { version: match[1], url: expected } : null;
+}
+
+async function requestLatestRelease() {
+  try {
+    const response = await fetchWithRetry(
+      `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
+      { headers: { Accept: "application/vnd.github+json", ...githubHeaders() } },
+      { retries: 1, timeoutMs: 5000 }
+    );
+    if (!response.ok) {
+      console.warn(`Latest release check failed: HTTP ${response.status}`);
+      return null;
+    }
+    const text = await response.text();
+    return text.length <= RELEASE_MAX_BYTES ? parseRelease(JSON.parse(text)) : null;
+  } catch (error) {
+    console.warn("Latest release check failed:", error.message);
+    return null;
+  }
+}
+
+// Failures are cached too, so an outage does not cause a request per tap.
+async function getLatestRelease() {
+  if (!GITHUB_REPO) return null;
+  if (cachedReleaseAt && Date.now() - cachedReleaseAt < RELEASE_TTL_MS) return cachedRelease;
+  if (!releaseRequest) {
+    releaseRequest = requestLatestRelease().then(release => {
+      cachedRelease = release;
+      cachedReleaseAt = Date.now();
+      return release;
+    }).finally(() => {
+      releaseRequest = null;
+    });
+  }
+  return releaseRequest;
+}
+
+function apkDownloadKeyboard(lang, url = APK_URL) {
+  if (!url) return undefined;
   const label = {
     uk: "⬇️ Скачати APK через браузер",
     ru: "⬇️ Скачать APK через браузер",
     en: "⬇️ Download APK in browser"
   }[lang] || "⬇️ Download APK in browser";
-  return new InlineKeyboard().url(label, APK_URL);
+  return new InlineKeyboard().url(label, url);
 }
 
 function isValidApkBuffer(buffer) {
   return Boolean(buffer && buffer.length > 1024 && buffer[0] === 0x50 && buffer[1] === 0x4b);
 }
 
-async function fetchApkBuffer() {
-  if (fs.existsSync(APK_PATH)) {
-    const localBuffer = fs.readFileSync(APK_PATH);
-    if (isValidApkBuffer(localBuffer)) return localBuffer;
-  }
-  if (!APK_URL) return null;
+async function downloadApk(url) {
   try {
-    const headers = process.env.GITHUB_TOKEN
-      ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
-      : {};
-    const response = await fetchWithRetry(APK_URL, { headers }, { retries: 1, timeoutMs: 25000 });
+    const response = await fetchWithRetry(url, { headers: githubHeaders() }, { retries: 1, timeoutMs: 25000 });
     if (!response.ok) {
       console.warn(`Android APK download failed: HTTP ${response.status}`);
       return null;
@@ -50,6 +99,48 @@ async function fetchApkBuffer() {
     console.error("Android APK download failed:", error.message);
     return null;
   }
+}
+
+// { buffer, version }: the latest release first, then the rolling build, then a
+// local file. The version is null when the source does not guarantee it.
+async function fetchApk(release) {
+  if (release) {
+    const buffer = await downloadApk(release.url);
+    if (buffer) return { buffer, version: release.version };
+  }
+  const rolling = APK_URL ? await downloadApk(APK_URL) : null;
+  if (rolling) return { buffer: rolling, version: null };
+  if (fs.existsSync(APK_PATH)) {
+    const local = fs.readFileSync(APK_PATH);
+    if (isValidApkBuffer(local)) return { buffer: local, version: null };
+  }
+  return null;
+}
+
+// Sends the newest APK to the chat. Returns false when no APK could be obtained.
+async function sendApk(api, chatId, keyboard) {
+  const release = await getLatestRelease();
+  const options = version => ({
+    ...(version ? { caption: `Student Planner ${version}` } : {}),
+    ...(keyboard ? { reply_markup: keyboard } : {})
+  });
+
+  if (release && cachedApk && cachedApk.version === release.version) {
+    try {
+      await api.sendDocument(chatId, cachedApk.fileId, options(release.version));
+      return true;
+    } catch (error) {
+      console.warn("Cached APK file_id failed, refreshing:", error.message);
+      cachedApk = null;
+    }
+  }
+
+  const apk = await fetchApk(release);
+  if (!apk) return false;
+  const sent = await api.sendDocument(chatId, new InputFile(apk.buffer, APK_NAME), options(apk.version));
+  const fileId = sent && sent.document && sent.document.file_id;
+  if (fileId && apk.version) cachedApk = { fileId, version: apk.version };
+  return true;
 }
 
 function androidInstallText(lang, importLink) {
@@ -76,44 +167,19 @@ async function sendAndroidPlanner(api, chatId, normalized, lang) {
   const httpsImportLink = WEBAPP_URL ? `${WEBAPP_URL}/import?id=${presetId}` : "";
   const keyboard = apkDownloadKeyboard(lang);
 
-  let apkDelivered = false;
-  if (cachedApkFileId && Date.now() - cachedApkAt < APK_CACHE_TTL_MS) {
-    try {
-      await api.sendDocument(chatId, cachedApkFileId, keyboard ? { reply_markup: keyboard } : undefined);
-      apkDelivered = true;
-    } catch (error) {
-      console.warn("Cached APK file_id failed, refreshing:", error.message);
-      cachedApkFileId = null;
-      cachedApkAt = 0;
-    }
-  }
-
+  const apkDelivered = await sendApk(api, chatId, keyboard);
   if (!apkDelivered) {
-    const apkBuffer = await fetchApkBuffer();
-    if (apkBuffer) {
-      const sent = await api.sendDocument(
-        chatId,
-        new InputFile(apkBuffer, "StudentPlanner.apk"),
-        keyboard ? { reply_markup: keyboard } : undefined
-      );
-      if (sent && sent.document && sent.document.file_id) {
-        cachedApkFileId = sent.document.file_id;
-        cachedApkAt = Date.now();
-      }
-      apkDelivered = true;
-    } else {
-      const apkUrl = APK_URL || "https://github.com";
-      const unavailable = {
-        uk: "⚠️ APK тимчасово недоступний. Завантаж його тут:",
-        ru: "⚠️ APK временно недоступен. Скачай его здесь:",
-        en: "⚠️ The APK is temporarily unavailable. Download it here:"
-      }[lang] || "⚠️ The APK is temporarily unavailable. Download it here:";
-      await api.sendMessage(chatId, `${unavailable} ${escapeHtml(apkUrl)}`, {
-        parse_mode: "HTML",
-        link_preview_options: { is_disabled: true },
-        ...(keyboard ? { reply_markup: keyboard } : {})
-      });
-    }
+    const apkUrl = APK_URL || "https://github.com";
+    const unavailable = {
+      uk: "⚠️ APK тимчасово недоступний. Завантаж його тут:",
+      ru: "⚠️ APK временно недоступен. Скачай его здесь:",
+      en: "⚠️ The APK is temporarily unavailable. Download it here:"
+    }[lang] || "⚠️ The APK is temporarily unavailable. Download it here:";
+    await api.sendMessage(chatId, `${unavailable} ${escapeHtml(apkUrl)}`, {
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true },
+      ...(keyboard ? { reply_markup: keyboard } : {})
+    });
   }
 
   await api.sendDocument(chatId, new InputFile(Buffer.from(configJson, "utf8"), "StudentPlanner-config.json"));
@@ -124,4 +190,4 @@ async function sendAndroidPlanner(api, chatId, normalized, lang) {
   return apkDelivered;
 }
 
-module.exports = { sendAndroidPlanner, fetchApkBuffer, apkDownloadKeyboard };
+module.exports = { sendAndroidPlanner, sendApk, getLatestRelease, parseRelease, apkDownloadKeyboard };
