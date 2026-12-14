@@ -4,6 +4,7 @@ const { InlineKeyboard } = require("grammy");
 const { OWNER_ID } = require("../config");
 const { tr } = require("../i18n");
 const { addRecord, findRecord, listRecords, updateRecords } = require("../data/inbox");
+const { waitForRestore } = require("../data/restore");
 const { sendFeedback } = require("../services/feedback");
 const { BoundedMap } = require("../utils/boundedMap");
 const { createLimiter } = require("../utils/limiter");
@@ -14,6 +15,10 @@ const MAX_QUESTION_LENGTH = 1000;
 const MEMORY_MS = HOUR / 2;
 const MEMORY_SIZE = 2;
 const TYPING_EVERY_MS = 4500;
+// Time for the saved questions to load and for a replaced server to stop.
+const MISSED_FIRST_DELAY_MS = 60 * 1000;
+const MISSED_RETRY_DELAY_MS = 5 * 60 * 1000;
+const MISSED_ATTEMPTS = 5;
 
 // What each kind of AI reply means for the person (textKey), the inbox (kind,
 // open) and the owner (notify).
@@ -50,6 +55,24 @@ async function whileTyping(ctx, work) {
     clearInterval(timer);
   }
 }
+
+// A message with the AI's answer: [text, options].
+function aiMessage(lang, messageId, answer, note) {
+  return [
+    [answer, note, tr(lang, "aiNote")].filter(Boolean).join("\n\n"),
+    {
+      reply_markup: new InlineKeyboard()
+        .text(tr(lang, "aiNotHelpful"), `ai:bad:${messageId}`)
+        .text(tr(lang, "backToMenu"), `ai:menu:${lang}`),
+      link_preview_options: { is_disabled: true }
+    }
+  ];
+}
+
+// A question that was only passed on to the author, for example while the AI was
+// off, and that nobody has touched since: any change moves `updatedAt`.
+const isMissed = record => Boolean(record) && record.kind === "question" && record.open &&
+  record.answeredBy === "bot" && record.updatedAt === record.at;
 
 // Answers people's questions and keeps them for the owner.
 function createQuestionDesk({ assistant }) {
@@ -145,16 +168,11 @@ function createQuestionDesk({ assistant }) {
     }
 
     if (!text) return;
-    const keyboard = result.text
-      ? new InlineKeyboard()
-        .text(tr(lang, "aiNotHelpful"), `ai:bad:${ctx.message.message_id}`)
-        .text(tr(lang, "backToMenu"), `ai:menu:${lang}`)
-      : menuButton(lang);
+    const message = result.text
+      ? aiMessage(lang, ctx.message.message_id, result.text, note)
+      : [text, { reply_markup: menuButton(lang) }];
     await Promise.all([
-      ctx.reply(result.text ? `${text}\n\n${tr(lang, "aiNote")}` : text, {
-        reply_markup: keyboard,
-        link_preview_options: { is_disabled: true }
-      }),
+      ctx.reply(...message),
       !delivered && outcome.notify && notifyOwner(ctx, outcome.notify, question, result.text)
     ]);
   }
@@ -173,7 +191,61 @@ function createQuestionDesk({ assistant }) {
     }
   }
 
+  // Returns false when the AI does not respond and the question should wait.
+  async function answerMissedRecord(api, { id, userId, lang, platform, question }) {
+    const result = await assistant.ask({ question, lang, platform, history: [], wishes: knownWishes() });
+    if (result.type === "unavailable") return false;
+    if (!isMissed(findRecord(id))) return true;
+
+    const outcome = OUTCOMES[result.type];
+    // Marked before sending: one lost answer is better than the same one twice.
+    updateRecords([id], item => Object.assign(
+      item,
+      { kind: outcome.kind, wish: result.wish, open: Boolean(outcome.open) },
+      result.text && { answer: result.text, answeredBy: "ai" }
+    ));
+    // The person already knows that the author has the question.
+    if (!result.text) return true;
+
+    const messageId = Number(id.split("-")[1]);
+    const [text, options] = aiMessage(lang, messageId, result.text, outcome.textKey && tr(lang, outcome.textKey));
+    try {
+      await api.sendMessage(userId, text, {
+        ...options,
+        reply_parameters: { message_id: messageId, allow_sending_without_reply: true },
+        disable_notification: true
+      });
+    } catch (error) {
+      console.error("Late answer was not delivered:", error.error_code || error.name);
+      updateRecords([id], item => { item.open = true; });
+    }
+    return true;
+  }
+
+  // Answers the questions that the AI has missed, oldest first. Returns false
+  // when some of them are left for another attempt.
+  async function answerMissed(api) {
+    if (!assistant.isEnabled()) return true;
+    if (!(await waitForRestore())) return false;
+    for (const record of listRecords().filter(isMissed).reverse()) {
+      if (!(await answerMissedRecord(api, record))) return false;
+    }
+    return true;
+  }
+
+  function scheduleMissed(api, attempt = 1) {
+    setTimeout(async () => {
+      const finished = await answerMissed(api).catch(error => {
+        console.error("Missed questions were not answered:", error.name);
+        return false;
+      });
+      if (!finished && attempt < MISSED_ATTEMPTS) scheduleMissed(api, attempt + 1);
+    }, attempt === 1 ? MISSED_FIRST_DELAY_MS : MISSED_RETRY_DELAY_MS).unref();
+  }
+
   function register(bot) {
+    scheduleMissed(bot.api);
+
     bot.callbackQuery(/^ai:bad:(\d{1,15})$/, async ctx => {
       const lang = langForContext(ctx);
       // The ID is built from the verified sender, so only own questions can be found.
@@ -211,7 +283,7 @@ function createQuestionDesk({ assistant }) {
     });
   }
 
-  return { register, ask, saveForOwner, isEnabled: () => assistant.isEnabled() };
+  return { register, ask, answerMissed, saveForOwner, isEnabled: () => assistant.isEnabled() };
 }
 
 module.exports = { createQuestionDesk };

@@ -21,6 +21,7 @@ const users = require("../src/data/users");
 const inbox = require("../src/data/inbox");
 const { trackRestore } = require("../src/data/restore");
 const { registerHandlers } = require("../src/bot/handlers");
+const { createQuestionDesk } = require("../src/bot/assistant");
 const { mainKeyboard } = require("../src/bot/ui");
 const { STRINGS } = require("../src/i18n");
 
@@ -327,6 +328,83 @@ test("words written to the author are never shown to the AI in other people's qu
   await bot.text("я Оля з 9-Б, додай темну тему");
   await bot.say("Як встановити?");
   assert.deepEqual(bot.asked[0].wishes, []);
+});
+
+// Questions asked while the AI was off, answered later without a new message.
+function laterDesk(result, { sendMessage } = {}) {
+  const sent = [];
+  const asked = [];
+  const desk = createQuestionDesk({
+    assistant: { isEnabled: () => true, ask: async request => { asked.push(request); return result; } }
+  });
+  const api = {
+    sendMessage: async (chatId, text, options) => {
+      if (sendMessage) await sendMessage();
+      sent.push({ chatId: String(chatId), text, options });
+    }
+  };
+  return { sent, asked, run: () => desk.answerMissed(api) };
+}
+
+test("a question that the AI missed is answered later, once and to the same message", async () => {
+  await createTestBot(ANSWER, { enabled: false }).say("Як встановити?");
+  assert.equal(inbox.listRecords()[0].answeredBy, "bot");
+
+  const later = laterDesk(ANSWER);
+  assert.equal(await later.run(), true);
+  assert.equal(await later.run(), true);
+  assert.deepEqual(later.asked.map(request => [request.question, request.lang]), [["Як встановити?", "uk"]]);
+  assert.equal(later.sent.length, 1);
+  const [{ chatId, text, options }] = later.sent;
+  assert.equal(chatId, "1");
+  assert.ok(text.startsWith(ANSWER.text));
+  assert.match(text, /Відповідає ШІ/);
+  assert.deepEqual(options.reply_parameters, { message_id: 1, allow_sending_without_reply: true });
+  assert.equal(options.disable_notification, true);
+  assert.ok(buttons(options).some(button => button.callback_data === "ai:bad:1"));
+  const [record] = inbox.listRecords();
+  assert.deepEqual([record.answer, record.answeredBy, record.open], [ANSWER.text, "ai", false]);
+});
+
+test("messages for the author and questions the owner has handled are not given to the AI", async () => {
+  const bot = createTestBot(ANSWER, { enabled: false });
+  await bot.tap("fb:write");
+  await bot.text("особисте повідомлення автору");
+  await bot.say("вже закрите");
+  inbox.updateRecords([inbox.listRecords().find(record => record.question === "вже закрите").id], record => { record.open = false; });
+  const later = laterDesk(ANSWER);
+  await later.run();
+  assert.deepEqual([later.asked, later.sent], [[], []]);
+});
+
+test("a missed question without an answer stays with the owner and bothers nobody", async () => {
+  await createTestBot(ANSWER, { enabled: false }).say("Складне питання");
+  const unavailable = laterDesk({ type: "unavailable", text: "", wish: "" });
+  assert.equal(await unavailable.run(), false, "to be tried again");
+
+  const unknown = laterDesk({ type: "unknown", text: "", wish: "" });
+  assert.equal(await unknown.run(), true);
+  await unknown.run();
+  assert.equal(unknown.asked.length, 1, "asked once, not after every restart");
+  assert.equal(unknown.sent.length, 0);
+  assert.equal(inbox.listRecords()[0].open, true);
+});
+
+test("a missed greeting is closed without a message", async () => {
+  await createTestBot(ANSWER, { enabled: false }).say("привіт");
+  const later = laterDesk({ type: "hello", text: "", wish: "" });
+  await later.run();
+  assert.equal(later.sent.length, 0);
+  assert.equal(inbox.listRecords()[0].open, false);
+});
+
+test("a late answer that cannot be delivered returns to the owner and is not repeated", async () => {
+  await createTestBot(ANSWER, { enabled: false }).say("Як встановити?");
+  const later = laterDesk(ANSWER, { sendMessage: async () => { throw Object.assign(new Error("Forbidden"), { error_code: 403 }); } });
+  await later.run();
+  await later.run();
+  assert.equal(later.asked.length, 1);
+  assert.equal(inbox.listRecords()[0].open, true);
 });
 
 test("the menu after an answer opens as a new message, so the answer stays readable", async () => {
