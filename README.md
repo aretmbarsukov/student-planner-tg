@@ -29,7 +29,7 @@ Create a `.env` file or set the environment variables directly:
 | `WEBAPP_URL` | no on Render/Railway | Public HTTPS origin of this server, **without** a trailing slash. The app is served at `/`. On Render it is read from `RENDER_EXTERNAL_URL`; on Railway from `RAILWAY_PUBLIC_DOMAIN`. |
 | `WEBHOOK_SECRET` | recommended | Random 32+ byte secret used to authenticate Telegram webhook updates (`secret_token`). Render generates one from `render.yaml`. If unset, the server generates an ephemeral secret and re-registers the webhook on every start. |
 | `ADMIN_USERNAME` | no | Owner's Telegram username, with or without `@`; only this account sees admin/testing tools. |
-| `ADMIN_IDS` | no | Optional comma-separated numeric Telegram user IDs for the owner account. |
+| `ADMIN_IDS` | recommended | Comma-separated numeric Telegram user IDs for the owner account. The first ID also receives the saved user list (see [User list](#user-list)); without it the list is lost on every restart of a free host. |
 | `GITHUB_REPO` | no | Repository slug (`owner/repo`) used to fetch the `latest-apk` release asset. |
 | `GITHUB_TOKEN` | for private APK releases | Token with read access to the APK release in `GITHUB_REPO`. A local `StudentPlanner.apk` is used as fallback. |
 | `TRUST_PROXY` | no (default `1`) | Number of trusted reverse-proxy hops for client IP detection. Set `false` only when Node is exposed directly, otherwise clients can spoof `X-Forwarded-For` and bypass IP rate limits. |
@@ -105,6 +105,17 @@ Template (template.js)
 - verifies Telegram Mini App `initData` with HMAC-SHA256,
 - keeps an ignored local `data/users.json` for user counts and owner-only admin exports (`.xlsx` via `/export_excel`, CSV via `/export_csv`, or raw JSON).
 
+### User list
+
+Everyone who writes to the bot or opens the Mini App is stored by Telegram ID in `data/users.json`:
+name, username, platform, first and last visit, number of visits and generated planners. A new visit
+is counted after 30 minutes without activity. `/admin` shows the list, most recent first.
+
+Free hosts wipe the disk on restart, so the bot also keeps the file in one silent **pinned message**
+in the private chat with the first `ADMIN_IDS` user, and merges it back after each start. That user
+must have opened the bot once. Do not delete or unpin the message, and do not pin others in that chat.
+If the saved copy cannot be loaded, it is never overwritten; the bot keeps working and tries again.
+
 The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.
 
 ### Publishing an app update
@@ -159,6 +170,7 @@ src/bot/           grammY bot: handlers, UI texts/keyboards, delivery actions
 src/schedule/      Timetable helpers, normalization, AI prompt, script builder
 src/export/        CSV / XLSX admin exports
 src/security/      initData verification, admin checks, rate limits
+src/services/      APK releases, user list backup in Telegram
 src/data/          JSON storage for users and share presets
 src/web/           HTTP routes and the /import page
 public/index.html  Telegram Mini App markup
@@ -226,7 +238,8 @@ Key runtime protections:
   are size-limited and clamped.
 - Public endpoints are rate-limited; share links use 128-bit IDs, expire after
   7 days, and are served with `no-store`.
-- `data/` (users and presets) is git-ignored and contains personal data.
+- `data/` (users and presets) is git-ignored and contains personal data. The
+  saved user list is sent only to the owner's private chat.
 
 Before release, run the checks in `AGENTS.md` §12 (`npm audit`, Gitleaks,
 Trivy, Semgrep). Do not commit `.env`, keystores, APKs, or `data/`.

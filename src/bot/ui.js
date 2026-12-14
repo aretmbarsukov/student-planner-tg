@@ -4,7 +4,7 @@ const { InlineKeyboard } = require("grammy");
 const { WEBAPP_URL } = require("../config");
 const { tr, detectLang } = require("../i18n");
 const { escapeHtml } = require("../utils/strings");
-const { readUsers, userMetrics, userLanguages, userPlatforms } = require("../data/users");
+const { readUsers, userMetrics, visitCount, userLanguages, userPlatforms } = require("../data/users");
 const { isAdmin } = require("../security/admin");
 const { buildAiPrompt } = require("../schedule/prompt");
 const { apkDownloadKeyboard } = require("../services/apk");
@@ -141,12 +141,28 @@ async function sendPrompt(api, chatId, lang, messageId = null) {
   return sendBotMenuMessage(api, chatId, html, options);
 }
 
-function adminDashboardMessages() {
-  const { total, activeToday, ios, android, users } = userMetrics();
-  const lines = users.map(user => {
+// Relative time needs no time zone, unlike a clock time on a UTC server.
+function formatAgo(value, nowMs) {
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) return "—";
+  const minutes = Math.floor((nowMs - time) / 60000);
+  if (minutes < 1) return "щойно";
+  if (minutes < 60) return `${minutes} хв тому`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} год тому`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "вчора" : `${days} дн. тому`;
+}
+
+function adminDashboardMessages(metrics = userMetrics(), nowMs = Date.now()) {
+  const { total, activeToday, ios, android, users } = metrics;
+  const recentFirst = [...users].sort(
+    (a, b) => (Date.parse(b.lastSeen) || 0) - (Date.parse(a.lastSeen) || 0)
+  );
+  const lines = recentFirst.map(user => {
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || "—";
     const username = user.username ? `@${escapeHtml(user.username)}` : "—";
-    return `• ${username} · ${escapeHtml(name)} · ${user.platform} · ${user.lang} · ${Number(user.configsGenerated) || 0}`;
+    return `• ${username} · ${escapeHtml(name)} · ${user.platform} · входів: ${visitCount(user)} · ${formatAgo(user.lastSeen, nowMs)}`;
   });
   const messages = [`<b>👑 Admin · тестування</b>\n\nУсього користувачів: ${total}\nАктивні сьогодні: ${activeToday}\niOS: ${ios} · Android: ${android}\n\n${lines.length ? "Користувачі:" : "Користувачів ще немає."}`];
   let chunk = "";

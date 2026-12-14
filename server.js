@@ -6,6 +6,7 @@
  *  - bot/                 grammY bot: handlers, UI texts, delivery
  *  - web/                 Express routes and the /import page
  *  - data/                JSON storage for users and share presets
+ *  - services/            APK releases, user list backup in Telegram
  *  - schedule/            timetable normalization and script generation
  *  - export/              CSV / XLSX admin exports
  *  - security/            initData verification, admin checks, rate limits
@@ -23,13 +24,41 @@ const {
 } = require("./src/config");
 const { createBot } = require("./src/bot");
 const { createApp } = require("./src/app");
+const { createUsersBackup } = require("./src/services/usersBackup");
 const { tr } = require("./src/i18n");
 
 const bot = createBot();
 const app = createApp({ bot });
 const WEBHOOK_ENABLED = Boolean(bot && WEBAPP_URL);
+const SHUTDOWN_TIMEOUT_MS = 10000;
+
+// Keeps the user list across restarts. The first ADMIN_IDS entry is the owner
+// whose private chat holds the saved copy.
+function startUsersBackup() {
+  const [ownerId] = ADMIN_IDS;
+  if (!ownerId) {
+    console.warn("⚠️  ADMIN_IDS is not set — the user list will be lost when the server restarts.");
+    return;
+  }
+  const backup = createUsersBackup({
+    api: bot.api,
+    ownerId: Number(ownerId),
+    botId: Number(BOT_TOKEN.split(":")[0])
+  });
+  // Not awaited: the bot must answer even while Telegram is slow to return the list.
+  backup.start();
+
+  const shutdown = async () => {
+    const timeout = new Promise(resolve => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS));
+    await Promise.race([backup.flush(), timeout]);
+    process.exit(0);
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
+}
 
 if (require.main === module) {
+  if (bot) startUsersBackup();
   app.listen(PORT, "0.0.0.0", async () => {
     console.log(`🌐 Mini App + API: http://localhost:${PORT}`);
     if (!WEBAPP_URL) {

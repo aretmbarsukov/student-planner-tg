@@ -1,6 +1,6 @@
 "use strict";
 
-const { readUsers } = require("../data/users");
+const { readUsers, visitCount } = require("../data/users");
 
 const CSV_HEADER = [
   "Telegram ID",
@@ -11,7 +11,8 @@ const CSV_HEADER = [
   "Platform",
   "First seen (UTC)",
   "Last seen (UTC)",
-  "Configs generated"
+  "Configs generated",
+  "Visits"
 ];
 
 function csvTimestamp(value) {
@@ -30,7 +31,8 @@ function userRow(user) {
     user.platform || "",
     csvTimestamp(user.firstSeen),
     csvTimestamp(user.lastSeen),
-    Number(user.configsGenerated) || 0
+    Number(user.configsGenerated) || 0,
+    visitCount(user)
   ];
 }
 

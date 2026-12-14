@@ -6,6 +6,8 @@ const { boundedString } = require("../utils/strings");
 const { BoundedMap } = require("../utils/boundedMap");
 
 const MAX_CACHED_USERS = 10000;
+// Activity after this much silence is a new visit; anything sooner is the same one.
+const VISIT_GAP_MS = 30 * 60 * 1000;
 
 // Per-process caches. They are intentionally in-memory: the JSON store is the
 // source of truth, these maps only avoid re-reading it on every update. They
@@ -13,6 +15,13 @@ const MAX_CACHED_USERS = 10000;
 // an evicted entry is simply re-read from the store on the next lookup.
 const userLanguages = new BoundedMap(MAX_CACHED_USERS);
 const userPlatforms = new BoundedMap(MAX_CACHED_USERS);
+
+let changeListener = null;
+
+// The backup service subscribes here to learn that the list needs saving.
+function onUsersChanged(listener) {
+  changeListener = listener;
+}
 
 function readUsers() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -26,7 +35,7 @@ function readUsers() {
   }
 }
 
-function writeUsers(users) {
+function saveUsersFile(users) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temporaryPath = `${USERS_PATH}.tmp`;
   fs.writeFileSync(temporaryPath, `${JSON.stringify(users, null, 2)}\n`, {
@@ -36,11 +45,31 @@ function writeUsers(users) {
   fs.renameSync(temporaryPath, USERS_PATH);
 }
 
-function trackUser(user, lang, platform) {
-  if (!user || user.id === undefined || user.id === null) return null;
+function writeUsers(users) {
+  saveUsersFile(users);
+  if (changeListener) changeListener();
+}
+
+function counter(value) {
+  const number = Math.floor(Number(value));
+  return Number.isSafeInteger(number) && number > 0 ? number : 0;
+}
+
+// Records saved before visits were counted have no counter: they came at least once.
+function visitCount(record) {
+  return counter(record.visits) || 1;
+}
+
+function isNewVisit(previousSeen, seenMs) {
+  return !(seenMs - Date.parse(previousSeen) < VISIT_GAP_MS);
+}
+
+function trackUser(user, lang, platform, nowMs = Date.now()) {
+  // Telegram reports the bot itself as the author of its "pinned a message" notice.
+  if (!user || user.id === undefined || user.id === null || user.is_bot) return null;
   const id = String(user.id);
   const users = readUsers();
-  const now = new Date().toISOString();
+  const now = new Date(nowMs).toISOString();
   let record = users.find(item => String(item.id) === id);
   if (!record) {
     record = {
@@ -52,9 +81,12 @@ function trackUser(user, lang, platform) {
       platform: "ios",
       firstSeen: now,
       lastSeen: now,
-      configsGenerated: 0
+      configsGenerated: 0,
+      visits: 1
     };
     users.push(record);
+  } else {
+    record.visits = visitCount(record) + (isNewVisit(record.lastSeen, nowMs) ? 1 : 0);
   }
   record.username = boundedString(user.username || record.username || "", 64).replace(/^@/, "");
   record.firstName = boundedString(user.first_name || user.firstName || record.firstName || "", 128);
@@ -75,6 +107,75 @@ function incrementGeneratedCount(userId) {
   writeUsers(users);
 }
 
+function validTimestamp(value, fallback) {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? fallback : new Date(time).toISOString();
+}
+
+function sanitizeRecord(raw) {
+  if (!raw || typeof raw !== "object" || !/^\d{1,20}$/.test(String(raw.id))) return null;
+  const lastSeen = validTimestamp(raw.lastSeen, new Date(0).toISOString());
+  return {
+    id: String(raw.id),
+    username: boundedString(raw.username, 64),
+    firstName: boundedString(raw.firstName, 128),
+    lastName: boundedString(raw.lastName, 128),
+    lang: LANGS.includes(raw.lang) ? raw.lang : "en",
+    platform: raw.platform === "android" ? "android" : "ios",
+    firstSeen: validTimestamp(raw.firstSeen, lastSeen),
+    lastSeen,
+    configsGenerated: counter(raw.configsGenerated),
+    visits: visitCount(raw)
+  };
+}
+
+function mergeRecords(saved, current) {
+  const continued = Date.parse(current.firstSeen) <= Date.parse(saved.lastSeen);
+  const newer = Date.parse(current.lastSeen) >= Date.parse(saved.lastSeen) ? current : saved;
+  let visits;
+  let configsGenerated;
+  if (continued) {
+    // The local file survived the restart, so both copies count the same visits.
+    visits = Math.max(visitCount(saved), visitCount(current));
+    configsGenerated = Math.max(counter(saved.configsGenerated), counter(current.configsGenerated));
+  } else {
+    const sameVisit = !isNewVisit(saved.lastSeen, Date.parse(current.firstSeen));
+    visits = visitCount(saved) + visitCount(current) - (sameVisit ? 1 : 0);
+    configsGenerated = counter(saved.configsGenerated) + counter(current.configsGenerated);
+  }
+  return {
+    ...newer,
+    // "ios" is only the default until the saved list is loaded; Android is always a real choice.
+    platform: current.platform === "android" ? "android" : saved.platform,
+    firstSeen: continued && Date.parse(current.firstSeen) < Date.parse(saved.firstSeen)
+      ? current.firstSeen
+      : saved.firstSeen,
+    configsGenerated,
+    visits
+  };
+}
+
+// Merge a saved copy of the list into the local one by Telegram ID. Does not
+// notify the change listener: the result is what the saved copy already holds,
+// plus local visits that have notified it themselves.
+function restoreUsers(savedUsers) {
+  if (!Array.isArray(savedUsers)) throw new Error("Saved user list is invalid");
+  const merged = new Map();
+  for (const raw of savedUsers) {
+    const record = sanitizeRecord(raw);
+    if (record) merged.set(record.id, record);
+  }
+  for (const current of readUsers()) {
+    const id = String(current.id);
+    const saved = merged.get(id);
+    const record = saved ? mergeRecords(saved, current) : current;
+    merged.set(id, record);
+    if (userPlatforms.has(Number(id))) userPlatforms.set(Number(id), record.platform);
+  }
+  saveUsersFile([...merged.values()]);
+  return merged.size;
+}
+
 function userMetrics() {
   const users = readUsers();
   const today = new Date().toISOString().slice(0, 10);
@@ -92,6 +193,9 @@ module.exports = {
   writeUsers,
   trackUser,
   incrementGeneratedCount,
+  restoreUsers,
+  onUsersChanged,
+  visitCount,
   userMetrics,
   userLanguages,
   userPlatforms
