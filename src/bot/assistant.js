@@ -107,7 +107,7 @@ function createQuestionDesk({ assistant }) {
       : questionLimits.some(limit => limit.isLimited(userId)) ? "aiLimit" : null;
     if (refusal) {
       if (delivered) saveForOwner(ctx, "question", question);
-      await ctx.reply(tr(lang, delivered ? "feedbackThanks" : refusal), { reply_markup: menuButton(lang) });
+      else await ctx.reply(tr(lang, refusal), { reply_markup: menuButton(lang) });
       return;
     }
     for (const limit of questionLimits) limit.record(userId);
@@ -120,20 +120,23 @@ function createQuestionDesk({ assistant }) {
       history: history.map(item => ({ question: item.question, answer: item.answer })),
       wishes: knownWishes()
     };
+    // Someone who answered the feedback question does not expect a reply.
+    const onWait = ms => {
+      if (!delivered) ctx.reply(tr(lang, "aiWait", Math.ceil(ms / 1000))).catch(() => {});
+    };
     const result = assistant.isEnabled()
-      ? await whileTyping(ctx, () => assistant.ask(request))
+      ? await whileTyping(ctx, () => assistant.ask(request, { onWait }))
       : { type: "unavailable", text: "", wish: "" };
     const outcome = OUTCOMES[result.type];
 
-    // A person who answered the feedback question is thanked instead of being
-    // told that the message was passed on: the owner already has it.
-    const note = delivered ? null : outcome.textKey && tr(lang, outcome.textKey);
-    const text = [delivered && tr(lang, "feedbackThanks"), result.text, note].filter(Boolean).join("\n\n");
+    // Delivered feedback has been thanked for and passed on already.
+    const note = !delivered && outcome.textKey && tr(lang, outcome.textKey);
+    const text = [result.text, note].filter(Boolean).join("\n\n");
     save(ctx, {
       kind: outcome.kind,
       question,
       answer: result.text || text,
-      answeredBy: result.text ? "ai" : "bot",
+      answeredBy: result.text ? "ai" : text && "bot",
       wish: result.wish,
       open: Boolean(outcome.open)
     });
@@ -141,6 +144,7 @@ function createQuestionDesk({ assistant }) {
       memory.set(userId, [...history, { question, answer: result.text, at: Date.now() }].slice(-MEMORY_SIZE));
     }
 
+    if (!text) return;
     const keyboard = result.text
       ? new InlineKeyboard()
         .text(tr(lang, "aiNotHelpful"), `ai:bad:${ctx.message.message_id}`)

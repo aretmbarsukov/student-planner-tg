@@ -29,10 +29,8 @@ const ADMIN_IDS = new Set(
 );
 // The owner's private chat receives the saved user list, reports and feedback.
 const [OWNER_ID = null] = ADMIN_IDS;
-// AI answers are off until all three are set.
-const CLOUDFLARE_ACCOUNT_ID = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
-const CLOUDFLARE_API_TOKEN = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
-const AI_MODEL = (process.env.AI_MODEL || "").trim();
+// AI answers need no key. "off" sends all questions to the owner instead.
+const AI_ASSISTANT_ENABLED = (process.env.AI_ASSISTANT || "on").trim().toLowerCase() !== "off";
 const GITHUB_REPO = (process.env.GITHUB_REPO || "aretmbarsukov/student-planner-tg").trim();
 const APK_URL = GITHUB_REPO
   ? `https://github.com/${GITHUB_REPO}/releases/download/latest-apk/StudentPlanner.apk`
@@ -68,9 +66,7 @@ module.exports = {
   ADMIN_USERNAME,
   ADMIN_IDS,
   OWNER_ID,
-  CLOUDFLARE_ACCOUNT_ID,
-  CLOUDFLARE_API_TOKEN,
-  AI_MODEL,
+  AI_ASSISTANT_ENABLED,
   GITHUB_REPO,
   APK_URL,
   APK_PATH,

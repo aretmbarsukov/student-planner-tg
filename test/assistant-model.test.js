@@ -9,25 +9,24 @@ const NOON = Date.parse("2026-12-14T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const silent = { log() {}, warn() {}, error() {} };
 
-const chatReply = content => ({ result: { choices: [{ message: { role: "assistant", content } }] }, success: true });
+const chatReply = content => ({ choices: [{ message: { role: "assistant", content } }] });
 const jsonReply = value => chatReply(JSON.stringify(value));
 
+// Time is simulated: waiting moves the clock instead of the test.
 function setup(replies, options = {}) {
   const requests = [];
   const state = { now: NOON };
   const queue = [].concat(replies);
   const assistant = createAssistant({
-    accountId: "a".repeat(32),
-    apiToken: "test-token",
-    model: "@cf/test/model",
-    baseDelayMs: 0,
+    enabled: true,
     now: () => state.now,
+    sleep: async ms => { state.now += ms; },
     logger: silent,
     fetchImpl: async (url, request) => {
-      requests.push({ url, headers: request.headers, body: JSON.parse(request.body) });
+      requests.push({ url, at: state.now, headers: request.headers, body: JSON.parse(request.body) });
       const reply = queue.length > 1 ? queue.shift() : queue[0];
       if (reply instanceof Error) throw reply;
-      if (reply.status) return new Response(JSON.stringify(reply.body || {}), { status: reply.status });
+      if (reply.status) return new Response("{}", { status: reply.status, headers: reply.headers });
       return new Response(JSON.stringify(reply), { status: 200 });
     },
     ...options
@@ -42,8 +41,8 @@ test("a well-formed answer with real sections is passed on", async () => {
   const { assistant, requests } = setup(jsonReply({ type: "answer", text: "Відкрий APK.", sections: [8] }));
   assert.deepEqual(await ask(assistant), { type: "answer", text: "Відкрий APK.", wish: "" });
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, `https://api.cloudflare.com/client/v4/accounts/${"a".repeat(32)}/ai/run/@cf/test/model`);
-  assert.equal(requests[0].headers.Authorization, "Bearer test-token");
+  assert.equal(requests[0].url, "https://text.pollinations.ai/openai");
+  assert.equal(requests[0].headers.Authorization, undefined, "the service needs no key");
 });
 
 test("the model receives the rules, the whole knowledge base and the question as data", async () => {
@@ -72,11 +71,6 @@ test("JSON wrapped in reasoning or a code block is still read", async () => {
     const { assistant } = setup(chatReply(content));
     assert.equal((await ask(assistant)).text, "Так", content);
   }
-});
-
-test("the older reply format is read too", async () => {
-  const { assistant } = setup({ result: { response: '{"type":"answer","text":"Так","sections":[1]}' }, success: true });
-  assert.equal((await ask(assistant)).type, "answer");
 });
 
 test("an answer that cannot be checked becomes unknown", async () => {
@@ -147,7 +141,7 @@ test("a temporary failure is retried once and then reported as unavailable", asy
   const recovered = setup([{ status: 503 }, jsonReply({ type: "answer", text: "Так", sections: [1] })]);
   assert.equal((await ask(recovered.assistant)).type, "answer");
 
-  for (const failure of [{ status: 500 }, { status: 429 }, new Error("socket closed")]) {
+  for (const failure of [{ status: 500 }, { status: 402 }, { status: 429 }, new Error("socket closed")]) {
     const { assistant, requests } = setup(failure);
     assert.deepEqual(await ask(assistant), { type: "unavailable", text: "", wish: "" });
     assert.equal(requests.length, 2);
@@ -155,23 +149,56 @@ test("a temporary failure is retried once and then reported as unavailable", asy
 });
 
 test("a refused request is not repeated and never throws", async () => {
-  for (const status of [400, 401, 403, 404, 410]) {
+  for (const status of [400, 401, 403, 404, 410, 413]) {
     const { assistant, requests } = setup({ status });
     assert.equal((await ask(assistant)).type, "unavailable");
     assert.equal(requests.length, 1);
   }
 });
 
-test("after the free daily quota is spent nothing is sent until the next UTC day", async () => {
-  const { assistant, requests, state } = setup({ status: 429, body: { errors: [{ code: 3036 }], success: false } });
-  await ask(assistant);
-  const spent = requests.length;
-  assert.equal((await ask(assistant)).type, "unavailable");
-  assert.equal(requests.length, spent);
+test("requests go one by one, at least 45 seconds apart", async () => {
+  const { assistant, requests } = setup(jsonReply({ type: "hello" }));
+  const results = await Promise.all([ask(assistant), ask(assistant), ask(assistant)]);
+  assert.deepEqual(results.map(result => result.type), ["hello", "hello", "hello"]);
+  for (let i = 1; i < requests.length; i++) assert.ok(requests[i].at - requests[i - 1].at >= 45000);
+});
 
-  state.now = NOON + DAY;
-  await ask(assistant);
-  assert.ok(requests.length > spent);
+test("a person is told about a long wait, but not about a short one", async () => {
+  const { assistant, state } = setup(jsonReply({ type: "hello" }));
+  const waits = [];
+  const onWait = ms => waits.push(ms);
+  const question = { question: "?", lang: "uk", platform: "ios" };
+  await assistant.ask(question, { onWait });
+  assert.deepEqual(waits, []);
+  await assistant.ask(question, { onWait });
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0] > 30000 && waits[0] < 60000);
+  state.now += 40000;
+  await assistant.ask(question, { onWait });
+  assert.equal(waits.length, 1);
+});
+
+test("when too many people ask at once, the last ones are not kept waiting", async () => {
+  const { assistant, requests } = setup(jsonReply({ type: "hello" }));
+  const results = await Promise.all(Array.from({ length: 6 }, () => ask(assistant)));
+  assert.deepEqual(results.map(result => result.type), ["hello", "hello", "hello", "unavailable", "unavailable", "unavailable"]);
+  assert.equal(requests.length, 3);
+});
+
+test("a busy service is asked again when it allows", async () => {
+  const { assistant, requests } = setup([{ status: 402, headers: { "Retry-After": "20" } }, jsonReply({ type: "hello" })]);
+  assert.equal((await ask(assistant)).type, "hello");
+  assert.ok(requests[1].at - requests[0].at >= 20000);
+});
+
+test("after the daily limit nothing is sent until the service allows", async () => {
+  const hours = 5 * 60 * 60;
+  const { assistant, requests, state } = setup([{ status: 402, headers: { "Retry-After": String(hours) } }, jsonReply({ type: "hello" })]);
+  assert.equal((await ask(assistant)).type, "unavailable");
+  assert.equal((await ask(assistant)).type, "unavailable");
+  assert.equal(requests.length, 1);
+  state.now = NOON + hours * 1000 + 1000;
+  assert.equal((await ask(assistant)).type, "hello");
 });
 
 test("the number of questions per UTC day is capped", async () => {
@@ -184,29 +211,40 @@ test("the number of questions per UTC day is capped", async () => {
   assert.equal((await ask(assistant)).type, "hello");
 });
 
-test("without a valid account, token or model the assistant is off and sends nothing", async () => {
-  for (const missing of [{ accountId: "" }, { apiToken: "" }, { model: "" }, { accountId: "../../x" }, { model: "@cf/../../x" }]) {
-    const { assistant, requests } = setup(jsonReply({ type: "hello" }), missing);
-    assert.equal(assistant.isEnabled(), false, JSON.stringify(missing));
-    assert.equal((await ask(assistant)).type, "unavailable");
-    assert.equal(requests.length, 0);
-  }
-  assert.equal(setup(jsonReply({ type: "hello" })).assistant.isEnabled(), true);
+test("the assistant can be switched off and then sends nothing", async () => {
+  const { assistant, requests } = setup(jsonReply({ type: "hello" }), { enabled: false });
+  assert.equal(assistant.isEnabled(), false);
+  assert.equal((await ask(assistant)).type, "unavailable");
+  assert.equal(requests.length, 0);
 });
 
-test("neither the token nor the question gets into the log", async () => {
+test("the request always fits the 16,000 characters that the service accepts", async () => {
+  const { assistant, requests } = setup(jsonReply({ type: "hello" }));
+  const long = { question: "п".repeat(1000), answer: "в".repeat(1500) };
+  await ask(assistant, {
+    question: "я".repeat(1000),
+    history: [long, long],
+    wishes: Array.from({ length: 100 }, (_, i) => `Побажання ${i} ${"я".repeat(60)}`)
+  });
+  await ask(assistant, { question: "А на айфоні?", history: [{ question: "перше", answer: "давнє" }, long] });
+  for (const { body } of requests) {
+    assert.ok(body.messages.reduce((total, message) => total + message.content.length, 0) <= 16000);
+  }
+  const { recent } = JSON.parse(requests[1].body.messages[1].content);
+  assert.match(recent.at(-1).question, /^ппп/, "the latest exchange matters most");
+});
+
+test("the question never gets into the log", async () => {
   const lines = [];
   const logger = { log: (...args) => lines.push(args), warn: (...args) => lines.push(args), error: (...args) => lines.push(args) };
-  for (const failure of [{ status: 401 }, { status: 500 }, new Error("test-token Секретне питання"), chatReply("Секретне питання")]) {
+  for (const failure of [{ status: 401 }, { status: 500 }, new Error("Секретне питання"), chatReply("Секретне питання")]) {
     await ask(setup(failure, { logger }).assistant, { question: "Секретне питання" });
   }
-  assert.doesNotMatch(JSON.stringify(lines), /test-token|Секретне/);
+  assert.doesNotMatch(JSON.stringify(lines), /Секретне/);
   assert.ok(lines.length > 0);
 });
 
-test("the knowledge base stays within the size that fits the free quota", () => {
-  // About 3 characters per token for this mix of English and Cyrillic.
-  assert.ok(KNOWLEDGE.length < 24000);
+test("the sections of the knowledge base are numbered in order", () => {
   const numbers = [...KNOWLEDGE.matchAll(/^## (\d+)\./gm)].map(match => Number(match[1]));
   assert.deepEqual(numbers, numbers.map((_, index) => index + 1));
 });

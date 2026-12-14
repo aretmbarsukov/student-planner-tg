@@ -40,7 +40,7 @@ async function waitFor(check) {
   return assert.fail("condition was not met in time");
 }
 
-function createTestBot(result = ANSWER, { enabled = true } = {}) {
+function createTestBot(result = ANSWER, { enabled = true, waitMs = 0 } = {}) {
   const calls = [];
   const asked = [];
   const bot = new Bot("123:TEST", {
@@ -52,8 +52,9 @@ function createTestBot(result = ANSWER, { enabled = true } = {}) {
   });
   const assistant = {
     isEnabled: () => enabled,
-    ask: async request => {
+    ask: async (request, { onWait }) => {
       asked.push(request);
+      if (waitMs) onWait(waitMs);
       return typeof result === "function" ? result(request) : result;
     }
   };
@@ -119,6 +120,14 @@ test("a slow AI does not hold the Telegram update", async () => {
   release();
   await waitFor(() => bot.toUser().length === 1);
   assert.ok(bot.calls.some(call => call.method === "sendChatAction" && call.payload.action === "typing"));
+});
+
+test("a person who has to wait for the AI is told how long", async () => {
+  const bot = createTestBot(ANSWER, { waitMs: 46000 });
+  await bot.text("Як встановити?");
+  await waitFor(() => bot.toUser().length === 2);
+  assert.match(bot.toUser()[0].text, /відповім.* 46 с/i);
+  assert.ok(bot.toUser()[1].text.startsWith(ANSWER.text));
 });
 
 test("a repeated Telegram update is answered once", async () => {
@@ -275,9 +284,11 @@ const askedUser = () => users.writeUsers([{
 
 test("an answer to the feedback question goes to the owner and, if it is a question, is answered too", async () => {
   askedUser();
-  const bot = createTestBot();
-  const reply = await bot.say("Все добре, а як додати завдання?");
-  assert.match(reply.text, /^Дякую[\s\S]*Відкрий <APK>/);
+  const bot = createTestBot(ANSWER, { waitMs: 46000 });
+  await bot.text("Все добре, а як додати завдання?");
+  await waitFor(() => bot.toUser().length === 2);
+  assert.equal(bot.toUser()[0].text, STRINGS.uk.feedbackThanks, "thanked at once, without waiting for the AI");
+  assert.ok(bot.toUser()[1].text.startsWith(ANSWER.text));
   assert.equal(bot.toOwner().length, 1);
   assert.match(bot.toOwner()[0].text, /Відповідь на питання/);
   assert.equal(inbox.listRecords().length, 1);
@@ -288,9 +299,10 @@ test("feedback without a question is thanked once and the owner hears about it o
     for (const name of fs.readdirSync(tempDir)) fs.rmSync(path.join(tempDir, name), { force: true });
     askedUser();
     const bot = createTestBot({ type, text: "", wish: "Темна тема" });
-    assert.equal((await bot.say("додай темну тему")).text, STRINGS.uk.feedbackThanks, type);
+    await bot.text("додай темну тему");
+    await waitFor(() => inbox.listRecords().length === 1);
+    assert.deepEqual(bot.toUser().map(message => message.text), [STRINGS.uk.feedbackThanks], type);
     assert.equal(bot.toOwner().length, 1);
-    assert.equal(inbox.listRecords().length, 1);
   }
 });
 
@@ -337,10 +349,10 @@ test("only the owner sees the inbox button", () => {
 test("help honestly says who answers and how long questions are stored", async () => {
   const on = createTestBot();
   await on.text("/help");
-  assert.match(on.toUser().at(-1).text, /ШІ[\s\S]*Cloudflare[\s\S]*90 днів/);
+  assert.match(on.toUser().at(-1).text, /ШІ[\s\S]*Pollinations[\s\S]*90 днів[\s\S]*16 років/);
   const off = createTestBot(ANSWER, { enabled: false });
   await off.text("/help");
-  assert.doesNotMatch(off.toUser().at(-1).text, /Cloudflare/);
+  assert.doesNotMatch(off.toUser().at(-1).text, /Pollinations/);
   assert.match(off.toUser().at(-1).text, /автор[\s\S]*90 днів/);
 });
 

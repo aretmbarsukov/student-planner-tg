@@ -104,13 +104,12 @@ function registerFeedbackHandlers(bot, desk) {
       return reply("feedbackFailed");
     }
     setPending(ctx.from.id, null);
-    if (kind === "reply") {
-      // It may also be a question. Not awaited: the AI is slower than a webhook may be.
-      desk.ask(ctx, text, { delivered: true });
-      return undefined;
-    }
-    desk.saveForOwner(ctx, INBOX_KINDS[kind], text);
-    return reply("feedbackThanks");
+    await reply("feedbackThanks");
+    // An answer to the bot's question may be a question too. Not awaited: the AI
+    // is slower than a webhook may be.
+    if (kind === "reply") desk.ask(ctx, text, { delivered: true });
+    else desk.saveForOwner(ctx, INBOX_KINDS[kind], text);
+    return undefined;
   });
 }
 

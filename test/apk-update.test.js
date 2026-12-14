@@ -191,7 +191,7 @@ test("tapping the button answers at once and starts the update", async t => {
     callbackQuery: (trigger, handler) => callbacks.set(trigger, handler),
     api: { setMyCommands: async () => {} }
   };
-  require("../src/bot/handlers").registerHandlers(bot);
+  require("../src/bot/handlers").registerHandlers(bot, { assistant: { isEnabled: () => false } });
   const answers = [];
   const finished = new Promise(resolve => {
     const ctx = fakeContext(6008, { sendDocument: async () => resolve(true) });

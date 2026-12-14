@@ -68,7 +68,7 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 
 ## 9. Android problems
 - «Install the app» / «Встановіть застосунок» / «Установите приложение» appears when opening the import link or the json file: the app itself is not installed yet. Install StudentPlanner.apk first (section 8), then open the link again.
-- A warning about an unknown app: normal for apps outside Google Play. Choose «More details» → «Install anyway», or allow this source.
+- A warning about an unknown app: normal for apps outside Google Play. Choose «Докладніше» → «Усе одно встановити» / «Подробнее» → «Всё равно установить» / «More details» → «Install anyway», or allow this source.
 - «App not installed» / «Застосунок не встановлено»: check free space and Android version (8.0+), download the APK again in the browser.
 - The link does not work or is expired: links live up to 7 days and may stop earlier after a server restart. Create the widget in the bot again or import StudentPlanner-config.json.
 - The json file does not open: in the app open «Дизайн» / «Дизайн» / «Design» → import from file, or copy the JSON and import from clipboard.
@@ -97,7 +97,7 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 ## 12. Privacy and safety
 - The timetable, tasks and grades are stored on the phone. The bot does not see tasks, grades or attendance added on the phone.
 - The bot keeps the Telegram name, username, language, phone type and visit times, and questions and answers for up to 90 days, so that the author can help. An import file for Android stays on the server up to 7 days.
-- These answers are written by AI (Cloudflare Workers AI). It receives the text of the questions, the language and the phone type, without the name or username. Do not send passwords or personal data.
+- These answers are written by AI (the service Pollinations.ai, for people aged 16+). It receives the text of the questions, the language and the phone type, without the name or username. Do not send passwords or personal data. «💬 Написати автору» works without AI.
 - The APK asks only for internet, start after reboot and installing its own updates. No access to contacts, camera or location.
 
 ## 13. What does NOT exist

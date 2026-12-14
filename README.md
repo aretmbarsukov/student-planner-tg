@@ -30,8 +30,7 @@ Create a `.env` file or set the environment variables directly:
 | `WEBHOOK_SECRET` | recommended | Random 32+ byte secret used to authenticate Telegram webhook updates (`secret_token`). Render generates one from `render.yaml`. If unset, the server generates an ephemeral secret and re-registers the webhook on every start. |
 | `ADMIN_USERNAME` | no | Owner's Telegram username, with or without `@`; only this account sees admin/testing tools. |
 | `ADMIN_IDS` | recommended | Comma-separated numeric Telegram user IDs for the owner account. The first ID also receives the saved user list (see [User list](#user-list)); without it the list is lost on every restart of a free host. |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | for AI answers | Cloudflare account ID and an API token with the Workers AI Read and Edit permissions. |
-| `AI_MODEL` | for AI answers | Workers AI model, e.g. `@cf/author/model-name`. Choose it with `node scripts/check-assistant.js` (see [Questions and the AI assistant](#questions-and-the-ai-assistant)). |
+| `AI_ASSISTANT` | no (default `on`) | `off` switches AI answers off, all questions then go to the owner (see [Questions and the AI assistant](#questions-and-the-ai-assistant)). |
 | `GITHUB_REPO` | no | Repository slug (`owner/repo`) used to fetch the `latest-apk` release asset. |
 | `GITHUB_TOKEN` | for private APK releases | Token with read access to the APK release in `GITHUB_REPO`. A local `StudentPlanner.apk` is used as fallback. |
 | `TRUST_PROXY` | no (default `1`) | Number of trusted reverse-proxy hops for client IP detection. Set `false` only when Node is exposed directly, otherwise clients can spoof `X-Forwarded-For` and bypass IP rate limits. |
@@ -135,25 +134,30 @@ because a sleeping free host would miss the time.
 
 ### Questions and the AI assistant
 
-Any plain text in a private chat is a question. Cloudflare Workers AI answers it only from
+Any plain text in a private chat is a question. The keyless
+[Classic API of Pollinations](https://github.com/pollinations/pollinations/blob/master/APIDOCS.md) answers it only from
 `src/assistant/knowledge.md`; the server sends the answer only if it cites existing sections of that
 file and has no unknown links. Otherwise, and when the AI is off, over its free limit or not responding,
 the person is told that the question was passed to the author. Photos, voice messages, videos and stickers
-never reach the AI. Cloudflare receives the question, up to two previous exchanges, the language, the phone
-type and the titles of known wishes, without names, usernames or Telegram IDs.
+never reach the AI. The service receives the question, up to two previous exchanges, the language, the phone
+type and the titles of known wishes, without names, usernames or Telegram IDs. Its policy says it is for
+people aged 16 and over, so the help text offers "Write to the author" to younger ones.
 
-Limits: 1000 characters per question, 10 questions an hour and 30 a day per person, 200 AI requests a day.
+Limits: 1000 characters per question, 10 questions an hour and 30 a day per person. The service accepts one
+request per 45 seconds and 100 a day from one IP address, and prompts up to 16,000 characters. Questions wait
+in line for up to 100 seconds; the rest go to the owner. On a shared host other sites may use the same IP.
 
 Questions, answers, wishes and problems are stored in `data/inbox.json` (up to 500 records, up to 90 days)
 and saved in the same pinned message as the user list. Only the first `ADMIN_IDS` user can open them: the
 `📥 Питання` button in the bot menu opens `/inbox.html`, where they can reply, mark as done and delete.
 
 **After changing a feature, update `src/assistant/knowledge.md`**, otherwise the assistant gives outdated
-answers. To check a model or a changed knowledge base, put the Cloudflare variables in `.env` and run
-about 40 control questions (they use the free daily limit):
+answers. To check a changed knowledge base, run about 40 control questions (half an hour, and they use the
+free daily limit of your IP address) or only some of them by number:
 
 ```bash
-node scripts/check-assistant.js @cf/author/model-name
+node scripts/check-assistant.js
+node scripts/check-assistant.js 3 17 22
 ```
 
 The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.

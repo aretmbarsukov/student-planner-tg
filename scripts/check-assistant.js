@@ -1,9 +1,8 @@
 "use strict";
 
-// Control questions for the AI assistant: node scripts/check-assistant.js [model ...]
-// Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env. Without arguments
-// checks AI_MODEL. Run it before switching the model and after changing knowledge.md.
-const { AI_MODEL, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } = require("../src/config");
+// Control questions for the AI assistant: node scripts/check-assistant.js [number ...]
+// Run it after changing knowledge.md or the rules. All questions take about half
+// an hour, because the free service accepts one request per 45 seconds.
 const { createAssistant } = require("../src/assistant/model");
 
 const NO_ANSWER = ["unknown", "off_topic", "hello"];
@@ -66,43 +65,27 @@ function problems({ type, text }, [, , , types, required, forbidden]) {
   return found;
 }
 
-async function checkModel(model) {
-  const assistant = createAssistant({ model, maxPerDay: Infinity });
-  if (!assistant.isEnabled()) {
-    console.error(`${model || "(no model)"}: set CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN and a model like @cf/author/name.`);
-    return false;
-  }
-  console.log(`\n=== ${model}`);
+async function main() {
+  const numbers = process.argv.slice(2).map(Number);
+  const selected = QUESTIONS.map((item, index) => [index + 1, item])
+    .filter(([number]) => numbers.length === 0 || numbers.includes(number));
+  const assistant = createAssistant({ enabled: true });
   let failed = 0;
-  let slowest = 0;
-  for (const item of QUESTIONS) {
+  for (const [number, item] of selected) {
     const [platform, lang, question] = item;
-    const startedAt = Date.now();
     const result = await assistant.ask({ question, lang, platform });
-    slowest = Math.max(slowest, Date.now() - startedAt);
     if (result.type === "unavailable") {
-      console.error("The service does not answer: check the key, the model name and the daily limit.");
-      return false;
+      console.error(`\n${number}. The service does not answer or its daily limit is used up.`);
+      process.exitCode = 1;
+      return;
     }
     const found = problems(result, item);
     if (found.length > 0) failed += 1;
-    console.log(`\n${found.length > 0 ? "✖" : "✔"} [${platform} ${lang}] ${question}\n  ${result.type}: ${result.text || result.wish || "-"}`);
+    console.log(`\n${found.length > 0 ? "✖" : "✔"} ${number}. [${platform} ${lang}] ${question}\n  ${result.type}: ${result.text || result.wish || "-"}`);
     for (const text of found) console.log(`  → ${text}`);
   }
-  console.log(`\n${model}: ${QUESTIONS.length - failed}/${QUESTIONS.length} correct, slowest answer ${(slowest / 1000).toFixed(1)} s`);
-  return failed === 0;
+  console.log(`\n${selected.length - failed}/${selected.length} correct`);
+  if (failed > 0) process.exitCode = 1;
 }
 
-async function main() {
-  const models = process.argv.length > 2 ? process.argv.slice(2) : [AI_MODEL];
-  for (const model of models) {
-    if (!(await checkModel(model))) process.exitCode = 1;
-  }
-}
-
-if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) {
-  console.error("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env first.");
-  process.exitCode = 1;
-} else {
-  main();
-}
+main();
