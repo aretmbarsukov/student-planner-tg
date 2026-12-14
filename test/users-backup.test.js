@@ -476,3 +476,17 @@ test("the backup is not ready while the saved list is unavailable", async () => 
   await backup.start();
   assert.equal(backup.isReady(), false);
 });
+
+test("flush tells whether the list is really saved", async () => {
+  const telegram = fakeTelegram();
+  const { backup } = startServer(telegram);
+  assert.equal(await backup.flush(), false, "not loaded yet");
+  await backup.start();
+  assert.equal(await backup.flush(), true, "nothing to save");
+
+  telegram.offline = true;
+  users.trackUser({ id: 1 }, "uk", "ios", T0);
+  assert.equal(await backup.flush(), false);
+  telegram.offline = false;
+  assert.equal(await backup.flush(), true);
+});

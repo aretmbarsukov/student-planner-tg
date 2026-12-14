@@ -4,7 +4,7 @@ const { LANGS } = require("./config");
 
 const STRINGS = {
   uk: {
-    greeting: name => `👋 <b>Привіт${name ? `, ${name}` : ""}!</b>\n\nЯ створю для тебе готовий віджет розкладу для iPhone. Обери дію нижче 👇`,
+    greeting: name => `👋 <b>Привіт${name ? `, ${name}` : ""}!</b>\n\nЯ створю для тебе готовий віджет розкладу для iPhone та Android. Обери дію нижче 👇`,
     openBuilder: "🎨 Відкрити конструктор",
     aiPromptButton: "📸 Фото + AI-промпт",
     languageChanged: "Мову змінено на українську.",
@@ -23,6 +23,16 @@ const STRINGS = {
     updateBusy: "Вже надсилаю APK, зачекай трохи",
     updateScreen: version => `⬇️ <b>Student Planner для Android</b>${version ? `\nОстання версія: <b>${version}</b>` : ""}\n\nНадсилаю APK сюди, у чат. Відкрий файл і встанови поверх старої версії, не видаляючи її: розклад і віджети збережуться.`,
     updateFailed: "⚠️ Не вдалося надіслати APK. Скачай його через браузер кнопкою нижче або спробуй ще раз трохи пізніше.",
+    feedbackAsk: "Привіт! Як тобі розклад? 🙂\nЩо не так і що доробити?\n\nМожна чесно, автор усе прочитає. Натисни кнопку або просто напиши відповідь.",
+    feedbackOk: "👍 Все ок",
+    feedbackBad: "🤔 Щось не так",
+    feedbackIdea: "💡 Є ідея",
+    feedbackWrite: "💬 Написати автору",
+    feedbackPrompt: "Напиши одним текстовим повідомленням, що не так або що додати. Автор отримає його разом із твоїм ім'ям.",
+    feedbackThanks: "Дякую! 🙌 Це допоможе зробити бота кращим.",
+    feedbackTextOnly: "Поки що можу передати лише текст. Опиши словами, будь ласка.",
+    feedbackLimit: "Забагато повідомлень поспіль. Спробуй, будь ласка, пізніше.",
+    feedbackFailed: "😔 Не вдалося передати повідомлення. Надішли його ще раз трохи пізніше.",
     help: "Надішли мені JSON з промпту — і я поверну готовий StudentPlanner.js разом з інструкцією.",
     guide: `<b>📲 Встановлення віджета за 4 кроки</b>
 
@@ -42,7 +52,7 @@ const STRINGS = {
 ✅ Готово! Віджет показує поточне заняття, дзвінки, завдання та статистику.`
   },
   ru: {
-    greeting: name => `👋 <b>Привет${name ? `, ${name}` : ""}!</b>\n\nЯ создам для тебя готовый виджет расписания для iPhone. Выбери действие ниже 👇`,
+    greeting: name => `👋 <b>Привет${name ? `, ${name}` : ""}!</b>\n\nЯ создам для тебя готовый виджет расписания для iPhone и Android. Выбери действие ниже 👇`,
     openBuilder: "🎨 Открыть конструктор",
     aiPromptButton: "📸 Фото + AI-промпт",
     languageChanged: "Язык изменён на русский.",
@@ -61,6 +71,16 @@ const STRINGS = {
     updateBusy: "Уже отправляю APK, подожди немного",
     updateScreen: version => `⬇️ <b>Student Planner для Android</b>${version ? `\nПоследняя версия: <b>${version}</b>` : ""}\n\nОтправляю APK сюда, в чат. Открой файл и установи поверх старой версии, не удаляя её: расписание и виджеты сохранятся.`,
     updateFailed: "⚠️ Не удалось отправить APK. Скачай его через браузер кнопкой ниже или попробуй ещё раз чуть позже.",
+    feedbackAsk: "Привет! Как тебе расписание? 🙂\nЧто не так и что доработать?\n\nМожно честно, автор всё прочитает. Нажми кнопку или просто напиши ответ.",
+    feedbackOk: "👍 Всё ок",
+    feedbackBad: "🤔 Что-то не так",
+    feedbackIdea: "💡 Есть идея",
+    feedbackWrite: "💬 Написать автору",
+    feedbackPrompt: "Напиши одним текстовым сообщением, что не так или что добавить. Автор получит его вместе с твоим именем.",
+    feedbackThanks: "Спасибо! 🙌 Это поможет сделать бота лучше.",
+    feedbackTextOnly: "Пока могу передать только текст. Опиши словами, пожалуйста.",
+    feedbackLimit: "Слишком много сообщений подряд. Попробуй, пожалуйста, позже.",
+    feedbackFailed: "😔 Не удалось передать сообщение. Отправь его ещё раз чуть позже.",
     help: "Пришли мне JSON из промпта — и я верну готовый StudentPlanner.js вместе с инструкцией.",
     guide: `<b>📲 Установка виджета за 4 шага</b>
 
@@ -80,7 +100,7 @@ const STRINGS = {
 ✅ Готово! Виджет показывает текущее занятие, звонки, задания и статистику.`
   },
   en: {
-    greeting: name => `👋 <b>Hi${name ? `, ${name}` : ""}!</b>\n\nI'll build a ready-to-use schedule widget for your iPhone. Pick an action below 👇`,
+    greeting: name => `👋 <b>Hi${name ? `, ${name}` : ""}!</b>\n\nI'll build a ready-to-use schedule widget for your iPhone or Android. Pick an action below 👇`,
     openBuilder: "🎨 Open builder",
     aiPromptButton: "📸 Photo + AI Prompt",
     languageChanged: "Language changed to English.",
@@ -99,6 +119,16 @@ const STRINGS = {
     updateBusy: "Already sending the APK, one moment",
     updateScreen: version => `⬇️ <b>Student Planner for Android</b>${version ? `\nLatest version: <b>${version}</b>` : ""}\n\nSending the APK to this chat. Open the file and install it over the old version without uninstalling: your schedule and widgets will be kept.`,
     updateFailed: "⚠️ Couldn't send the APK. Download it in the browser with the button below, or try again a bit later.",
+    feedbackAsk: "Hi! How do you like the planner? 🙂\nWhat's wrong and what should be improved?\n\nBe honest, the author reads everything. Tap a button or just type your answer.",
+    feedbackOk: "👍 All good",
+    feedbackBad: "🤔 Something's wrong",
+    feedbackIdea: "💡 I have an idea",
+    feedbackWrite: "💬 Write to the author",
+    feedbackPrompt: "Write in one text message what is wrong or what to add. The author will receive it with your name.",
+    feedbackThanks: "Thank you! 🙌 This will help make the bot better.",
+    feedbackTextOnly: "I can only pass on text for now. Please describe it in words.",
+    feedbackLimit: "Too many messages in a row. Please try again later.",
+    feedbackFailed: "😔 Your message could not be delivered. Please send it again a bit later.",
     help: "Send me the JSON from the prompt and I'll return a ready StudentPlanner.js with installation instructions.",
     guide: `<b>📲 Install the widget in 4 steps</b>
 

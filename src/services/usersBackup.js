@@ -223,20 +223,24 @@ function createUsersBackup({
   }
 
   // Uploads run one after another; calling this again while idle is harmless.
+  // Resolves to true when everything known so far is in the saved copy.
   function flush() {
     clearTimeout(timer);
     timer = null;
     running = running.then(async () => {
-      if (!ready || !dirty) return;
+      if (!ready) return false;
+      if (!dirty) return true;
       dirty = false;
       try {
         await upload();
         failedUploads = 0;
+        return true;
       } catch (error) {
         dirty = true;
         failedUploads += 1;
         logger.error("Users backup: upload failed, will retry:", errorReason(error));
         scheduleUpload(Math.min(backgroundRetryMs * 2 ** (failedUploads - 1), MAX_UPLOAD_RETRY_MS));
+        return false;
       }
     });
     return running;

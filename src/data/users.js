@@ -126,18 +126,43 @@ function trackUser(user, lang, platform, nowMs = Date.now()) {
   return record;
 }
 
-function incrementGeneratedCount(userId) {
+function updateUsers(userIds, change) {
+  const ids = new Set(userIds.map(String));
+  const users = readUsers();
+  for (const user of users) if (ids.has(String(user.id))) change(user);
+  writeUsers(users);
+}
+
+function incrementGeneratedCount(userId, nowMs = Date.now()) {
   const users = readUsers();
   const record = users.find(item => String(item.id) === String(userId));
   if (!record) return;
   record.configsGenerated = (Number(record.configsGenerated) || 0) + 1;
-  record.lastSeen = new Date().toISOString();
+  record.lastSeen = new Date(nowMs).toISOString();
+  if (!record.fileSentAt) record.fileSentAt = record.lastSeen;
   writeUsers(users);
 }
 
 function validTimestamp(value, fallback) {
   const time = Date.parse(value);
   return Number.isNaN(time) ? fallback : new Date(time).toISOString();
+}
+
+const PENDING_KINDS = ["reply", "bad", "idea", "write"];
+
+// Optional fields: present only when the event has happened.
+function feedbackFields(raw) {
+  const fields = {};
+  for (const name of ["fileSentAt", "feedbackAskedAt"]) {
+    const time = validTimestamp(raw[name], null);
+    if (time) fields[name] = time;
+  }
+  const pending = raw.feedbackPending;
+  const pendingAt = pending && validTimestamp(pending.at, null);
+  if (pendingAt && PENDING_KINDS.includes(pending.kind)) {
+    fields.feedbackPending = { kind: pending.kind, at: pendingAt };
+  }
+  return fields;
 }
 
 function sanitizeRecord(raw) {
@@ -153,7 +178,8 @@ function sanitizeRecord(raw) {
     firstSeen: validTimestamp(raw.firstSeen, lastSeen),
     lastSeen,
     configsGenerated: counter(raw.configsGenerated),
-    visits: visitCount(raw)
+    visits: visitCount(raw),
+    ...feedbackFields(raw)
   };
 }
 
@@ -175,8 +201,15 @@ function mergeRecords(saved, current) {
     visits = visitCount(saved) + visitCount(current) - (sameVisit ? 1 : 0);
     configsGenerated = counter(saved.configsGenerated) + counter(current.configsGenerated);
   }
+  // Once asked or served, always so: either copy may have missed the event.
+  const events = {};
+  for (const name of ["fileSentAt", "feedbackAskedAt"]) {
+    const time = saved[name] || current[name];
+    if (time) events[name] = time;
+  }
   return {
     ...newer,
+    ...events,
     platform,
     firstSeen: continued && Date.parse(current.firstSeen) < Date.parse(saved.firstSeen)
       ? current.firstSeen
@@ -223,6 +256,7 @@ module.exports = {
   readUsers,
   writeUsers,
   trackUser,
+  updateUsers,
   incrementGeneratedCount,
   restoreUsers,
   onUsersChanged,

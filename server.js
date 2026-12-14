@@ -6,7 +6,7 @@
  *  - bot/                 grammY bot: handlers, UI texts, delivery
  *  - web/                 Express routes and the /import page
  *  - data/                JSON storage for users and share presets
- *  - services/            APK releases, user list backup and daily report in Telegram
+ *  - services/            APK releases, user list backup, daily report and feedback
  *  - schedule/            timetable normalization and script generation
  *  - export/              CSV / XLSX admin exports
  *  - security/            initData verification, admin checks, rate limits
@@ -20,12 +20,14 @@ const {
   WEBAPP_URL,
   WEBHOOK_SECRET,
   ADMIN_USERNAME,
-  ADMIN_IDS
+  ADMIN_IDS,
+  OWNER_ID
 } = require("./src/config");
 const { createBot } = require("./src/bot");
 const { createApp } = require("./src/app");
 const { createUsersBackup } = require("./src/services/usersBackup");
 const { createDailyReport } = require("./src/services/dailyReport");
+const { createFeedbackAsker } = require("./src/services/feedback");
 const { tr } = require("./src/i18n");
 
 const bot = createBot();
@@ -33,10 +35,17 @@ const app = createApp({ bot });
 const WEBHOOK_ENABLED = Boolean(bot && WEBAPP_URL);
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
-// Keeps the user list across restarts and reports daily visitors. The first
-// ADMIN_IDS entry is the owner: their private chat holds the copy and the reports.
+// A free host sleeps after 15 idle minutes, and timers stop with it. A request
+// to the public address counts as activity.
+async function keepAwake() {
+  if (!/^https:\/\//i.test(WEBAPP_URL)) return;
+  await fetch(`${WEBAPP_URL}/health`, { signal: AbortSignal.timeout(SHUTDOWN_TIMEOUT_MS) }).catch(() => {});
+}
+
+// Keeps the user list across restarts, reports daily visitors and asks for
+// feedback. The first ADMIN_IDS entry is the owner who receives all of it.
 function startOwnerServices() {
-  const [ownerId] = ADMIN_IDS;
+  const ownerId = OWNER_ID;
   if (!ownerId) {
     console.warn("⚠️  ADMIN_IDS is not set — the user list will be lost when the server restarts and no daily report is sent.");
     return;
@@ -53,6 +62,13 @@ function startOwnerServices() {
     ownerId: Number(ownerId),
     isReady: backup.isReady,
     onSent: backup.flush
+  }).start();
+  createFeedbackAsker({
+    api: bot.api,
+    ownerId,
+    isReady: backup.isReady,
+    save: backup.flush,
+    keepAwake
   }).start();
 
   const shutdown = async () => {

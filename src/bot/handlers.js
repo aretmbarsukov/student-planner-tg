@@ -20,6 +20,7 @@ const {
   testKeyboard,
   makeTestConfig
 } = require("./ui");
+const { registerFeedbackHandlers } = require("./feedback");
 const { handleConfig, sendAppUpdate, isApkUpdateRunning } = require("./actions");
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
@@ -47,6 +48,8 @@ function registerHandlers(bot) {
     }
     await next();
   });
+
+  registerFeedbackHandlers(bot);
 
   bot.command("start", async ctx => {
     const lang = langForContext(ctx);

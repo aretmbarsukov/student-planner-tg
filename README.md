@@ -122,6 +122,15 @@ daily report` workflow opens `/health` around that time. GitHub may run it late 
 when the server wakes up) and disables it after 60 days without repository activity; re-enable it in
 the **Actions** tab. If the server address changes, update `SERVER_URL` in the workflow.
 
+### Feedback
+
+Each user is asked once, in their language, what is wrong and what to improve: five minutes after
+the first delivered file or, without a file, an hour after the first visit. Between 22:00 and 9:00
+(Europe/Madrid) only people who have just received a file are asked. Answers, and anything sent through
+the "Write to the author" button, go to the first `ADMIN_IDS` user at once and are not stored or logged.
+While someone is waiting for the question, the server requests its own `/health` every ten minutes,
+because a sleeping free host would miss the time.
+
 The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.
 
 ### Publishing an app update
@@ -176,7 +185,7 @@ src/bot/           grammY bot: handlers, UI texts/keyboards, delivery actions
 src/schedule/      Timetable helpers, normalization, AI prompt, script builder
 src/export/        CSV / XLSX admin exports
 src/security/      initData verification, admin checks, rate limits
-src/services/      APK releases, user list backup and daily report in Telegram
+src/services/      APK releases, user list backup, daily report and feedback in Telegram
 src/data/          JSON storage for users and share presets
 src/web/           HTTP routes and the /import page
 public/index.html  Telegram Mini App markup

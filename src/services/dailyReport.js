@@ -1,31 +1,13 @@
 "use strict";
 
 const { readUsers, getLastReportAt, setLastReportAt } = require("../data/users");
+const { localAsUtc } = require("../utils/reportZone");
 
-const REPORT_TIME_ZONE = "Europe/Madrid";
 const REPORT_HOUR = 22;
 const CHECK_INTERVAL_MS = 15000;
 const REQUEST_TIMEOUT_MS = 15000;
 const FIRST_RETRY_MS = 60000;
 const MAX_ATTEMPTS = 6;
-
-const zoneFormat = new Intl.DateTimeFormat("en-CA", {
-  timeZone: REPORT_TIME_ZONE,
-  hourCycle: "h23",
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "numeric",
-  minute: "numeric",
-  second: "numeric"
-});
-
-// Local wall-clock time in the report zone, written as if it were UTC.
-function localAsUtc(timeMs) {
-  const parts = {};
-  for (const { type, value } of zoneFormat.formatToParts(timeMs)) parts[type] = Number(value);
-  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-}
 
 // Clocks never change around 22:00, so one offset lookup at that time is exact.
 function reportTime(localDate, dayShift) {

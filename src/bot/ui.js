@@ -1,7 +1,7 @@
 "use strict";
 
 const { InlineKeyboard } = require("grammy");
-const { WEBAPP_URL } = require("../config");
+const { WEBAPP_URL, OWNER_ID } = require("../config");
 const { tr, detectLang } = require("../i18n");
 const { escapeHtml } = require("../utils/strings");
 const { readUsers, userMetrics, visitCount, userLanguages, userPlatforms } = require("../data/users");
@@ -105,6 +105,7 @@ function mainKeyboard(lang, ctx = null) {
   keyboard.text(tr(lang, "aiPromptButton"), `prompt:${lang}`).row();
   keyboard.text("🍎 iPhone", "platform:ios").text("🤖 Android", "platform:android").row();
   if (platform === "android") keyboard.text(tr(lang, "updateApp"), "apk:update").row();
+  if (OWNER_ID) keyboard.text(tr(lang, "feedbackWrite"), "fb:write").row();
   if (ctx && isAdmin(ctx)) keyboard.text("👑 Адмін / Тест", "admin:home").row();
   keyboard
     .text("🇺🇦 UK", "lang:uk")

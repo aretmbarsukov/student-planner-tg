@@ -27,6 +27,8 @@ const ADMIN_IDS = new Set(
     .map(value => value.trim())
     .filter(value => /^\d+$/.test(value))
 );
+// The owner's private chat receives the saved user list, reports and feedback.
+const [OWNER_ID = null] = ADMIN_IDS;
 const GITHUB_REPO = (process.env.GITHUB_REPO || "aretmbarsukov/student-planner-tg").trim();
 const APK_URL = GITHUB_REPO
   ? `https://github.com/${GITHUB_REPO}/releases/download/latest-apk/StudentPlanner.apk`
@@ -61,6 +63,7 @@ module.exports = {
   USERS_PATH,
   ADMIN_USERNAME,
   ADMIN_IDS,
+  OWNER_ID,
   GITHUB_REPO,
   APK_URL,
   APK_PATH,
