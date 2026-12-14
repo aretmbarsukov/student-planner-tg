@@ -5,8 +5,9 @@
  *  - config.js            environment and limits
  *  - bot/                 grammY bot: handlers, UI texts, delivery
  *  - web/                 Express routes and the /import page
- *  - data/                JSON storage for users and share presets
- *  - services/            APK releases, user list backup, daily report and feedback
+ *  - data/                JSON storage for users, questions and share presets
+ *  - services/            APK releases, backup, daily report and feedback
+ *  - assistant/           AI answers and the knowledge base they come from
  *  - schedule/            timetable normalization and script generation
  *  - export/              CSV / XLSX admin exports
  *  - security/            initData verification, admin checks, rate limits
@@ -21,13 +22,18 @@ const {
   WEBHOOK_SECRET,
   ADMIN_USERNAME,
   ADMIN_IDS,
-  OWNER_ID
+  OWNER_ID,
+  CLOUDFLARE_ACCOUNT_ID,
+  CLOUDFLARE_API_TOKEN,
+  AI_MODEL
 } = require("./src/config");
 const { createBot } = require("./src/bot");
 const { createApp } = require("./src/app");
+const { trackRestore } = require("./src/data/restore");
 const { createUsersBackup } = require("./src/services/usersBackup");
 const { createDailyReport } = require("./src/services/dailyReport");
 const { createFeedbackAsker } = require("./src/services/feedback");
+const { createAssistant } = require("./src/assistant/model");
 const { tr } = require("./src/i18n");
 
 const bot = createBot();
@@ -50,13 +56,19 @@ function startOwnerServices() {
     console.warn("⚠️  ADMIN_IDS is not set — the user list will be lost when the server restarts and no daily report is sent.");
     return;
   }
+  if (!createAssistant().isEnabled()) {
+    const partlySet = CLOUDFLARE_ACCOUNT_ID || CLOUDFLARE_API_TOKEN || AI_MODEL;
+    console.log(partlySet
+      ? "⚠️  AI answers are off — check CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN and AI_MODEL. Questions go to the owner."
+      : "ℹ️  AI answers are off — questions go to the owner.");
+  }
   const backup = createUsersBackup({
     api: bot.api,
     ownerId: Number(ownerId),
     botId: Number(BOT_TOKEN.split(":")[0])
   });
-  // Not awaited: the bot must answer even while Telegram is slow to return the list.
-  backup.start();
+  // Not awaited: requests wait for the list on their own, and only for a few seconds.
+  trackRestore(backup.start(), backup.isReady);
   createDailyReport({
     api: bot.api,
     ownerId: Number(ownerId),

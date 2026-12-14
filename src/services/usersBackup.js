@@ -9,10 +9,11 @@ const {
   getLastReportAt,
   restoreLastReportAt
 } = require("../data/users");
+const { readInbox, restoreInbox, onInboxChanged } = require("../data/inbox");
 
 // Free hosting wipes the disk on every sleep, restart and deploy. The user list
-// is therefore mirrored into ONE pinned message in the owner's private chat with
-// the bot and merged back by Telegram ID after each start.
+// and the inbox are therefore mirrored into ONE pinned message in the owner's
+// private chat with the bot and merged back by ID after each start.
 const BACKUP_FILE_NAME = "student-planner-users.json";
 const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 15000;
@@ -20,9 +21,9 @@ const UPLOAD_TIMEOUT_MS = 60000;
 const MAX_UPLOAD_RETRY_MS = 10 * 60 * 1000;
 
 const CAPTION =
-  "💾 Список користувачів бота (автоматична копія).\n" +
+  "💾 Список користувачів, питання й побажання (автоматична копія).\n" +
   "Не видаляй і не відкріплюй це повідомлення та не закріплюй інших у цьому чаті: " +
-  "звідси бот відновлює список після перезапуску сервера.";
+  "звідси бот відновлює дані після перезапуску сервера.";
 
 class InvalidBackupError extends Error {}
 
@@ -113,6 +114,7 @@ function createUsersBackup({
     const backup = parseBackup(await fetchFile(file.file_path));
     const total = restoreUsers(backup.users);
     restoreLastReportAt(backup.lastReportAt);
+    restoreInbox(backup.inbox);
     messageId = message.message_id;
     pinned = true;
     knownFileId = message.document.file_unique_id;
@@ -193,7 +195,7 @@ function createUsersBackup({
 
   async function upload() {
     await syncWithSaved();
-    const snapshot = { users: readUsers(), lastReportAt: getLastReportAt() };
+    const snapshot = { users: readUsers(), lastReportAt: getLastReportAt(), inbox: readInbox() };
     const json = `${JSON.stringify(snapshot, null, 2)}\n`;
     const createFile = () => new InputFile(Buffer.from(json, "utf8"), BACKUP_FILE_NAME);
 
@@ -247,10 +249,12 @@ function createUsersBackup({
   }
 
   function start() {
-    onUsersChanged(() => {
+    const onChange = () => {
       dirty = true;
       if (ready) scheduleUpload(debounceMs);
-    });
+    };
+    onUsersChanged(onChange);
+    onInboxChanged(onChange);
     return restoreWithRetries(retryDelaysMs);
   }
 

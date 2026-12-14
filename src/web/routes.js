@@ -3,7 +3,7 @@
 const crypto = require("crypto");
 const { WEBAPP_URL, BOT_TOKEN, LANGS } = require("../config");
 const { verifyInitData } = require("../security/initData");
-const { isAdmin } = require("../security/admin");
+const { isAdmin, isOwner } = require("../security/admin");
 const { detectLang } = require("../i18n");
 const { rateLimit } = require("../security/rateLimit");
 const { loadSharedPreset } = require("../data/presets");
@@ -13,6 +13,9 @@ const {
   userMetrics,
   userPlatforms
 } = require("../data/users");
+const { MAX_RECORDS, RECORD_ID, listRecords, findRecord, updateRecords, deleteRecords } = require("../data/inbox");
+const { waitForRestore } = require("../data/restore");
+const { sendReply } = require("../services/feedback");
 const { buildScript } = require("../schedule/generator");
 const { deliverBuilt, deliverGenerated } = require("../bot/actions");
 const { makeTestConfig } = require("../bot/ui");
@@ -29,6 +32,19 @@ function getVerifiedMiniAppUser(initData, expectedUserId) {
     return { ok: false, error: "userId does not match initData" };
   }
   return { ok: true, user: verification.user };
+}
+
+const MAX_REPLY_LENGTH = 3000;
+
+// Returns the checked change of the inbox, or null when the request is malformed.
+function parseInboxChange({ action, ids, text }) {
+  if (!["reply", "done", "open", "delete"].includes(action)) return null;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_RECORDS) return null;
+  if (!ids.every(id => typeof id === "string" && RECORD_ID.test(id))) return null;
+  if (action !== "reply") return { action, ids };
+  const reply = typeof text === "string" ? text.trim() : "";
+  if (ids.length !== 1 || !reply || reply.length > MAX_REPLY_LENGTH) return null;
+  return { action, ids, text: reply };
 }
 
 function registerRoutes(app, { bot }) {
@@ -157,6 +173,56 @@ function registerRoutes(app, { bot }) {
       console.error("POST /api/admin/test failed:", error.message);
       return res.status(500).json({ ok: false, error: "Test delivery failed" });
     }
+  });
+
+  app.get("/api/admin/inbox", adminLimiter, async (req, res) => {
+    const auth = getVerifiedMiniAppUser(req.headers["x-telegram-init-data"], req.query.userId);
+    if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
+    if (!isOwner(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+    res.set("Cache-Control", "no-store");
+    if (!(await waitForRestore())) return res.status(503).json({ ok: false, error: "loading" });
+    return res.json({ ok: true, items: listRecords() });
+  });
+
+  // Records whose reply is being sent: a double tap must not send it twice.
+  const repliesInProgress = new Set();
+
+  async function replyTo(record, text) {
+    if (record.reply === text) return { status: 200 };
+    if (repliesInProgress.has(record.id)) return { status: 409, error: "busy" };
+    if (!bot) return { status: 503, error: "BOT_TOKEN is not configured" };
+    repliesInProgress.add(record.id);
+    try {
+      await sendReply({ api: bot.api, record, text });
+    } catch (error) {
+      console.error("Owner reply was not delivered:", error.error_code || error.name);
+      return { status: 502, error: error.error_code === 403 ? "blocked" : "failed" };
+    } finally {
+      repliesInProgress.delete(record.id);
+    }
+    updateRecords([record.id], item => Object.assign(item, { reply: text, open: false }));
+    return { status: 200 };
+  }
+
+  app.post("/api/admin/inbox", adminLimiter, async (req, res) => {
+    const body = req.body || {};
+    const auth = getVerifiedMiniAppUser(body.initData, body.userId);
+    if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
+    if (!isOwner(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+    const change = parseInboxChange(body);
+    if (!change) return res.status(400).json({ ok: false, error: "Invalid request" });
+    res.set("Cache-Control", "no-store");
+    if (!(await waitForRestore())) return res.status(503).json({ ok: false, error: "loading" });
+
+    if (change.action === "reply") {
+      const record = findRecord(change.ids[0]);
+      if (!record) return res.status(404).json({ ok: false, error: "Not found" });
+      const { status, error } = await replyTo(record, change.text);
+      return res.status(status).json(error ? { ok: false, error } : { ok: true });
+    }
+    if (change.action === "delete") deleteRecords(change.ids);
+    else updateRecords(change.ids, record => { record.open = change.action === "open"; });
+    return res.json({ ok: true });
   });
 
   app.post("/api/generate", apiWriteLimiter, async (req, res) => {

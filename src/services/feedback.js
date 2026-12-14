@@ -1,6 +1,7 @@
 "use strict";
 
 const { InlineKeyboard } = require("grammy");
+const { WEBAPP_URL } = require("../config");
 const { readUsers, updateUsers } = require("../data/users");
 const { tr } = require("../i18n");
 const { escapeHtml } = require("../utils/strings");
@@ -21,15 +22,20 @@ const KEEP_AWAKE_EVERY_MS = 10 * MINUTE;
 const MAX_PER_CHECK = 30;
 const MAX_SEND_ATTEMPTS = 3;
 const REQUEST_TIMEOUT_MS = 15000;
-const OWNER_RETRY_DELAYS_MS = [500, 1500];
+const RETRY_DELAYS_MS = [500, 1500];
 const MAX_FEEDBACK_LENGTH = 3000;
+const MAX_QUOTE_LENGTH = 300;
 
 const KIND_LABELS = {
   ok: "👍 Все ок",
   bad: "🤔 Щось не так",
   idea: "💡 Ідея",
   reply: "💬 Відповідь на питання",
-  write: "💬 Повідомлення автору"
+  write: "💬 Повідомлення автору",
+  unknown: "❓ Питання без відповіді",
+  wish: "💡 Побажання",
+  problem: "🛠 Проблема",
+  unhelpful: "👎 Відповідь не допомогла"
 };
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -159,6 +165,11 @@ function createFeedbackAsker({
   return { start, check };
 }
 
+// Opens the owner's Mini App; null when the public address is not set.
+function inboxKeyboard() {
+  return WEBAPP_URL ? new InlineKeyboard().webApp("📥 Питання", `${WEBAPP_URL}/inbox.html`) : null;
+}
+
 function feedbackMessage({ user, platform, kind, text }) {
   const name = escapeHtml([user.first_name, user.last_name].filter(Boolean).join(" ") || "Без імені");
   const username = user.username ? ` (@${escapeHtml(user.username)})` : "";
@@ -169,22 +180,37 @@ function feedbackMessage({ user, platform, kind, text }) {
   return `${header}\n\n${escapeHtml(body)}`;
 }
 
-// Delivers feedback to the owner at once; throws when Telegram keeps refusing.
-async function sendFeedback({ api, ownerId, ...feedback }) {
+// Throws when Telegram keeps refusing.
+async function sendWithRetries(api, chatId, html, options = {}) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await api.sendMessage(
-        ownerId,
-        feedbackMessage(feedback),
-        { parse_mode: "HTML" },
+        chatId,
+        html,
+        { parse_mode: "HTML", ...options },
         AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       );
     } catch (error) {
       const permanent = error.error_code >= 400 && error.error_code < 500 && error.error_code !== 429;
-      if (permanent || attempt >= OWNER_RETRY_DELAYS_MS.length) throw error;
-      await delay(OWNER_RETRY_DELAYS_MS[attempt]);
+      if (permanent || attempt >= RETRY_DELAYS_MS.length) throw error;
+      await delay(RETRY_DELAYS_MS[attempt]);
     }
   }
 }
 
-module.exports = { createFeedbackAsker, sendFeedback };
+// Delivers feedback to the owner at once.
+function sendFeedback({ api, ownerId, ...feedback }) {
+  const keyboard = inboxKeyboard();
+  return sendWithRetries(api, ownerId, feedbackMessage(feedback), keyboard ? { reply_markup: keyboard } : {});
+}
+
+// Sends the owner's reply to the person who asked; `record` comes from the inbox.
+function sendReply({ api, record, text }) {
+  const quote = record.question.length > MAX_QUOTE_LENGTH
+    ? `${record.question.slice(0, MAX_QUOTE_LENGTH)}…`
+    : record.question;
+  const html = `<b>${tr(record.lang, "ownerReply")}</b>\n<blockquote>${escapeHtml(quote)}</blockquote>\n${escapeHtml(text)}`;
+  return sendWithRetries(api, record.userId, html);
+}
+
+module.exports = { createFeedbackAsker, sendFeedback, sendReply, inboxKeyboard };

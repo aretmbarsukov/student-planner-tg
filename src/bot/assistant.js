@@ -1,0 +1,213 @@
+"use strict";
+
+const { InlineKeyboard } = require("grammy");
+const { OWNER_ID } = require("../config");
+const { tr } = require("../i18n");
+const { addRecord, findRecord, listRecords, updateRecords } = require("../data/inbox");
+const { sendFeedback } = require("../services/feedback");
+const { BoundedMap } = require("../utils/boundedMap");
+const { createLimiter } = require("../utils/limiter");
+const { clearBotMenuMessages, sendBotMenuMessage, langForContext, platformForUser, mainKeyboard, menuButton } = require("./ui");
+
+const HOUR = 60 * 60 * 1000;
+const MAX_QUESTION_LENGTH = 1000;
+const MEMORY_MS = HOUR / 2;
+const MEMORY_SIZE = 2;
+const TYPING_EVERY_MS = 4500;
+
+// What each kind of AI reply means for the person (textKey), the inbox (kind,
+// open) and the owner (notify).
+const OUTCOMES = {
+  answer: { kind: "question" },
+  hello: { kind: "question", textKey: "aiHello" },
+  off_topic: { kind: "question", textKey: "aiOffTopic" },
+  unknown: { kind: "question", textKey: "aiUnknown", open: true, notify: "unknown" },
+  unavailable: { kind: "question", textKey: "aiUnknown", open: true, notify: "unknown" },
+  not_available: { kind: "wish", textKey: "aiWishSaved", open: true, notify: "wish" },
+  wish: { kind: "wish", textKey: "aiWishThanks", open: true, notify: "wish" },
+  problem: { kind: "problem", textKey: "aiProblemSent", open: true, notify: "problem" }
+};
+
+const MEDIA = ["message:photo", "message:voice", "message:audio", "message:video", "message:video_note", "message:animation", "message:sticker"];
+
+// One person has one private chat, so the message number identifies the question
+// and a repeated Telegram update finds the same record.
+const recordId = (ctx, messageId) => `${ctx.from.id}-${messageId}`;
+
+// Short titles written by the AI, not the words of people.
+function knownWishes() {
+  const titles = listRecords().filter(record => record.kind === "wish" && record.wish).map(record => record.wish);
+  return [...new Set(titles)];
+}
+
+async function whileTyping(ctx, work) {
+  const show = () => ctx.api.sendChatAction(ctx.chat.id, "typing").catch(() => {});
+  show();
+  const timer = setInterval(show, TYPING_EVERY_MS);
+  try {
+    return await work();
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+// Answers people's questions and keeps them for the owner.
+function createQuestionDesk({ assistant }) {
+  const questionLimits = [
+    createLimiter({ max: 10, windowMs: HOUR }),
+    createLimiter({ max: 30, windowMs: 24 * HOUR })
+  ];
+  const ownerLimit = createLimiter({ max: 5, windowMs: HOUR });
+  const memory = new BoundedMap(2000);
+  const inProgress = new Set();
+  const answeredAlbums = new BoundedMap(1000);
+
+  function recall(userId) {
+    return (memory.get(userId) || []).filter(item => Date.now() - item.at < MEMORY_MS);
+  }
+
+  function save(ctx, fields) {
+    return addRecord({
+      id: recordId(ctx, ctx.message.message_id),
+      name: [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" "),
+      username: ctx.from.username,
+      lang: langForContext(ctx),
+      platform: platformForUser(ctx.from.id),
+      ...fields
+    });
+  }
+
+  // Messages written to the author on purpose: nobody answers them but the owner.
+  function saveForOwner(ctx, kind, text) {
+    save(ctx, { kind, question: text, open: true });
+  }
+
+  async function notifyOwner(ctx, kind, question, answer = "") {
+    // Beyond the limit the record still waits in the Mini App.
+    if (ownerLimit.isLimited(ctx.from.id)) return;
+    ownerLimit.record(ctx.from.id);
+    try {
+      await sendFeedback({
+        api: ctx.api,
+        ownerId: OWNER_ID,
+        user: ctx.from,
+        platform: platformForUser(ctx.from.id),
+        kind,
+        text: answer ? `${question}\n\n🤖 Бот відповів:\n${answer}` : question
+      });
+    } catch (error) {
+      console.error("Question was not delivered to the owner:", error.error_code || error.name);
+    }
+  }
+
+  async function answer(ctx, question, delivered) {
+    const lang = langForContext(ctx);
+    const userId = ctx.from.id;
+    const refusal = question.length > MAX_QUESTION_LENGTH ? "aiTooLong"
+      : questionLimits.some(limit => limit.isLimited(userId)) ? "aiLimit" : null;
+    if (refusal) {
+      if (delivered) saveForOwner(ctx, "question", question);
+      await ctx.reply(tr(lang, delivered ? "feedbackThanks" : refusal), { reply_markup: menuButton(lang) });
+      return;
+    }
+    for (const limit of questionLimits) limit.record(userId);
+
+    const history = recall(userId);
+    const request = {
+      question,
+      lang,
+      platform: platformForUser(userId),
+      history: history.map(item => ({ question: item.question, answer: item.answer })),
+      wishes: knownWishes()
+    };
+    const result = assistant.isEnabled()
+      ? await whileTyping(ctx, () => assistant.ask(request))
+      : { type: "unavailable", text: "", wish: "" };
+    const outcome = OUTCOMES[result.type];
+
+    // A person who answered the feedback question is thanked instead of being
+    // told that the message was passed on: the owner already has it.
+    const note = delivered ? null : outcome.textKey && tr(lang, outcome.textKey);
+    const text = [delivered && tr(lang, "feedbackThanks"), result.text, note].filter(Boolean).join("\n\n");
+    save(ctx, {
+      kind: outcome.kind,
+      question,
+      answer: result.text || text,
+      answeredBy: result.text ? "ai" : "bot",
+      wish: result.wish,
+      open: Boolean(outcome.open)
+    });
+    if (result.text) {
+      memory.set(userId, [...history, { question, answer: result.text, at: Date.now() }].slice(-MEMORY_SIZE));
+    }
+
+    const keyboard = result.text
+      ? new InlineKeyboard()
+        .text(tr(lang, "aiNotHelpful"), `ai:bad:${ctx.message.message_id}`)
+        .text(tr(lang, "backToMenu"), `ai:menu:${lang}`)
+      : menuButton(lang);
+    await Promise.all([
+      ctx.reply(result.text ? `${text}\n\n${tr(lang, "aiNote")}` : text, {
+        reply_markup: keyboard,
+        link_preview_options: { is_disabled: true }
+      }),
+      !delivered && outcome.notify && notifyOwner(ctx, outcome.notify, question, result.text)
+    ]);
+  }
+
+  // `delivered` means the owner has already received this text as feedback.
+  async function ask(ctx, question, { delivered = false } = {}) {
+    const id = recordId(ctx, ctx.message.message_id);
+    if (inProgress.has(id) || findRecord(id)) return;
+    inProgress.add(id);
+    try {
+      await answer(ctx, question, delivered);
+    } catch (error) {
+      console.error("Question was not answered:", error.error_code || error.name);
+    } finally {
+      inProgress.delete(id);
+    }
+  }
+
+  function register(bot) {
+    bot.callbackQuery(/^ai:bad:(\d{1,15})$/, async ctx => {
+      const lang = langForContext(ctx);
+      // The ID is built from the verified sender, so only own questions can be found.
+      const record = findRecord(recordId(ctx, ctx.match[1]));
+      await ctx.answerCallbackQuery({ text: tr(lang, record ? "aiPassedOn" : "aiExpired") });
+      if (!record || record.unhelpful) return;
+      updateRecords([record.id], item => Object.assign(item, { unhelpful: true, open: true }));
+      await notifyOwner(ctx, "unhelpful", record.question, record.answer);
+    });
+
+    // Unlike "menu:", leaves the message with the answer in place.
+    bot.callbackQuery(/^ai:menu:(uk|ru|en)$/, async ctx => {
+      const lang = ctx.match[1];
+      await ctx.answerCallbackQuery();
+      await clearBotMenuMessages(ctx.api, ctx.chat.id);
+      await sendBotMenuMessage(ctx.api, ctx.chat.id, tr(lang, "menu"), { reply_markup: mainKeyboard(lang, ctx) });
+    });
+
+    bot.on(MEDIA, async ctx => {
+      if (ctx.chat.type !== "private") return;
+      const album = ctx.message.media_group_id;
+      if (album) {
+        if (answeredAlbums.has(album)) return;
+        answeredAlbums.set(album, true);
+      }
+      const lang = langForContext(ctx);
+      const isPhoto = Boolean(ctx.message.photo);
+      const keyboard = new InlineKeyboard();
+      if (isPhoto) keyboard.text(tr(lang, "aiPromptButton"), `prompt:${lang}`).row();
+      keyboard.text(tr(lang, "backToMenu"), `menu:${lang}`);
+      await ctx.reply(
+        isPhoto ? `${tr(lang, "aiTextOnly")}\n\n${tr(lang, "aiPhotoHint")}` : tr(lang, "aiTextOnly"),
+        { reply_markup: keyboard }
+      );
+    });
+  }
+
+  return { register, ask, saveForOwner, isEnabled: () => assistant.isEnabled() };
+}
+
+module.exports = { createQuestionDesk };

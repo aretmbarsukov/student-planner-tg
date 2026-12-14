@@ -5,9 +5,10 @@ const { WEBAPP_URL, OWNER_ID } = require("../config");
 const { tr, detectLang } = require("../i18n");
 const { escapeHtml } = require("../utils/strings");
 const { readUsers, userMetrics, visitCount, userLanguages, userPlatforms } = require("../data/users");
-const { isAdmin } = require("../security/admin");
+const { isAdmin, isOwner } = require("../security/admin");
 const { buildAiPrompt } = require("../schedule/prompt");
 const { apkDownloadKeyboard } = require("../services/apk");
+const { inboxKeyboard } = require("../services/feedback");
 
 // Message ids of the currently visible bot menu, per chat. Navigation edits the
 // existing menu message instead of flooding the chat with new ones.
@@ -96,6 +97,8 @@ function platformForUser(userId) {
   return platform;
 }
 
+const menuButton = lang => new InlineKeyboard().text(tr(lang, "backToMenu"), `menu:${lang}`);
+
 function mainKeyboard(lang, ctx = null) {
   const keyboard = new InlineKeyboard();
   const platform = ctx && ctx.from ? platformForUser(ctx.from.id) : "ios";
@@ -106,6 +109,7 @@ function mainKeyboard(lang, ctx = null) {
   keyboard.text("🍎 iPhone", "platform:ios").text("🤖 Android", "platform:android").row();
   if (platform === "android") keyboard.text(tr(lang, "updateApp"), "apk:update").row();
   if (OWNER_ID) keyboard.text(tr(lang, "feedbackWrite"), "fb:write").row();
+  if (ctx && isOwner(ctx) && WEBAPP_URL) keyboard.add(...inboxKeyboard().inline_keyboard[0]).row();
   if (ctx && isAdmin(ctx)) keyboard.text("👑 Адмін / Тест", "admin:home").row();
   keyboard
     .text("🇺🇦 UK", "lang:uk")
@@ -124,7 +128,8 @@ function greetingHtml(lang, ctx) {
   const name = ctx && ctx.from
     ? escapeHtml(ctx.from.first_name || ctx.from.username || "")
     : "";
-  return tr(lang, "greeting", name);
+  const greeting = tr(lang, "greeting", name);
+  return OWNER_ID ? `${greeting}\n\n${tr(lang, "greetingQuestions")}` : greeting;
 }
 
 async function sendPrompt(api, chatId, lang, messageId = null) {
@@ -133,7 +138,7 @@ async function sendPrompt(api, chatId, lang, messageId = null) {
   const options = {
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
-    reply_markup: new InlineKeyboard().text(tr(lang, "backToMenu"), `menu:${lang}`)
+    reply_markup: menuButton(lang)
   };
   if (messageId !== null && messageId !== undefined) {
     const edited = await editBotMenuMessage(api, chatId, messageId, html, options);
@@ -278,6 +283,7 @@ module.exports = {
   replaceBotMenu,
   langForContext,
   platformForUser,
+  menuButton,
   mainKeyboard,
   updateKeyboard,
   greetingHtml,

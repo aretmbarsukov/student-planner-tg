@@ -1,0 +1,119 @@
+# Student Planner knowledge base
+
+Everything the assistant may tell people. It describes the published version only.
+Button names are given as uk / ru / en. A section number is cited with every answer.
+
+## 1. What it is
+- Telegram bot that builds a personal timetable widget for the phone home screen. Free, no ads, no subscription.
+- iPhone: the bot sends the file StudentPlanner.js, which runs inside the free app Scriptable.
+- Android: the bot sends the app Student Planner (StudentPlanner.apk) and a file with the timetable.
+- For school and university. Made by one independent author, not by a school or a company.
+
+## 2. Bot menu
+- /start opens the menu, /language changes the language, /help explains how it works.
+- «🎨 Відкрити конструктор» / «🎨 Открыть конструктор» / «🎨 Open builder»: build the timetable by hand.
+- «📸 Фото + AI-промпт» / «📸 Photo + AI Prompt»: get the timetable from a photo with ChatGPT or Gemini (section 4).
+- «🍎 iPhone» and «🤖 Android»: choose the phone. Choose it BEFORE creating the widget, the files differ.
+- «⬇️ Оновити застосунок» / «⬇️ Обновить приложение» / «⬇️ Update the app»: newest APK; visible only after choosing Android.
+- «💬 Написати автору» / «💬 Написать автору» / «💬 Write to the author»: one text message to the author.
+- Languages of the bot and the builder: Ukrainian, Russian, English.
+
+## 3. Builder, 5 steps
+Opens only from the bot button inside Telegram, not in a normal browser. At the end press «Створити віджет» / «Создать виджет», the bot sends the files to the chat.
+1. Основа / Основа / Basics: group or class name, default room (optional), study days, same or different number of lessons per day, same timetable every week or alternating Week 1 and Week 2.
+2. Дзвінки / Звонки / Bells: time of the first lesson, lesson length 20-180 min, break length 0-120 min, separate long breaks. All bells are calculated automatically.
+3. Предмети / Предметы / Subjects: name, color (tap the circle), teacher and room (optional).
+4. Розклад / Расписание / Timetable: tap a slot and choose a subject or leave it free. There are «copy from previous day» and «clear day». With alternating weeks there are two tabs, Week 1 and Week 2.
+5. Дизайн і віконця / Дизайн и блоки / Style & Layout: 16 themes (light, dark, OLED, aurora, sakura, nord, cyber, matrix, RGB gamer, ocean and others), accent color, background, corners, main card, how many lessons to show, up to 3 number tiles, blocks (timetable, tasks, exams, next day, free windows), rooms, teachers and breaks on or off, target average grade, absence limit, name and birthday for a greeting, iPhone lock screen blocks with own text.
+- The builder does NOT keep a draft: after closing it everything starts again. To keep the work press «📤 Поділитися пресетом» / «📤 Поделиться пресетом» in step 5 and save the code; «Імпортувати код» / «Импортировать код» restores it. The same code can be sent to a classmate.
+- The ⚙️ button changes only the look of the builder itself (color, theme, text size, animations).
+- Different lesson lengths inside one day: the builder uses one length; exact bell times can be edited later on the phone.
+
+## 4. Timetable from a photo
+The bot itself does NOT read photos. Steps:
+1. Press «📸 Фото + AI-промпт» and copy the text the bot sends.
+2. Open ChatGPT or Gemini, send it that text together with the photo of the timetable.
+3. Copy the whole answer (JSON with { … }) and paste it into this chat, or send it as a .json or .txt file up to 2 MB.
+4. The bot creates the files for the chosen phone.
+- «Не вдалося прочитати JSON»: part of the text is missing. Copy everything from the first { to the last }. If the text is long, send it as a .json file, because Telegram splits long messages.
+- Check the result: ChatGPT may read the photo wrong.
+
+## 5. Install on iPhone
+1. Install the free app Scriptable from the App Store: https://apps.apple.com/app/scriptable/id1405459188
+2. Tap StudentPlanner.js in the chat → Share → Scriptable. If Scriptable is not in the list: save the file to Files, open it, copy all the code, in Scriptable press «+», paste, name it StudentPlanner.
+3. Open Scriptable and tap StudentPlanner once. This saves the timetable.
+4. Long-press an empty place on the home screen → «+» → find Scriptable → choose a size → Add Widget.
+5. Long-press the new widget → Edit Widget → Script: StudentPlanner.js → Done.
+- Lock screen: long-press the lock screen → Customize → add a Scriptable widget → choose the script StudentPlanner.
+- StudentPlanner.apk is for Android and never works on iPhone. If an iPhone owner received an APK: press «🍎 iPhone» in the menu and create the widget again.
+
+## 6. iPhone problems
+- The widget is empty or says to choose a script: step 5 of section 5 was skipped.
+- The old timetable is still shown: the widget uses the old script. Choose the new script in Edit Widget and run it once.
+- The widget is late: iOS decides when to redraw widgets. The script asks for it at the next bell or every 15 minutes, but iOS may delay it. Opening the script in Scriptable and pressing «Готово (оновити віджет)» / «Done» refreshes it.
+- An error in the script: the code was copied incompletely. Use Share → Scriptable instead of copying.
+
+## 7. What the iPhone script can do
+Tap StudentPlanner in Scriptable to open the menu: profile and subjects; timetable, bell times, breaks and changes for one date; tasks with a deadline; exams with a grade 0-10 and average; statistics and weekly goals; personalization (language, theme, accent, widget blocks, lock screen, 12/24-hour time, battery, night mode, own background photo, attendance, links such as Zoom or Classroom and notes for subjects); data and backup. Works without internet.
+- Data section «Дані та резервні копії» / «Данные и резервные копии»: export to clipboard or file, import, backup and restore, start the setup again, reset everything.
+- Widget sizes: small, medium, large, and lock screen. Languages: Ukrainian, Russian, English, Spanish.
+
+## 8. Install on Android
+Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then create the widget.
+1. Tap StudentPlanner.apk in the chat. If Telegram does not open it, press «⬇️ Скачати APK через браузер» / «⬇️ Скачать APK через браузер» under the file and open the downloaded file in Downloads.
+2. Android asks for permission: allow installing from this source (for Telegram, the browser or Files) and go back.
+3. Install and open Student Planner.
+4. Add the timetable: press the link «🔗 Імпортувати розклад одним дотиком» / «🔗 Импортировать расписание в одно касание» in the bot message, or tap StudentPlanner-config.json, or Share → Student Planner.
+5. Add the widget: in the app press «📌 Віджет», or long-press the home screen → Widgets → Student Planner.
+
+## 9. Android problems
+- «Install the app» / «Встановіть застосунок» / «Установите приложение» appears when opening the import link or the json file: the app itself is not installed yet. Install StudentPlanner.apk first (section 8), then open the link again.
+- A warning about an unknown app: normal for apps outside Google Play. Choose «More details» → «Install anyway», or allow this source.
+- «App not installed» / «Застосунок не встановлено»: check free space and Android version (8.0+), download the APK again in the browser.
+- The link does not work or is expired: links live up to 7 days and may stop earlier after a server restart. Create the widget in the bot again or import StudentPlanner-config.json.
+- The json file does not open: in the app open «Дизайн» / «Дизайн» / «Design» → import from file, or copy the JSON and import from clipboard.
+- The widget is late: it refreshes about every 15 minutes, battery saving may delay it. Opening the app refreshes it at once. Turning off battery optimization for Student Planner helps.
+- The «📌 Віджет» button does nothing: add the widget through long-press on the home screen → Widgets → Student Planner.
+
+## 10. What the Android app can do
+- Timetable tab: days forward and back, the current and the next lesson, «Редагувати розклад», «Предмети», «Час дзвінків», «Винятки дат» (changes or a day off for one date), import and share.
+- Cancel a lesson: only today, this week, or forever; it can be restored. A whole day can be made a day off.
+- Tasks tab: add a task with subject, date and time; tap marks it done; long-press edits or deletes.
+- Grades tab: grades 0-10 per subject, average, what grade is needed for the target, exams, present and absent counters, absence limit.
+- Design tab: widget theme, size profile, how many lessons, accent, background, own photo as background, corners, tiles, blocks, night mode, profile, goals, language (Ukrainian, Russian, English, Spanish), 12-hour time, battery, import, export, demo timetable, look of the app, update check.
+- Statistics: swipe left after the Design tab. Week load, done tasks, streak, average grade, attendance.
+- Widget: arrows switch days, tap opens the app. Resize it by long-press; the size profile only changes how much is shown.
+- Works without internet after the timetable is imported.
+
+## 11. Changing the timetable and updating
+- Small changes are best made on the phone: they keep tasks, exams and attendance.
+- iPhone: run StudentPlanner in Scriptable → Розклад / Расписание / Schedule.
+- Android: the Timetable tab → edit buttons.
+- IMPORTANT: a new file from the bot is a new timetable. On Android importing it replaces the timetable and exams and clears tasks and attendance made in the app. On iPhone a new script starts without tasks, exams and attendance from the old script.
+- Update the Android app: bot menu «⬇️ Оновити застосунок», or in the app Design → «Перевірити оновлення» / «Проверить обновления» → update → install. Install over the old version, do NOT uninstall: the timetable and widgets stay.
+- Update on iPhone: there is no automatic update. A new script from the bot has the newest features but starts without old tasks.
+- New phone: export the data (iPhone: Data section; Android: Design → export JSON) and import it on the new phone.
+
+## 12. Privacy and safety
+- The timetable, tasks and grades are stored on the phone. The bot does not see tasks, grades or attendance added on the phone.
+- The bot keeps the Telegram name, username, language, phone type and visit times, and questions and answers for up to 90 days, so that the author can help. An import file for Android stays on the server up to 7 days.
+- These answers are written by AI (Cloudflare Workers AI). It receives the text of the questions, the language and the phone type, without the name or username. Do not send passwords or personal data.
+- The APK asks only for internet, start after reboot and installing its own updates. No access to contacts, camera or location.
+
+## 13. What does NOT exist
+None of this exists now. Say so plainly and offer the nearest real option if there is one:
+- notifications, reminders, alarms or sounds before a lesson, a task or an exam;
+- reading a photo, voice message or PDF by the bot itself (option: section 4);
+- App Store or Google Play version (Android is an APK from the bot, iPhone works through Scriptable);
+- iPhone app of its own; widget for iPhone without Scriptable;
+- version for computer (Windows, Mac), web site or smart watch; special version for tablets;
+- sync between phones, cloud account, login, shared timetable that updates for the whole class (option: send the preset code or the file, everyone imports it);
+- automatic loading of the timetable from a school site, electronic diary, Google Calendar, Google Classroom, Excel or a picture;
+- automatic substitutions from the school: changes are entered by hand;
+- loading grades or homework from an electronic diary;
+- grading scales other than 0-10 (no 12-point, 100-point or letter scale);
+- more than two alternating weeks;
+- several timetables at once in the Android app (on iPhone two scripts from the bot can each have their own widget);
+- timetable inside Telegram messages, inline mode, groups and channels;
+- AI tutor, homework answers;
+- chat with classmates, paid version, ads.

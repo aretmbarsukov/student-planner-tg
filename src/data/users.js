@@ -5,6 +5,7 @@ const path = require("path");
 const { DATA_DIR, USERS_PATH, LANGS } = require("../config");
 const { boundedString } = require("../utils/strings");
 const { BoundedMap } = require("../utils/boundedMap");
+const { saveJsonFile } = require("../utils/jsonFile");
 
 const MAX_CACHED_USERS = 10000;
 // Activity after this much silence is a new visit; anything sooner is the same one.
@@ -34,16 +35,6 @@ function readUsers() {
     console.error("Could not read data/users.json:", error.message);
     throw new Error("User data store is invalid");
   }
-}
-
-function saveJsonFile(filePath, value) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const temporaryPath = `${filePath}.tmp`;
-  fs.writeFileSync(temporaryPath, `${JSON.stringify(value, null, 2)}\n`, {
-    encoding: "utf8",
-    mode: 0o600
-  });
-  fs.renameSync(temporaryPath, filePath);
 }
 
 function saveUsersFile(users) {

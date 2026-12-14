@@ -1,7 +1,7 @@
 "use strict";
 
 const { InputFile } = require("grammy");
-const { BOT_TOKEN, USERS_PATH } = require("../config");
+const { BOT_TOKEN, USERS_PATH, OWNER_ID } = require("../config");
 const { tr } = require("../i18n");
 const { trackUser, userLanguages, userPlatforms } = require("../data/users");
 const { isAdmin } = require("../security/admin");
@@ -21,6 +21,9 @@ const {
   makeTestConfig
 } = require("./ui");
 const { registerFeedbackHandlers } = require("./feedback");
+const { createQuestionDesk } = require("./assistant");
+const { waitForRestore } = require("../data/restore");
+const { createAssistant } = require("../assistant/model");
 const { handleConfig, sendAppUpdate, isApkUpdateRunning } = require("./actions");
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
@@ -40,7 +43,16 @@ async function downloadDocumentText(api, document) {
   return buffer.toString("utf8");
 }
 
-function registerHandlers(bot) {
+function registerHandlers(bot, { assistant = createAssistant() } = {}) {
+  // Without an owner nobody could receive the questions the AI cannot answer.
+  const desk = OWNER_ID ? createQuestionDesk({ assistant }) : null;
+
+  // The message that wakes a sleeping server needs the saved language and questions.
+  bot.use(async (_ctx, next) => {
+    await waitForRestore();
+    await next();
+  });
+
   bot.use(async (ctx, next) => {
     if (ctx.from) {
       const platform = platformForUser(ctx.from.id);
@@ -49,7 +61,8 @@ function registerHandlers(bot) {
     await next();
   });
 
-  registerFeedbackHandlers(bot);
+  registerFeedbackHandlers(bot, desk);
+  if (desk) desk.register(bot);
 
   bot.command("start", async ctx => {
     const lang = langForContext(ctx);
@@ -105,7 +118,8 @@ function registerHandlers(bot) {
 
   bot.command("help", async ctx => {
     const lang = langForContext(ctx);
-    await replaceBotMenu(ctx, `${tr(lang, "help")}\n\n${tr(lang, "menu")}`, {
+    const questions = desk && tr(lang, desk.isEnabled() ? "helpAi" : "helpAuthor");
+    await replaceBotMenu(ctx, [tr(lang, "help"), questions, tr(lang, "menu")].filter(Boolean).join("\n\n"), {
       parse_mode: "HTML",
       reply_markup: mainKeyboard(lang, ctx)
     });
@@ -221,6 +235,11 @@ function registerHandlers(bot) {
     if (text.startsWith("/")) return;
     const lang = langForContext(ctx);
     if (!text.includes("{")) {
+      if (desk && ctx.chat.type === "private") {
+        // Not awaited: the AI is slower than a webhook may be, and Telegram would repeat the message.
+        desk.ask(ctx, text);
+        return;
+      }
       await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
         parse_mode: "HTML",
         reply_markup: mainKeyboard(lang, ctx)

@@ -30,6 +30,8 @@ Create a `.env` file or set the environment variables directly:
 | `WEBHOOK_SECRET` | recommended | Random 32+ byte secret used to authenticate Telegram webhook updates (`secret_token`). Render generates one from `render.yaml`. If unset, the server generates an ephemeral secret and re-registers the webhook on every start. |
 | `ADMIN_USERNAME` | no | Owner's Telegram username, with or without `@`; only this account sees admin/testing tools. |
 | `ADMIN_IDS` | recommended | Comma-separated numeric Telegram user IDs for the owner account. The first ID also receives the saved user list (see [User list](#user-list)); without it the list is lost on every restart of a free host. |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | for AI answers | Cloudflare account ID and an API token with the Workers AI Read and Edit permissions. |
+| `AI_MODEL` | for AI answers | Workers AI model, e.g. `@cf/author/model-name`. Choose it with `node scripts/check-assistant.js` (see [Questions and the AI assistant](#questions-and-the-ai-assistant)). |
 | `GITHUB_REPO` | no | Repository slug (`owner/repo`) used to fetch the `latest-apk` release asset. |
 | `GITHUB_TOKEN` | for private APK releases | Token with read access to the APK release in `GITHUB_REPO`. A local `StudentPlanner.apk` is used as fallback. |
 | `TRUST_PROXY` | no (default `1`) | Number of trusted reverse-proxy hops for client IP detection. Set `false` only when Node is exposed directly, otherwise clients can spoof `X-Forwarded-For` and bypass IP rate limits. |
@@ -127,9 +129,32 @@ the **Actions** tab. If the server address changes, update `SERVER_URL` in the w
 Each user is asked once, in their language, what is wrong and what to improve: five minutes after
 the first delivered file or, without a file, an hour after the first visit. Between 22:00 and 9:00
 (Europe/Madrid) only people who have just received a file are asked. Answers, and anything sent through
-the "Write to the author" button, go to the first `ADMIN_IDS` user at once and are not stored or logged.
+the "Write to the author" button, go to the first `ADMIN_IDS` user at once and are kept in the inbox described below.
 While someone is waiting for the question, the server requests its own `/health` every ten minutes,
 because a sleeping free host would miss the time.
+
+### Questions and the AI assistant
+
+Any plain text in a private chat is a question. Cloudflare Workers AI answers it only from
+`src/assistant/knowledge.md`; the server sends the answer only if it cites existing sections of that
+file and has no unknown links. Otherwise, and when the AI is off, over its free limit or not responding,
+the person is told that the question was passed to the author. Photos, voice messages, videos and stickers
+never reach the AI. Cloudflare receives the question, up to two previous exchanges, the language, the phone
+type and the titles of known wishes, without names, usernames or Telegram IDs.
+
+Limits: 1000 characters per question, 10 questions an hour and 30 a day per person, 200 AI requests a day.
+
+Questions, answers, wishes and problems are stored in `data/inbox.json` (up to 500 records, up to 90 days)
+and saved in the same pinned message as the user list. Only the first `ADMIN_IDS` user can open them: the
+`📥 Питання` button in the bot menu opens `/inbox.html`, where they can reply, mark as done and delete.
+
+**After changing a feature, update `src/assistant/knowledge.md`**, otherwise the assistant gives outdated
+answers. To check a model or a changed knowledge base, put the Cloudflare variables in `.env` and run
+about 40 control questions (they use the free daily limit):
+
+```bash
+node scripts/check-assistant.js @cf/author/model-name
+```
 
 The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.
 
@@ -253,8 +278,10 @@ Key runtime protections:
   are size-limited and clamped.
 - Public endpoints are rate-limited; share links use 128-bit IDs, expire after
   7 days, and are served with `no-store`.
-- `data/` (users and presets) is git-ignored and contains personal data. The
-  saved user list is sent only to the owner's private chat.
+- `data/` (users, questions and presets) is git-ignored and contains personal
+  data. Its saved copy is sent only to the owner's private chat.
+- Questions and answers are available only to the first `ADMIN_IDS` user;
+  everyone else, other admins too, gets `404`.
 
 Before release, run the checks in `AGENTS.md` §12 (`npm audit`, Gitleaks,
 Trivy, Semgrep). Do not commit `.env`, keystores, APKs, or `data/`.

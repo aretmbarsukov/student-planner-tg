@@ -23,7 +23,7 @@ node --test --test-reporter=dot
 
 Lint / syntax check of all JS (no output = OK):
 ```powershell
-Get-ChildItem server.js, template.js, src, public/js, test -Recurse -Include *.js | ForEach-Object { node --check $_.FullName }
+Get-ChildItem server.js, template.js, src, public/js, scripts, test -Recurse -Include *.js | ForEach-Object { node --check $_.FullName }
 ```
 
 Dependency audit:
@@ -49,5 +49,7 @@ After each change to code, run before reporting the task as done:
 2. Tests: `node --test --test-reporter=dot`.
 3. If anything under `android-app/` changed: the Android debug build above.
 4. If `package.json`/`package-lock.json` changed: `npm audit --audit-level=low`.
+
+If people can see the change (a feature, button, limit or text), update `src/assistant/knowledge.md`: the AI assistant answers only from it.
 
 Fix all failures caused by the change; never weaken or skip a test to make it pass. Before a release, also run the scanners from `AGENTS.md` §12.

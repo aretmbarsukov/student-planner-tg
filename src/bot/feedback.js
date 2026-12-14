@@ -1,28 +1,15 @@
 "use strict";
 
-const { InlineKeyboard } = require("grammy");
 const { OWNER_ID } = require("../config");
 const { tr } = require("../i18n");
 const { readUsers, updateUsers } = require("../data/users");
 const { sendFeedback } = require("../services/feedback");
-const { BoundedMap } = require("../utils/boundedMap");
-const { replaceBotMenu, langForContext } = require("./ui");
+const { createLimiter } = require("../utils/limiter");
+const { replaceBotMenu, langForContext, menuButton } = require("./ui");
 
 const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
-const LIMIT_WINDOW_MS = 60 * 60 * 1000;
-const LIMIT_PER_WINDOW = 5;
-
-function createLimiter() {
-  const deliveries = new BoundedMap(10000);
-  const recent = userId => {
-    const since = Date.now() - LIMIT_WINDOW_MS;
-    return (deliveries.get(userId) || []).filter(time => time > since);
-  };
-  return {
-    isLimited: userId => recent(userId).length >= LIMIT_PER_WINDOW,
-    record: userId => deliveries.set(userId, [...recent(userId), Date.now()])
-  };
-}
+// How a message written through a button is filed in the owner's inbox.
+const INBOX_KINDS = { bad: "problem", idea: "wish", write: "question" };
 
 function findUser(userId) {
   return readUsers().find(user => String(user.id) === String(userId));
@@ -50,8 +37,6 @@ function cancelWriting(userId) {
   if (kind && kind !== "reply") setPending(userId, null);
 }
 
-const menuButton = lang => new InlineKeyboard().text(tr(lang, "backToMenu"), `menu:${lang}`);
-
 async function deliver(ctx, kind, text = "") {
   await sendFeedback({
     api: ctx.api,
@@ -63,9 +48,9 @@ async function deliver(ctx, kind, text = "") {
   });
 }
 
-function registerFeedbackHandlers(bot) {
+function registerFeedbackHandlers(bot, desk) {
   if (!OWNER_ID) return;
-  const limiter = createLimiter();
+  const limiter = createLimiter({ max: 5, windowMs: 60 * 60 * 1000 });
 
   bot.callbackQuery("fb:ok", async ctx => {
     const lang = langForContext(ctx);
@@ -119,6 +104,12 @@ function registerFeedbackHandlers(bot) {
       return reply("feedbackFailed");
     }
     setPending(ctx.from.id, null);
+    if (kind === "reply") {
+      // It may also be a question. Not awaited: the AI is slower than a webhook may be.
+      desk.ask(ctx, text, { delivered: true });
+      return undefined;
+    }
+    desk.saveForOwner(ctx, INBOX_KINDS[kind], text);
     return reply("feedbackThanks");
   });
 }

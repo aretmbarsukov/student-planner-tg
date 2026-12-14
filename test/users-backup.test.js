@@ -14,6 +14,7 @@ config.DATA_DIR = tempDir;
 config.USERS_PATH = path.join(tempDir, "users.json");
 
 const users = require("../src/data/users");
+const inbox = require("../src/data/inbox");
 const { adminDashboardMessages } = require("../src/bot/ui");
 const { buildUsersCsv } = require("../src/export/csv");
 
@@ -273,6 +274,27 @@ test("the list and the visit counter survive a server restart", async () => {
   assert.equal(saved.firstSeen, iso(0));
   assert.equal(saved.lastSeen, iso(60 * MINUTE));
   assert.deepEqual([telegram.sent, telegram.edits], [1, 1], "one message, edited in place");
+});
+
+test("questions and wishes survive a server restart together with the list", async () => {
+  const telegram = fakeTelegram();
+  const first = startServer(telegram, { debounceMs: 5 });
+  await first.backup.start();
+  inbox.addRecord({ id: "1-10", userId: "1", kind: "wish", question: "Додай нагадування", wish: "Нагадування", open: true });
+  await waitFor(() => telegram.saved()?.inbox?.length === 1);
+
+  wipeDisk();
+  assert.deepEqual(inbox.listRecords(), []);
+  await startServer(telegram).backup.start();
+  assert.deepEqual(inbox.listRecords().map(record => [record.id, record.wish, record.open]), [["1-10", "Нагадування", true]]);
+});
+
+test("a copy saved before questions existed is restored as before", async () => {
+  const telegram = fakeTelegram();
+  telegram.pinRaw(JSON.stringify({ users: [savedUser()], lastReportAt: null }));
+  assert.equal(await startServer(telegram).backup.start(), "restored");
+  assert.equal(users.readUsers().length, 1);
+  assert.deepEqual(inbox.listRecords(), []);
 });
 
 test("changes are uploaded on their own after the delay", async () => {

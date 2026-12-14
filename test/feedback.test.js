@@ -199,7 +199,9 @@ async function createTestBot({ failOwner = false } = {}) {
     }
     return { ok: true, result: method === "sendMessage" ? { message_id: calls.length } : true };
   });
-  registerHandlers(bot);
+  // Text that is not feedback goes to the assistant and gets its "hello" reply.
+  const assistant = { isEnabled: () => true, ask: async () => ({ type: "hello", text: "", wish: "" }) };
+  registerHandlers(bot, { assistant });
   let updateId = 0;
   const from = { id: 1, is_bot: false, first_name: "<b>Оля</b>", username: "olia", language_code: "ru" };
   const chat = { id: 1, type: "private" };
@@ -212,6 +214,15 @@ async function createTestBot({ failOwner = false } = {}) {
     toOwner: () => calls.filter(call => call.method === "sendMessage" && String(call.payload.chat_id) === "777").map(call => call.payload.text),
     toUser: () => calls.filter(call => /sendMessage|editMessageText/.test(call.method) && String(call.payload.chat_id) === "1").map(call => call.payload.text)
   };
+}
+
+// Questions are answered in the background, after the update has been handled.
+async function waitForReply(bot, pattern) {
+  for (let i = 0; i < 400; i++) {
+    if (pattern.test(bot.toUser().at(-1) || "")) return;
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.fail(`no reply like ${pattern}`);
 }
 
 test("a problem report goes to the owner with the name and platform, safely escaped", async () => {
@@ -234,8 +245,8 @@ test("only one message becomes feedback", async () => {
   await bot.tap("fb:idea");
   await bot.text("темная тема");
   await bot.text("привет");
+  await waitForReply(bot, /Я тут/);
   assert.equal(bot.toOwner().length, 1);
-  assert.match(bot.toUser().at(-1), /JSON/);
 });
 
 test("answering the question with plain text works without pressing a button", async () => {
@@ -251,6 +262,7 @@ test("an answer that comes more than a day later is treated as a usual message",
   const old = Date.now() - 25 * HOUR;
   users.writeUsers([person(1, { feedbackAskedAt: iso(old), feedbackPending: { kind: "reply", at: iso(old) } })]);
   await bot.text("привет");
+  await waitForReply(bot, /Я тут/);
   assert.equal(bot.toOwner().length, 0);
 });
 
@@ -274,6 +286,7 @@ test("going back to the menu cancels writing to the author", async () => {
   await bot.tap("fb:write");
   await bot.tap("menu:ru");
   await bot.text("привет");
+  await waitForReply(bot, /Я тут/);
   assert.equal(bot.toOwner().length, 0);
 });
 
