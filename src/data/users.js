@@ -1,6 +1,7 @@
 "use strict";
 
 const fs = require("fs");
+const path = require("path");
 const { DATA_DIR, USERS_PATH, LANGS } = require("../config");
 const { boundedString } = require("../utils/strings");
 const { BoundedMap } = require("../utils/boundedMap");
@@ -35,19 +36,46 @@ function readUsers() {
   }
 }
 
-function saveUsersFile(users) {
+function saveJsonFile(filePath, value) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  const temporaryPath = `${USERS_PATH}.tmp`;
-  fs.writeFileSync(temporaryPath, `${JSON.stringify(users, null, 2)}\n`, {
+  const temporaryPath = `${filePath}.tmp`;
+  fs.writeFileSync(temporaryPath, `${JSON.stringify(value, null, 2)}\n`, {
     encoding: "utf8",
     mode: 0o600
   });
-  fs.renameSync(temporaryPath, USERS_PATH);
+  fs.renameSync(temporaryPath, filePath);
+}
+
+function saveUsersFile(users) {
+  saveJsonFile(USERS_PATH, users);
 }
 
 function writeUsers(users) {
   saveUsersFile(users);
   if (changeListener) changeListener();
+}
+
+const reportStatePath = () => path.join(path.dirname(USERS_PATH), "report-state.json");
+
+// Time (ms) of the last daily report, or null before the first one.
+function getLastReportAt() {
+  try {
+    const { lastReportAt } = JSON.parse(fs.readFileSync(reportStatePath(), "utf8"));
+    return Number.isSafeInteger(lastReportAt) ? lastReportAt : null;
+  } catch {
+    return null;
+  }
+}
+
+function setLastReportAt(timeMs) {
+  saveJsonFile(reportStatePath(), { lastReportAt: timeMs });
+  if (changeListener) changeListener();
+}
+
+// The saved copy and the local one may differ after a restart: the later wins.
+function restoreLastReportAt(timeMs) {
+  if (!Number.isSafeInteger(timeMs) || timeMs <= (getLastReportAt() || 0)) return;
+  saveJsonFile(reportStatePath(), { lastReportAt: timeMs });
 }
 
 function counter(value) {
@@ -134,19 +162,22 @@ function mergeRecords(saved, current) {
   const newer = Date.parse(current.lastSeen) >= Date.parse(saved.lastSeen) ? current : saved;
   let visits;
   let configsGenerated;
+  let platform;
   if (continued) {
+    platform = newer.platform;
     // The local file survived the restart, so both copies count the same visits.
     visits = Math.max(visitCount(saved), visitCount(current));
     configsGenerated = Math.max(counter(saved.configsGenerated), counter(current.configsGenerated));
   } else {
+    // "ios" is only the default until the saved list is loaded; Android is always a real choice.
+    platform = current.platform === "android" ? "android" : saved.platform;
     const sameVisit = !isNewVisit(saved.lastSeen, Date.parse(current.firstSeen));
     visits = visitCount(saved) + visitCount(current) - (sameVisit ? 1 : 0);
     configsGenerated = counter(saved.configsGenerated) + counter(current.configsGenerated);
   }
   return {
     ...newer,
-    // "ios" is only the default until the saved list is loaded; Android is always a real choice.
-    platform: current.platform === "android" ? "android" : saved.platform,
+    platform,
     firstSeen: continued && Date.parse(current.firstSeen) < Date.parse(saved.firstSeen)
       ? current.firstSeen
       : saved.firstSeen,
@@ -195,6 +226,9 @@ module.exports = {
   incrementGeneratedCount,
   restoreUsers,
   onUsersChanged,
+  getLastReportAt,
+  setLastReportAt,
+  restoreLastReportAt,
   visitCount,
   userMetrics,
   userLanguages,

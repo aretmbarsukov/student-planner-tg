@@ -116,6 +116,12 @@ in the private chat with the first `ADMIN_IDS` user, and merges it back after ea
 must have opened the bot once. Do not delete or unpin the message, and do not pin others in that chat.
 If the saved copy cannot be loaded, it is never overwritten; the bot keeps working and tries again.
 
+Every evening at 22:00 Europe/Madrid the same user gets a report: how many people came in the last
+day, how many of them are new, and the size of the list. Free hosts sleep, so the `Wake server for
+daily report` workflow opens `/health` around that time. GitHub may run it late (the report is then sent
+when the server wakes up) and disables it after 60 days without repository activity; re-enable it in
+the **Actions** tab. If the server address changes, update `SERVER_URL` in the workflow.
+
 The Android project is in `android-app/`. The `Build Android APK` GitHub Actions workflow builds the app on pushes to `main` and manual dispatch, then updates the `latest-apk` release.
 
 ### Publishing an app update
@@ -170,7 +176,7 @@ src/bot/           grammY bot: handlers, UI texts/keyboards, delivery actions
 src/schedule/      Timetable helpers, normalization, AI prompt, script builder
 src/export/        CSV / XLSX admin exports
 src/security/      initData verification, admin checks, rate limits
-src/services/      APK releases, user list backup in Telegram
+src/services/      APK releases, user list backup and daily report in Telegram
 src/data/          JSON storage for users and share presets
 src/web/           HTTP routes and the /import page
 public/index.html  Telegram Mini App markup

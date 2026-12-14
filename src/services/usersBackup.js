@@ -2,7 +2,13 @@
 
 const { InputFile } = require("grammy");
 const { BOT_TOKEN } = require("../config");
-const { readUsers, restoreUsers, onUsersChanged } = require("../data/users");
+const {
+  readUsers,
+  restoreUsers,
+  onUsersChanged,
+  getLastReportAt,
+  restoreLastReportAt
+} = require("../data/users");
 
 // Free hosting wipes the disk on every sleep, restart and deploy. The user list
 // is therefore mirrored into ONE pinned message in the owner's private chat with
@@ -46,12 +52,16 @@ function createUsersBackup({
   debounceMs = 10000,
   retryDelaysMs = [1000, 2000, 4000, 8000],
   backgroundRetryMs = 60000,
+  // Longer than the time a host keeps the old server running during a deploy.
+  settleMs = 3 * 60 * 1000,
   logger = console
 }) {
   let ready = false;
   let dirty = false;
   let messageId = null;
   let pinned = false;
+  // Identity of the saved file this process last read or wrote.
+  let knownFileId = null;
   let timer = null;
   let failedUploads = 0;
   let running = Promise.resolve();
@@ -77,7 +87,7 @@ function createUsersBackup({
     }
     const message = chat && chat.pinned_message;
     if (isOwnBackup(message)) return message;
-    if (message) logger.warn("Users backup: the latest pinned message is not a backup, starting a new list.");
+    if (message) logger.warn("Users backup: the latest pinned message is not a backup.");
     return null;
   }
 
@@ -89,22 +99,45 @@ function createUsersBackup({
     } catch {
       throw new InvalidBackupError("file is not valid JSON");
     }
-    if (!Array.isArray(list)) throw new InvalidBackupError("file is not a user list");
-    return list;
+    // The first version of the file was a bare list without the report time.
+    const backup = Array.isArray(list) ? { users: list } : list;
+    if (!backup || !Array.isArray(backup.users)) throw new InvalidBackupError("file is not a user list");
+    return backup;
+  }
+
+  async function mergeFrom(message) {
+    if (Number(message.document.file_size || 0) > MAX_BACKUP_BYTES) {
+      throw new InvalidBackupError("file is too large");
+    }
+    const file = await api.getFile(message.document.file_id, requestSignal());
+    const backup = parseBackup(await fetchFile(file.file_path));
+    const total = restoreUsers(backup.users);
+    restoreLastReportAt(backup.lastReportAt);
+    messageId = message.message_id;
+    pinned = true;
+    knownFileId = message.document.file_unique_id;
+    return total;
   }
 
   async function restoreOnce() {
     const message = await findBackupMessage();
     if (!message) return "empty";
-    if (Number(message.document.file_size || 0) > MAX_BACKUP_BYTES) {
-      throw new InvalidBackupError("file is too large");
-    }
-    const file = await api.getFile(message.document.file_id, requestSignal());
-    const total = restoreUsers(parseBackup(await fetchFile(file.file_path)));
-    messageId = message.message_id;
-    pinned = true;
+    const total = await mergeFrom(message);
     logger.log(`Users backup: restored, ${total} users.`);
     return "restored";
+  }
+
+  // During a deploy the old server may save people after this one has started.
+  // Take them in before writing, so that an upload never drops anyone.
+  async function syncWithSaved() {
+    const message = await findBackupMessage();
+    if (message) {
+      if (message.document.file_unique_id !== knownFileId) await mergeFrom(message);
+    } else if (pinned) {
+      // Deleted, unpinned or covered by another pin: only a new message can be
+      // found again after a restart.
+      messageId = null;
+    }
   }
 
   // Until the saved list is loaded `ready` stays false and nothing is uploaded:
@@ -115,6 +148,10 @@ function createUsersBackup({
         const result = await restoreOnce();
         ready = true;
         if (dirty) scheduleUpload(debounceMs);
+        setTimeout(() => {
+          dirty = true;
+          flush();
+        }, settleMs).unref();
         return result;
       } catch (error) {
         if (error instanceof InvalidBackupError) {
@@ -131,15 +168,20 @@ function createUsersBackup({
     }
   }
 
+  function rememberFile(message) {
+    knownFileId = (message && message.document && message.document.file_unique_id) || null;
+  }
+
   async function editBackupMessage(file) {
     try {
-      await api.editMessageMedia(
+      const message = await api.editMessageMedia(
         ownerId,
         messageId,
         { type: "document", media: file, caption: CAPTION },
         undefined,
         uploadSignal()
       );
+      rememberFile(message);
       return true;
     } catch (error) {
       if (/not modified/i.test(error.description || "")) return true;
@@ -150,7 +192,9 @@ function createUsersBackup({
   }
 
   async function upload() {
-    const json = `${JSON.stringify(readUsers(), null, 2)}\n`;
+    await syncWithSaved();
+    const snapshot = { users: readUsers(), lastReportAt: getLastReportAt() };
+    const json = `${JSON.stringify(snapshot, null, 2)}\n`;
     const createFile = () => new InputFile(Buffer.from(json, "utf8"), BACKUP_FILE_NAME);
 
     if (messageId === null || !(await editBackupMessage(createFile()))) {
@@ -162,6 +206,7 @@ function createUsersBackup({
         uploadSignal()
       );
       messageId = message.message_id;
+      rememberFile(message);
     }
     if (!pinned) {
       await api.pinChatMessage(ownerId, messageId, { disable_notification: true }, requestSignal());
@@ -205,7 +250,7 @@ function createUsersBackup({
     return restoreWithRetries(retryDelaysMs);
   }
 
-  return { start, flush };
+  return { start, flush, isReady: () => ready };
 }
 
 module.exports = { createUsersBackup, BACKUP_FILE_NAME };

@@ -21,7 +21,9 @@ const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-12-14T10:00:00.000Z");
 const iso = offsetMs => new Date(T0 + offsetMs).toISOString();
 
-test.beforeEach(() => fs.rmSync(config.USERS_PATH, { force: true }));
+test.beforeEach(() => {
+  for (const name of fs.readdirSync(tempDir)) fs.rmSync(path.join(tempDir, name), { force: true });
+});
 test.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
 
 function savedUser(overrides = {}) {
@@ -168,7 +170,7 @@ function fakeTelegram() {
     telegram.messages.set(messageId, {
       message_id: messageId,
       from: { id: BOT_ID, is_bot: true },
-      document: { file_id: fileId, file_name: inputFile.filename, file_size: bytes.length }
+      document: { file_id: fileId, file_unique_id: fileId, file_name: inputFile.filename, file_size: bytes.length }
     });
     return telegram.messages.get(messageId);
   }
@@ -206,14 +208,18 @@ function fakeTelegram() {
     telegram.messages.set(50, {
       message_id: 50,
       from: { id: BOT_ID, is_bot: true },
-      document: { file_id: "raw", file_name: BACKUP_FILE_NAME, file_size: Buffer.byteLength(text) },
+      document: { file_id: "raw", file_unique_id: "raw", file_name: BACKUP_FILE_NAME, file_size: Buffer.byteLength(text) },
       ...overrides
     });
     telegram.pinnedId = 50;
   };
-  telegram.savedUsers = () => {
+  telegram.saved = () => {
     const message = telegram.messages.get(telegram.pinnedId);
     return message ? JSON.parse(telegram.files.get(message.document.file_id).toString("utf8")) : null;
+  };
+  telegram.savedUsers = () => {
+    const saved = telegram.saved();
+    return saved && (Array.isArray(saved) ? saved : saved.users);
   };
   return telegram;
 }
@@ -237,7 +243,7 @@ function startServer(telegram, options = {}) {
 
 // What Render's free plan does: the process and its disk are gone.
 function wipeDisk() {
-  fs.rmSync(config.USERS_PATH, { force: true });
+  for (const name of fs.readdirSync(tempDir)) fs.rmSync(path.join(tempDir, name), { force: true });
   users.userPlatforms.clear();
 }
 
@@ -397,4 +403,76 @@ test("logs contain no user data or file links", async () => {
   assert.equal(await backup.start(), "unavailable");
   assert.ok(logs.length > 0);
   assert.doesNotMatch(logs.join("\n"), /secret_name|TOKEN|777/);
+});
+
+// --- Nobody is lost while two servers overlap during a deploy -------------
+
+test("people saved by the old server after the new one started are kept", async () => {
+  const telegram = fakeTelegram();
+  telegram.pinRaw(JSON.stringify([savedUser()]));
+  const { backup } = startServer(telegram);
+  await backup.start();
+
+  // The old server shuts down last and saves a person the new one never saw.
+  telegram.files.set("old", Buffer.from(JSON.stringify([savedUser(), savedUser({ id: "5", username: "late" })])));
+  Object.assign(telegram.messages.get(50).document, { file_id: "old", file_unique_id: "old" });
+
+  users.trackUser({ id: 6 }, "uk", "ios", T0);
+  await backup.flush();
+  assert.deepEqual(telegram.savedUsers().map(user => user.id).sort(), ["1", "5", "6"]);
+  assert.equal(users.readUsers().find(user => user.id === "1").visits, 7, "counters are not doubled");
+});
+
+test("the saved file is checked again after startup even without new visits", async () => {
+  const telegram = fakeTelegram();
+  telegram.pinRaw(JSON.stringify([savedUser()]));
+  const { backup } = startServer(telegram, { settleMs: 30 });
+  await backup.start();
+  telegram.files.set("old", Buffer.from(JSON.stringify([savedUser(), savedUser({ id: "5" })])));
+  Object.assign(telegram.messages.get(50).document, { file_id: "old", file_unique_id: "old" });
+
+  await waitFor(() => users.readUsers().length === 2);
+});
+
+test("switching from Android to iPhone is not undone by an older saved copy", () => {
+  users.writeUsers([savedUser({ platform: "ios", lastSeen: iso(0) })]);
+  users.restoreUsers([savedUser()]);
+  assert.equal(users.readUsers()[0].platform, "ios");
+});
+
+test("pinning another message makes the bot pin a fresh copy above it", async () => {
+  const telegram = fakeTelegram();
+  const { backup } = startServer(telegram);
+  await backup.start();
+  users.trackUser({ id: 1 }, "uk", "ios", T0);
+  await backup.flush();
+  telegram.messages.set(300, { message_id: 300, from: { id: OWNER_ID }, text: "note" });
+  telegram.pinnedId = 300;
+
+  users.trackUser({ id: 2 }, "uk", "ios", T0);
+  await backup.flush();
+  assert.equal(telegram.pinnedId, 102);
+  assert.equal(telegram.savedUsers().length, 2);
+});
+
+test("the last report time is saved and restored with the list", async () => {
+  const telegram = fakeTelegram();
+  const first = startServer(telegram);
+  await first.backup.start();
+  assert.equal(first.backup.isReady(), true);
+  users.setLastReportAt(T0);
+  await first.backup.flush();
+
+  wipeDisk();
+  assert.equal(users.getLastReportAt(), null);
+  await startServer(telegram).backup.start();
+  assert.equal(users.getLastReportAt(), T0);
+});
+
+test("the backup is not ready while the saved list is unavailable", async () => {
+  const telegram = fakeTelegram();
+  telegram.offline = true;
+  const { backup } = startServer(telegram, { backgroundRetryMs: 60 * MINUTE });
+  await backup.start();
+  assert.equal(backup.isReady(), false);
 });

@@ -6,7 +6,7 @@
  *  - bot/                 grammY bot: handlers, UI texts, delivery
  *  - web/                 Express routes and the /import page
  *  - data/                JSON storage for users and share presets
- *  - services/            APK releases, user list backup in Telegram
+ *  - services/            APK releases, user list backup and daily report in Telegram
  *  - schedule/            timetable normalization and script generation
  *  - export/              CSV / XLSX admin exports
  *  - security/            initData verification, admin checks, rate limits
@@ -25,6 +25,7 @@ const {
 const { createBot } = require("./src/bot");
 const { createApp } = require("./src/app");
 const { createUsersBackup } = require("./src/services/usersBackup");
+const { createDailyReport } = require("./src/services/dailyReport");
 const { tr } = require("./src/i18n");
 
 const bot = createBot();
@@ -32,12 +33,12 @@ const app = createApp({ bot });
 const WEBHOOK_ENABLED = Boolean(bot && WEBAPP_URL);
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
-// Keeps the user list across restarts. The first ADMIN_IDS entry is the owner
-// whose private chat holds the saved copy.
-function startUsersBackup() {
+// Keeps the user list across restarts and reports daily visitors. The first
+// ADMIN_IDS entry is the owner: their private chat holds the copy and the reports.
+function startOwnerServices() {
   const [ownerId] = ADMIN_IDS;
   if (!ownerId) {
-    console.warn("⚠️  ADMIN_IDS is not set — the user list will be lost when the server restarts.");
+    console.warn("⚠️  ADMIN_IDS is not set — the user list will be lost when the server restarts and no daily report is sent.");
     return;
   }
   const backup = createUsersBackup({
@@ -47,6 +48,12 @@ function startUsersBackup() {
   });
   // Not awaited: the bot must answer even while Telegram is slow to return the list.
   backup.start();
+  createDailyReport({
+    api: bot.api,
+    ownerId: Number(ownerId),
+    isReady: backup.isReady,
+    onSent: backup.flush
+  }).start();
 
   const shutdown = async () => {
     const timeout = new Promise(resolve => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS));
@@ -58,7 +65,7 @@ function startUsersBackup() {
 }
 
 if (require.main === module) {
-  if (bot) startUsersBackup();
+  if (bot) startOwnerServices();
   app.listen(PORT, "0.0.0.0", async () => {
     console.log(`🌐 Mini App + API: http://localhost:${PORT}`);
     if (!WEBAPP_URL) {
