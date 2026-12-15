@@ -97,3 +97,10 @@ test("a widget error message gets the answer for that exact error first", () => 
   assert.match(first, /^## 101\. /);
   assert.match(first, /3-tile stats strip/);
 });
+
+test("the bot's own JSON error gets the answer about it first", () => {
+  for (const question of ["⚠️ Не вдалося прочитати JSON. Надішли конфігурацію повністю", "Расписание пришло не полностью: не хватает конца JSON"]) {
+    const first = readyPart(prompt(question, "ios")).split(/\n(?=## \d{3}\. )/)[0];
+    assert.match(first, /^## 101\. Бот пише «Не вдалося прочитати JSON»/, question);
+  }
+});

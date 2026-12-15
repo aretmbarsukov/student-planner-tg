@@ -61,7 +61,7 @@ The bot itself does NOT read photos. Steps:
 ## 7. What the iPhone script can do [iphone] {Що вміє скрипт на iPhone}
 Tap StudentPlanner in Scriptable to open the menu: profile and subjects; timetable, bell times, breaks and changes for one date; tasks with a deadline; exams with a grade 0-10 and average; statistics and weekly goals; personalization (language, theme, accent, widget blocks, lock screen, 12/24-hour time, battery, night mode, own background photo, attendance, links such as Zoom or Classroom and notes for subjects); data and backup. Works without internet.
 New term (iPhone): «Дані та резервні копії» / «Данные и резервные копии» / «Data & backups» → «🔄 Нова чверть» / «🔄 Новая четверть» / «🔄 New term». Clears absences, deletes past or graded exams; subjects, timetable, tasks stay. Scripts from 15.12.2026 only.
-- Data section «Дані та резервні копії» / «Данные и резервные копии»: export to clipboard or file, import, backup and restore, start the setup again, reset everything.
+- Data section «Дані та резервні копії» / «Данные и резервные копии»: export to the clipboard or a file, import from the clipboard or a file («Відкрити файл конфігурації (.json)» / «Открыть файл конфигурации (.json)», scripts from 15.12.2026), backup and restore, start the setup again, reset everything.
 - Widget sizes: small, medium, large, and lock screen. Languages: Ukrainian, Russian, English, Spanish.
 
 ## 8. Install on Android [android] {Установка на Android}

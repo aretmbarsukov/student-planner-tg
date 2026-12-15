@@ -63,6 +63,10 @@ The bot cannot load a timetable from a file, a site or a diary. Make a screensho
 keys: неправильно, ошибка, помилка, перепутал, переплутав, не те предметы, chatgpt, gemini, гпт, gpt, фото, ошибся, помилився, wrong, mistake, error
 ChatGPT or Gemini sometimes read a photo wrong. Ask it to fix the mistake and send the corrected answer to the bot again, or fix single lessons later on the phone (iPhone: StudentPlanner → «Розклад» / «Расписание»; Android: «Редагувати розклад» / «Редактировать расписание» / «Edit schedule»).
 
+## Бот пише «Не вдалося прочитати JSON»
+keys: не вдалося прочитати json, не удалось прочитать json, couldn't read that json, no pude leer, прийшов не повністю, пришло не полностью, бракує кінця, не хватает конца, incomplete, incompleto, помилка json, ошибка json, json не читается, json не читається
+The bot did not get the whole answer from ChatGPT or Gemini. Copy everything from the first { to the last } and send it again, or send the answer as a .json file. A long answer that Telegram splits into several messages is joined automatically. «Розклад прийшов не повністю» / «Расписание пришло не полностью» / «The schedule arrived incomplete» means the last part never came: send the rest of the text.
+
 ## Змінити мову бота, віджета або застосунку
 keys: мова, язык, language, idioma, английский, англійська, русский, російська, українська, украинский, español, испанский, поменять язык, змінити мову, перевести
 Bot: /language. iPhone: StudentPlanner in Scriptable → «Персоналізація» / «Персонализация» / «Personalization» → «Мова інтерфейсу» / «Язык интерфейса» / «Interface language». Android: «Дизайн» / «Design» → «Мова» / «Язык» / «Language». Languages: Ukrainian, Russian, English, Spanish.
@@ -233,7 +237,7 @@ StudentPlanner → «Дані та резервні копії» / «Данны�
 
 ## Перенести на новий iPhone [iphone]
 keys: новый телефон, новий телефон, новый айфон, новий айфон, перенести, перенос, new phone, nuevo teléfono, сменил телефон, змінив телефон
-On the old iPhone: StudentPlanner → «Дані та резервні копії» → «Зберегти файл конфігурації (.json)» / «Сохранить файл конфигурации (.json)» and send the file to yourself. On the new one install Scriptable and the script from the bot, then «Відкрити файл конфігурації (.json)» / «Открыть файл конфигурации (.json)».
+On the old iPhone: StudentPlanner → «Дані та резервні копії» → «Зберегти файл конфігурації (.json)» / «Сохранить файл конфигурации (.json)» and send the file to yourself. On the new one install Scriptable and the script from the bot, then «Відкрити файл конфігурації (.json)» / «Открыть файл конфигурации (.json)». No such button means an older script: create the widget in the bot again.
 
 ## Видалив Scriptable, дані зникли [iphone]
 keys: удалил scriptable, видалив scriptable, пропали данные, зникли дані, все пропало, все зникло, слетело, злетіло, переустановил, перевстановив, lost data, borrado
@@ -389,7 +393,7 @@ The code was copied incompletely. Delete the script in Scriptable and add it aga
 
 ## Помилка now.getHours у віджеті [iphone]
 keys: gethours, now.getHours, getHours, undefined is not an object, exception occurred, evaluating now, typeerror now, залишилось уроків, осталось уроков, lessons left
-A bug in the «Lessons left» tile of the 3-tile stats strip, fixed on 15.12.2026. Quick fix that keeps everything: StudentPlanner → «Персоналізація» / «Персонализация» / «Personalization» → «Смуга 3 показників» / «Полоса 3 показателей» / «3-tile stats strip» → off. For the fixed script: in the old one «Дані та резервні копії» → «Зберегти файл конфігурації (.json)», create the widget in the bot again, then in the new script «Відкрити файл конфігурації (.json)».
+A bug in the «Lessons left» tile of the 3-tile stats strip, fixed on 15.12.2026. Quick fix that keeps everything: StudentPlanner → «Персоналізація» / «Персонализация» / «Personalization» → «Смуга 3 показників» / «Полоса 3 показателей» / «3-tile stats strip» → off. For the fixed script create the widget in the bot again. To keep tasks and grades: old script «Дані та резервні копії» / «Данные и резервные копии» → «Експортувати налаштування в буфер» / «Экспортировать настройки в буфер», then in the new one «Імпортувати налаштування з буфера» / «Импортировать настройки из буфера».
 
 ## Видалити завдання на iPhone [iphone]
 keys: удалить задание, видалити завдання, очистить выполненные, очистити виконані, изменить задание, змінити завдання, clear completed, borrar tarea
