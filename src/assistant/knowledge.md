@@ -81,15 +81,11 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 - The «📌 Віджет» button does nothing: add the widget through long-press on the home screen → Widgets → Student Planner.
 - Google Play Protect blocks it («Blocked by Play Protect», «Unsafe app blocked»): press «More details» / «Докладніше» / «Подробнее» → «Install anyway» / «Усе одно встановити» / «Всё равно установить». Scanning the app first is also fine.
 - «There was a problem parsing the package» / «Помилка аналізу пакета» / «Ошибка синтаксического анализа пакета»: the APK was downloaded incompletely, or Android is older than 8.0. Download it again in the browser.
-- «Conflicts with an existing package»: another build of Student Planner is installed. Export the data (Design → export), uninstall the old app, install the APK from the bot, import the data.
-- Samsung with One UI 6 or newer: «Auto Blocker» may block apps from outside the stores. Settings → Security and privacy → Auto Blocker → off, install, then it can be turned on again.
-- Xiaomi, Redmi, POCO (MIUI, HyperOS): wait for the security check during installation and continue. Widget late: Settings → Apps → Student Planner → Battery saver → No restrictions, and turn on Autostart.
-- Huawei, Honor: «Pure mode» / «Чистий режим» / «Чистый режим» blocks apps from outside AppGallery: Settings → System & updates → Pure mode → off. Widget late: Settings → Apps → App launch → Student Planner → manage manually, allow all.
-- Oppo, Realme, OnePlus, Vivo: the phone may ask for the password of its own account or run a security check before installing; this is its own protection, confirm and continue. Widget late: allow auto-launch and background activity for Student Planner in the battery settings.
+- Some phone makers add their own protection against apps from outside their store, or put apps to sleep so that the widget is late; the steps differ by brand.
 
 ## 10. What the Android app can do [android] {Що вміє застосунок Android}
-- Timetable tab: days forward and back, the current and the next lesson, «Редагувати розклад», «Предмети», «Час дзвінків», «Винятки дат» (changes or a day off for one date), import and share.
-- Cancel a lesson: only today, this week, or forever; it can be restored. A whole day can be made a day off.
+- Timetable tab: days forward and back, the current and the next lesson, «Редагувати розклад» / «Редактировать расписание» / «Edit schedule», «Предмети» / «Предметы» / «Subjects», «Час уроків» / «Время уроков» / «Class times», «Винятки» / «Исключения» / «Exceptions» (changes or a day off for one date), import and share.
+- Cancel a lesson: ✕ next to it → «Тільки сьогодні» / «Только сегодня» / «Only today», «Цього тижня» / «На этой неделе» / «This week» or «Більше ніколи» / «Больше никогда» / «Never again»; «Повернути» / «Вернуть» / «Restore» brings it back. A whole day can be made a day off.
 - Tasks tab: add a task with subject, date and time; tap marks it done; long-press edits or deletes.
 - Grades tab: grades 0-10 per subject, average, what grade is needed for the target, exams, present and absent counters, absence limit.
 - New term: «🔄 Нова чверть» / «🔄 Новая четверть» / «🔄 New term» at the bottom of the Grades tab, the same plus subject grades. App 1.3.0+.
@@ -111,6 +107,7 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 - The timetable, tasks and grades are stored on the phone. The bot does not see tasks, grades or attendance added on the phone.
 - The bot keeps the Telegram name, username, language, phone type and visit times, and questions and answers for up to 90 days, so that the author can help. An import file for Android stays on the server up to 7 days.
 - These answers are written by AI: the service Groq, or Pollinations.ai (for people aged 16+) when Groq is busy. It receives the text of the questions, the language and the phone type, without the name or username. Do not send passwords or personal data. «💬 Написати автору» works without AI.
+- A question the AI cannot answer goes to the author. The answer comes later in this chat, from the author or from the bot after an update. Questions can be asked again any time.
 [android] - The APK asks only for internet, start after reboot and installing its own updates. No access to contacts, camera or location.
 
 ## 13. What does NOT exist {Чого немає}

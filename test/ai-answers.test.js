@@ -135,7 +135,7 @@ async function withServer(run) {
   }
 }
 
-test("only the owner can read the answers; the base topics come along", () =>
+test("only the owner can read the answers; the base topics and ready answers come along", () =>
   withServer(async ({ origin, read }) => {
     add();
     assert.equal((await fetch(`${origin}/api/admin/answers?userId=777`)).status, 401);
@@ -150,6 +150,8 @@ test("only the owner can read the answers; the base topics come along", () =>
     const body = await response.json();
     assert.deepEqual(body.items.map(item => item.topic), ["Віджет на Honor не оновлюється"]);
     assert.ok(body.topics.some(topic => topic.title === "Проблеми на Android" && topic.phone === "android"));
+    assert.ok(body.templates.some(template => /Samsung/.test(template.title) && template.phone === "android"));
+    assert.ok(body.templates.every(template => Object.keys(template).sort().join() === "phone,title"), "only the topics");
     assert.deepEqual(body.limits, { answers: answers.MAX_ANSWERS, topic: answers.MAX_TOPIC_LENGTH, text: answers.MAX_TEXT_LENGTH });
   }));
 

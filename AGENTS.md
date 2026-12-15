@@ -470,7 +470,8 @@ src/
   utils/records.js       merge of records by id and update time (inbox, answers)
   security/              admin.js, initData.js, rateLimit.js
   data/                  users.js, inbox.js, answers.js, presets.js (JSON storage), restore.js
-  assistant/             model.js (AI request and answer checks), knowledge.js (sections by phone), knowledge.md
+  assistant/             model.js (AI request and answer checks), knowledge.js (sections by phone, ready
+                         answers), knowledge.md (base), templates.md (ready answers), match.js (typo-tolerant search)
   schedule/              helpers, normalize, generator, prompt
   export/                csv, xlsx, replies
   services/              apk.js (APK/config delivery)
@@ -562,7 +563,8 @@ disabled, and never present a blank area without a skeleton or placeholder.
 ### 14.6 Review checklist for agents
 
 - A feature, button or limit that people see has changed → `src/assistant/knowledge.md`
-  says the same; the AI answers only from that file.
+  and the ready answers in `src/assistant/templates.md` say the same; the AI answers only
+  from them. A ready answer names real buttons only (check the code) and has no personal data.
 - New behaviour lives in the right module, not in `server.js` or `index.html`.
 - Bot strings are in `STRINGS`; navigation edits messages; every screen has a
   Back.

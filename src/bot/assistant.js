@@ -1,6 +1,7 @@
 "use strict";
 
 const { InlineKeyboard } = require("grammy");
+const { KNOWLEDGE_VERSION } = require("../assistant/knowledge");
 const { OWNER_ID } = require("../config");
 const { tr, langCallback } = require("../i18n");
 const { addRecord, findRecord, listRecords, updateRecords } = require("../data/inbox");
@@ -20,6 +21,10 @@ const TYPING_EVERY_MS = 4500;
 const MISSED_FIRST_DELAY_MS = 60 * 1000;
 const MISSED_RETRY_DELAY_MS = 5 * 60 * 1000;
 const MISSED_ATTEMPTS = 5;
+// Older questions are not asked again: the person has moved on.
+const RETRY_MAX_AGE_MS = 7 * 24 * HOUR;
+// At most this many at one start, to stay within the free limits of the AI.
+const RETRY_PER_START = 30;
 
 // What each kind of AI reply means for the person (textKey), the inbox (kind,
 // open) and the owner (notify).
@@ -75,10 +80,13 @@ function aiMessage(lang, messageId, answer, note) {
   ];
 }
 
-// A question that was only passed on to the author, for example while the AI was
-// off, and that nobody has touched since: any change moves `updatedAt`.
-const isMissed = record => Boolean(record) && record.kind === "question" && record.open &&
-  record.answeredBy === "bot" && record.updatedAt === record.at;
+// A question or a problem that was only passed on to the author, because the AI
+// was off or did not know the answer, and that the owner has not answered. It is
+// asked again while the AI has not seen the current knowledge with it.
+const isMissed = (record, nowMs = Date.now()) => Boolean(record) &&
+  ["question", "problem"].includes(record.kind) && record.open && record.answeredBy === "bot" &&
+  !record.reply && !record.unhelpful && record.triedWith !== KNOWLEDGE_VERSION &&
+  nowMs - Date.parse(record.at) <= RETRY_MAX_AGE_MS;
 
 // Answers people's questions and keeps them for the owner.
 function createQuestionDesk({ assistant }) {
@@ -166,6 +174,7 @@ function createQuestionDesk({ assistant }) {
       answer: result.text || text,
       answeredBy: result.text ? "ai" : text && "bot",
       model: result.model,
+      triedWith: result.type === "unavailable" ? "" : KNOWLEDGE_VERSION,
       wish: result.wish,
       open: Boolean(outcome.open)
     });
@@ -207,7 +216,7 @@ function createQuestionDesk({ assistant }) {
     // Marked before sending: one lost answer is better than the same one twice.
     updateRecords([id], item => Object.assign(
       item,
-      { kind: outcome.kind, wish: result.wish, open: Boolean(outcome.open), model: result.model || "" },
+      { kind: outcome.kind, wish: result.wish, open: Boolean(outcome.open), model: result.model || "", triedWith: KNOWLEDGE_VERSION },
       result.text && { answer: result.text, answeredBy: "ai" }
     ));
     // The person already knows that the author has the question.
@@ -228,12 +237,13 @@ function createQuestionDesk({ assistant }) {
     return true;
   }
 
-  // Answers the questions that the AI has missed, oldest first. Returns false
-  // when some of them are left for another attempt.
+  // Answers the questions that the AI has missed, the newest first. Returns
+  // false when some of them are left for another attempt.
   async function answerMissed(api) {
     if (!assistant.isEnabled()) return true;
     if (!(await waitForRestore())) return false;
-    for (const record of listRecords().filter(isMissed).reverse()) {
+    const missed = listRecords().filter(record => isMissed(record)).slice(0, RETRY_PER_START);
+    for (const record of missed) {
       if (!(await answerMissedRecord(api, record))) return false;
     }
     return true;

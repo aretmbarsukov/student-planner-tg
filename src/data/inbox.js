@@ -77,6 +77,9 @@ function sanitizeRecord(raw) {
     answeredBy: ["ai", "bot"].includes(raw.answeredBy) ? raw.answeredBy : "",
     // Which AI service answered, for the owner.
     model: boundedString(raw.model, 40),
+    // The version of the knowledge the AI had, so that a question it could not
+    // answer is asked again once the knowledge changes.
+    triedWith: boundedString(raw.triedWith, 20),
     wish: boundedString(raw.wish, 80),
     open: raw.open === true,
     unhelpful: raw.unhelpful === true,

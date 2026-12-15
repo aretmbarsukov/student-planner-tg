@@ -25,6 +25,7 @@ const { registerHandlers } = require("../src/bot/handlers");
 const { createQuestionDesk } = require("../src/bot/assistant");
 const { mainKeyboard } = require("../src/bot/ui");
 const { STRINGS } = require("../src/i18n");
+const { KNOWLEDGE_VERSION } = require("../src/assistant/knowledge");
 
 test.beforeEach(() => {
   for (const name of fs.readdirSync(tempDir)) fs.rmSync(path.join(tempDir, name), { force: true });
@@ -406,6 +407,63 @@ test("a late answer that cannot be delivered returns to the owner and is not rep
   await later.run();
   assert.equal(later.asked.length, 1);
   assert.equal(inbox.listRecords()[0].open, true);
+});
+
+const UNKNOWN = { type: "unknown", text: "", wish: "" };
+const DAY = 24 * 60 * 60 * 1000;
+const setRecord = (question, change) => inbox.updateRecords([inbox.listRecords().find(record => record.question === question).id], change);
+
+test("a question the AI could not answer is asked again once the answers change", async () => {
+  await createTestBot(UNKNOWN).say("Як змінити шрифт віджета?");
+  assert.equal(inbox.listRecords()[0].triedWith, KNOWLEDGE_VERSION);
+  const same = laterDesk(ANSWER);
+  await same.run();
+  assert.equal(same.asked.length, 0, "the same answers know nothing new");
+
+  setRecord("Як змінити шрифт віджета?", record => { record.triedWith = "0123456789ab"; });
+  const later = laterDesk(ANSWER);
+  assert.equal(await later.run(), true);
+  await later.run();
+  assert.deepEqual(later.asked.map(request => request.question), ["Як змінити шрифт віджета?"]);
+  assert.equal(later.sent.length, 1);
+  assert.deepEqual(later.sent[0].options.reply_parameters, { message_id: 1, allow_sending_without_reply: true });
+  const [record] = inbox.listRecords();
+  assert.deepEqual([record.answeredBy, record.open, record.triedWith], ["ai", false, KNOWLEDGE_VERSION]);
+});
+
+test("a question that is still unknown after the change waits for the owner without a message", async () => {
+  await createTestBot(UNKNOWN).say("Як змінити шрифт віджета?");
+  setRecord("Як змінити шрифт віджета?", record => { record.triedWith = ""; });
+  const later = laterDesk(UNKNOWN);
+  await later.run();
+  await later.run();
+  assert.equal(later.asked.length, 1);
+  assert.equal(later.sent.length, 0);
+  assert.deepEqual([inbox.listRecords()[0].open, inbox.listRecords()[0].triedWith], [true, KNOWLEDGE_VERSION]);
+});
+
+test("questions the owner answered, old ones and unhelpful answers are not asked again", async () => {
+  const bot = createTestBot(request => (request.question === "відповідь не допомогла" ? ANSWER : UNKNOWN));
+  for (const question of ["з відповіддю автора", "давнє питання", "свіже питання", "відповідь не допомогла"]) await bot.say(question);
+  setRecord("з відповіддю автора", record => { record.reply = "Ось як."; });
+  setRecord("давнє питання", record => { record.at = new Date(Date.now() - 8 * DAY).toISOString(); });
+  setRecord("відповідь не допомогла", record => Object.assign(record, { unhelpful: true, open: true }));
+  for (const record of inbox.listRecords()) inbox.updateRecords([record.id], item => { item.triedWith = ""; });
+
+  const later = laterDesk(ANSWER);
+  await later.run();
+  assert.deepEqual(later.asked.map(request => request.question), ["свіже питання"]);
+});
+
+test("no more than 30 questions are asked again at one start", async () => {
+  for (let i = 1; i <= 35; i++) {
+    inbox.addRecord({ id: `5-${i}`, lang: "uk", kind: "question", question: `питання ${i}`, answer: "Передав автору.", answeredBy: "bot", open: true });
+  }
+  const later = laterDesk(UNKNOWN);
+  assert.equal(await later.run(), true);
+  assert.equal(later.asked.length, 30);
+  await later.run();
+  assert.equal(later.asked.length, 35, "the rest is asked at the next start");
 });
 
 test("the menu after an answer opens as a new message, so the answer stays readable", async () => {

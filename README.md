@@ -136,7 +136,7 @@ because a sleeping free host would miss the time.
 ### Questions and the AI assistant
 
 Any plain text in a private chat is a question, and the answer comes in the same chat. The AI answers it only
-from `src/assistant/knowledge.md` and the owner's own answers (below); the server sends the answer only if it
+from `src/assistant/knowledge.md` and the ready answers (below); the server sends the answer only if it
 cites sections that were sent with the question and has no unknown links. Otherwise, and when the AI is off,
 over its free limits or not responding, the person is told that the question was passed to the author.
 Photos, voice messages, videos and stickers never reach the AI.
@@ -151,7 +151,7 @@ Who answers, in order:
    100 seconds; the rest go to the owner. On a shared host other sites may use the same IP.
 
 The service receives the question, up to two previous exchanges, the language, the phone type, the titles of
-known wishes and the owner's answers, without names, usernames or Telegram IDs. Pollinations' policy says it is
+known wishes and the ready answers that fit the question, without names, usernames or Telegram IDs. Pollinations' policy says it is
 for people aged 16 and over, so the help text offers "Write to the author" to younger ones. Limits: 1000
 characters per question, 10 questions an hour and 30 a day per person, and requests up to 16,000 characters.
 
@@ -159,16 +159,33 @@ Only the knowledge for the person's phone is sent: sections and lines marked `[i
 `knowledge.md` go only with questions from that phone. A question that names a phone ("my Samsung") gets
 that phone's sections. `{…}` after a heading is its Ukrainian title in the owner's page.
 
+**Ready answers.** `src/assistant/templates.md` holds about 100 short answers to frequent questions: a
+`## topic` heading (with `[iphone]` or `[android]` when it is for one phone), a `keys:` line with the words
+people use in any language, and the answer. `src/assistant/match.js` picks the ones that fit a question,
+together with the owner's own answers (which win a tie), and only those go with it, best first, up to 8 or as
+many as fit. The search survives typos, other endings of a word, Russian or Latin spelling ("самсунг",
+"samsung", "смасунг") and long messages; a short follow-up is matched together with the previous question.
+The `keys` are never sent to the AI. `test/templates.test.js` checks the file and real questions with typos.
+
 Questions, answers, wishes and problems are stored in `data/inbox.json` (up to 500 records, up to 90 days)
 and saved in the same pinned message as the user list. Only the first `ADMIN_IDS` user can open them: the
 `📥 Питання` button in the bot menu opens `/inbox.html`, where they can reply, mark as done and delete. It also
 shows which AI model answered.
 
 The `🧠 ШІ` tab of that page keeps the owner's own answers for the AI (`data/answers.json`, up to 60, a topic
-up to 150 characters and an answer up to 600, also in the pinned message). The ones closest to a question go
-with it, as many as fit. `🧠 Навчити ШІ` under a question you have answered turns your reply into such an
-answer. They are sent to the AI service, so they must not contain names or personal data. The tab also lists
-the topics of `knowledge.md`.
+up to 150 characters and an answer up to 600, also in the pinned message). The ones that fit a question go
+with it, together with the ready answers. `🧠 Навчити ШІ` under a question you have answered turns your reply
+into such an answer. They are sent to the AI service, so they must not contain names or personal data. The tab
+also lists the ready answers of the bot and the topics of `knowledge.md`.
+
+**Questions without an answer → Claude → ready answers.** `📋 Скопіювати для Claude` in the questions tab
+copies the open questions and problems that the owner has not answered (newest 40), with the phone, the
+language, the date and the bot's answer, without names, usernames or IDs. Give the text to Claude: it finds the
+answers in the project and adds ready answers. After the update the bot asks the AI again about every question
+it could only pass to the author (open, without the owner's reply, not marked "did not help", up to 7 days old)
+that has not been tried with the current knowledge (`triedWith` in `data/inbox.json`, a hash of
+`knowledge.md` and `templates.md`), up to 30 at each start, and sends the answer as a reply to the
+person's message. Questions it still cannot answer stay open for the owner.
 
 **After changing a feature, update `src/assistant/knowledge.md`**, otherwise the assistant gives outdated
 answers. To check a changed knowledge base, run about 40 control questions (half an hour, and they use the
@@ -231,6 +248,8 @@ src/config.js      Environment variables, limits and paths
 src/app.js         Express app factory (middleware, static files, routes)
 src/bot/           grammY bot: handlers, UI texts/keyboards, delivery actions
 src/schedule/      Timetable helpers, normalization, AI prompt, script builder
+src/assistant/     AI assistant: knowledge.md (base), templates.md (ready answers), match.js (typo-tolerant
+                   search), knowledge.js, model.js
 src/export/        CSV / XLSX admin exports
 src/security/      initData verification, admin checks, rate limits
 src/services/      APK releases, user list backup, daily report and feedback in Telegram
@@ -238,7 +257,7 @@ src/data/          JSON storage for users and share presets
 src/web/           HTTP routes and the /import page
 public/index.html  Telegram Mini App markup
 public/styles.css  Mini App styling (Telegram theme variables)
-public/js/         Mini App ES modules: app, telegram, i18n, constants, util
+public/js/         Mini App ES modules: app, telegram, i18n, constants, util, inbox, inbox-copy
 template.js        Scriptable widget template with the config marker
 package.json       start script and dependencies
 StudentPlanner3.js Original widget, kept as a reference

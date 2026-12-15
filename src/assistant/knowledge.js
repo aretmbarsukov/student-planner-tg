@@ -1,5 +1,6 @@
 "use strict";
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
@@ -7,12 +8,17 @@ const path = require("path");
 // heading or at the start of a line, and gives each section a title for the
 // owner in {…}. The AI gets the shared parts plus those of one phone only, which
 // keeps the request within the size the AI services accept.
-const SOURCE = fs.readFileSync(path.join(__dirname, "knowledge.md"), "utf8")
+const read = name => fs.readFileSync(path.join(__dirname, name), "utf8")
   .replace(/\r\n/g, "\n")
   .replace(/<!--[\s\S]*?-->\n?/g, "");
+const SOURCE = read("knowledge.md");
+// Ready answers: only the ones that fit a question are sent with it.
+const TEMPLATES_SOURCE = read("templates.md");
 const PHONES = { iphone: "ios", android: "android" };
 const HEADING = /^## (\d+)\. (.+?)(?: \[(iphone|android)\])?(?: \{(.+)\})?$/;
 const LINE_PHONE = /^\[(iphone|android)\] /;
+const TEMPLATE_HEADING = /^## (.+?)(?: \[(iphone|android)\])?$/;
+const KEYS = "keys: ";
 
 // Words that name a phone in a question, in the languages of the bot.
 const PHONE_WORDS = {
@@ -32,7 +38,20 @@ function parse(source) {
   return { intro, sections };
 }
 
+function parseTemplates(source) {
+  return source.split(/^(?=## )/m).slice(1).map(chunk => {
+    const [heading, keys = "", ...lines] = chunk.trim().split("\n");
+    const match = heading.match(TEMPLATE_HEADING);
+    if (!match || !keys.startsWith(KEYS)) throw new Error(`Malformed ready answer: ${heading}`);
+    return { topic: match[1], phone: PHONES[match[2]] || null, keys: keys.slice(KEYS.length), text: lines.join("\n").trim() };
+  });
+}
+
 const { intro: INTRO, sections: SECTIONS } = parse(SOURCE);
+const TEMPLATES = parseTemplates(TEMPLATES_SOURCE);
+// Changes whenever the base or the ready answers change, so that questions the
+// AI could not answer before can be asked again after an update.
+const KNOWLEDGE_VERSION = crypto.createHash("sha256").update(SOURCE).update(TEMPLATES_SOURCE).digest("hex").slice(0, 12);
 const MISSING_SECTION = SECTIONS.find(section => section.title === "What does NOT exist").number;
 
 const linesFor = (lines, phone) => lines
@@ -59,7 +78,21 @@ function phoneFor(question, platform) {
   return platform === "android" ? "android" : "ios";
 }
 
-// What the AI knows from the base, for the owner's Mini App.
-const knowledgeTopics = () => SECTIONS.map(({ number, ownerTitle, phone }) => ({ number, title: ownerTitle, phone }));
+const templatesFor = phone => TEMPLATES.filter(template => !template.phone || template.phone === phone);
 
-module.exports = { KNOWLEDGE_SOURCE: SOURCE, SECTIONS, MISSING_SECTION, knowledgeFor, phoneFor, knowledgeTopics };
+// What the AI knows, for the owner's Mini App.
+const knowledgeTopics = () => SECTIONS.map(({ number, ownerTitle, phone }) => ({ number, title: ownerTitle, phone }));
+const templateTopics = () => TEMPLATES.map(({ topic, phone }) => ({ title: topic, phone }));
+
+module.exports = {
+  KNOWLEDGE_SOURCE: SOURCE,
+  KNOWLEDGE_VERSION,
+  SECTIONS,
+  TEMPLATES,
+  MISSING_SECTION,
+  knowledgeFor,
+  templatesFor,
+  phoneFor,
+  knowledgeTopics,
+  templateTopics
+};

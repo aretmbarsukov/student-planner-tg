@@ -3,6 +3,7 @@
 // All texts come from people, so they are only ever set through textContent.
 
 import { tg, inTelegram, haptics, initTelegramChrome, showAlert, confirmAction } from "./telegram.js";
+import { textForClaude } from "./inbox-copy.js";
 
 const REQUEST_TIMEOUT_MS = 20000;
 const MAX_REPLY_LENGTH = 3000;
@@ -24,9 +25,14 @@ const AI_ERRORS = {
 
 const el = Object.fromEntries(["tabs", "status", "list", "refreshBtn"].map(id => [id, document.getElementById(id)]));
 const user = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
-const state = { items: [], kind: "question", opened: new Set(), drafts: new Map() };
-// The AI tab: the owner's answers, the topics of the built-in base, the open form.
-const ai = { items: [], topics: [], limits: { answers: 60, topic: 150, text: 600 }, loaded: false, form: null, showTopics: false };
+// `copied` holds the text for Claude when the phone does not let the page copy it.
+const state = { items: [], kind: "question", opened: new Set(), drafts: new Map(), copied: "" };
+// The AI tab: the owner's answers, the topics of the built-in base and the ready
+// answers that come with the bot, the open form.
+const ai = {
+  items: [], topics: [], templates: [], limits: { answers: 60, topic: 150, text: 600 },
+  loaded: false, form: null, showTopics: false, showTemplates: false
+};
 
 function node(tag, className, ...children) {
   const element = document.createElement(tag);
@@ -86,7 +92,7 @@ function showStatus(text) {
 async function loadAnswers() {
   try {
     const data = await read("/api/admin/answers");
-    Object.assign(ai, { items: data.items, topics: data.topics, limits: data.limits, loaded: true });
+    Object.assign(ai, { items: data.items, topics: data.topics, templates: data.templates || [], limits: data.limits, loaded: true });
   } catch {
     ai.loaded = false;
   }
@@ -187,6 +193,69 @@ function message(item) {
 }
 
 const replyButton = item => button("Відповісти", item.open ? "primary" : "", () => toggle(item.id));
+
+// Older Telegram windows refuse the clipboard API but still copy a selection.
+function copyBySelection(text) {
+  const area = node("textarea", "");
+  area.value = text;
+  area.readOnly = true;
+  area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.append(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+  area.remove();
+  return copied;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return copyBySelection(text);
+  }
+}
+
+async function copyForClaude() {
+  const { text, count } = textForClaude(state.items);
+  if (!text) return;
+  if (await copyText(text)) {
+    haptics.success();
+    state.copied = "";
+    render();
+    showAlert(`Скопійовано ${count} ${plural(count, "питання", "питання", "питань")}. Встав у чат із Claude: він знайде відповіді в проєкті й навчить бота.`);
+  } else {
+    state.copied = text;
+    render();
+  }
+}
+
+// Questions the bot could not answer, ready to give to Claude: it adds ready
+// answers to the bot, and after the update the bot answers these people itself.
+function claudeCard() {
+  const { count } = textForClaude(state.items);
+  if (count === 0) return null;
+  const card = node(
+    "article", "inbox-item",
+    node("h2", "", `Без відповіді: ${count}`),
+    node("p", "inbox-state", "Скопіюй їх для Claude: він знайде відповіді й додасть їх боту, а бот сам відповість цим людям. Імена й нікнейми не копіюються."),
+    node("div", "inbox-actions", button("📋 Скопіювати для Claude", "primary", copyForClaude))
+  );
+  if (state.copied) {
+    const area = node("textarea", "inbox-copy");
+    area.readOnly = true;
+    area.rows = 8;
+    area.value = state.copied;
+    card.append(node("p", "inbox-state", "Телефон не дав скопіювати самому. Виділи текст нижче й скопіюй."), area);
+    requestAnimationFrame(() => area.select());
+  }
+  return card;
+}
 
 // The owner's reply becomes a draft answer for the AI; names are removed by hand.
 function teachButton(item) {
@@ -384,6 +453,26 @@ function topicsCard() {
   );
 }
 
+// The ready answers that come with the bot, for the owner to see what is covered.
+function templatesCard() {
+  const toggleTemplates = button(ai.showTemplates ? "Згорнути" : "Показати", "", () => {
+    ai.showTemplates = !ai.showTemplates;
+    render();
+  });
+  toggleTemplates.setAttribute("aria-expanded", String(ai.showTemplates));
+  return node(
+    "article", "inbox-item",
+    node("h2", "", `📋 Готові відповіді бота: ${ai.templates.length}`),
+    node("p", "inbox-state", "Їх додає Claude, коли ти даєш йому питання без відповіді. ШІ бере ту, що підходить до питання, навіть з помилками в словах."),
+    ai.showTemplates && node("ul", "ai-topics", ...ai.templates.map(template => node(
+      "li", "",
+      template.title,
+      template.phone && node("span", "ai-phone", PHONE_NAMES[template.phone])
+    ))),
+    node("div", "inbox-actions", toggleTemplates)
+  );
+}
+
 function renderAi() {
   if (!ai.loaded) {
     showStatus("Не вдалося завантажити відповіді для ШІ. Натисни ↻ угорі.");
@@ -395,6 +484,7 @@ function renderAi() {
     aiIntro(),
     ...(ai.form ? [aiForm()] : []),
     ...ai.items.filter(item => item.id !== editing).map(aiCard),
+    templatesCard(),
     topicsCard()
   );
 }
@@ -419,7 +509,8 @@ function render() {
   if (state.kind === "ai") return renderAi();
   const items = state.items.filter(item => item.kind === state.kind);
   showStatus(items.length > 0 ? "" : EMPTY_TEXTS[state.kind]);
-  el.list.replaceChildren(...(state.kind === "wish" ? groupWishes(items).map(wishCard) : items.map(messageCard)));
+  if (state.kind === "wish") return el.list.replaceChildren(...groupWishes(items).map(wishCard));
+  el.list.replaceChildren(...[claudeCard(), ...items.map(messageCard)].filter(Boolean));
 }
 
 initTelegramChrome();

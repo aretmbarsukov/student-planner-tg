@@ -328,14 +328,15 @@ test("an answer may only cite sections that were sent for this phone", async () 
   assert.equal((await ask(setup(reply).assistant, { platform: "android", question: "Не встановлюється" })).type, "answer");
 });
 
-test("the author's answers are sent, best match first, and can be cited with their links", async () => {
+test("only the author's answers that fit are sent, and they can be cited with their links", async () => {
   const answers = [
     { topic: "Темна тема в конструкторі", text: "Натисни ⚙️.", updatedAt: "2026-12-01T00:00:00Z" },
     { topic: "Віджет на Honor не оновлюється", text: "Дозволь автозапуск: https://example.org/honor", updatedAt: "2026-11-01T00:00:00Z" }
   ];
   const prompt = buildPrompt({ question: "Чому віджет на Honor не оновлюється?", lang: "uk", platform: "android", answers });
   const system = prompt.messages[0].content;
-  assert.ok(system.indexOf("101. Віджет на Honor") > 0 && system.indexOf("102. Темна тема") > system.indexOf("101. Віджет"));
+  assert.ok(system.includes("## 101. Віджет на Honor"));
+  assert.ok(!system.includes("Темна тема в конструкторі"), "an answer about something else is not sent");
 
   const cited = jsonReply({ type: "answer", text: "Дозволь автозапуск: https://example.org/honor", sections: [101] });
   const result = await ask(setup(cited).assistant, { question: "Чому віджет на Honor не оновлюється?", answers });
@@ -344,8 +345,8 @@ test("the author's answers are sent, best match first, and can be cited with the
 });
 
 test("many author's answers never push the request over 16,000 characters", () => {
-  const answers = Array.from({ length: 60 }, (_, i) => ({ topic: `Питання ${i}`, text: "в".repeat(600), updatedAt: new Date(i * 1000).toISOString() }));
-  for (const question of ["Як?", "я".repeat(1000)]) {
+  const answers = Array.from({ length: 60 }, (_, i) => ({ topic: `Темна тема віджета ${i}`, text: "в".repeat(600), updatedAt: new Date(i * 1000).toISOString() }));
+  for (const question of ["Темна тема віджета?", `Темна тема віджета ${"я".repeat(1000)}`]) {
     for (const platform of ["ios", "android"]) {
       const prompt = buildPrompt({ question, lang: "uk", platform, answers, wishes: ["Нагадування"], history: [{ question: "a", answer: "b" }] });
       const total = prompt.messages.reduce((sum, message) => sum + message.content.length, 0);
@@ -353,8 +354,8 @@ test("many author's answers never push the request over 16,000 characters", () =
       assert.ok(prompt.messages[0].content.includes(knowledgeFor(platform).text), "the base is never cut");
     }
   }
-  const short = buildPrompt({ question: "Як?", lang: "uk", platform: "ios", answers });
-  assert.ok(short.sections.has(101), "a short question leaves room for the author's answers");
+  const short = buildPrompt({ question: "Темна тема віджета?", lang: "uk", platform: "ios", answers });
+  assert.ok(short.sections.has(101), "a short question leaves room for the answers that fit");
 });
 
 test("the Groq models are named once, in order", () => {

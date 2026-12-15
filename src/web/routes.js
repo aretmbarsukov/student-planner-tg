@@ -16,7 +16,7 @@ const {
 const { MAX_RECORDS, RECORD_ID, listRecords, findRecord, updateRecords, deleteRecords } = require("../data/inbox");
 const { waitForRestore } = require("../data/restore");
 const answers = require("../data/answers");
-const { knowledgeTopics } = require("../assistant/knowledge");
+const { knowledgeTopics, templateTopics } = require("../assistant/knowledge");
 const { sendReply } = require("../services/feedback");
 const { buildScript } = require("../schedule/generator");
 const { deliverBuilt, deliverGenerated } = require("../bot/actions");
@@ -252,6 +252,7 @@ function registerRoutes(app, { bot }) {
     return res.json({
       ok: true,
       items: answers.listAnswers(),
+      templates: templateTopics(),
       topics: knowledgeTopics(),
       limits: { answers: answers.MAX_ANSWERS, topic: answers.MAX_TOPIC_LENGTH, text: answers.MAX_TEXT_LENGTH }
     });
