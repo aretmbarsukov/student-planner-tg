@@ -114,7 +114,8 @@ function mainKeyboard(lang, ctx = null) {
   keyboard
     .text("🇺🇦 UK", "lang:uk")
     .text("🇷🇺 RU", "lang:ru")
-    .text("🇬🇧 EN", "lang:en");
+    .text("🇬🇧 EN", "lang:en")
+    .text("🇪🇸 ES", "lang:es");
   return keyboard;
 }
 

@@ -203,6 +203,73 @@ In Scriptable, tap <b>StudentPlanner</b>. It immediately saves your pre-configur
 Long-press an empty area of the Home Screen → “+” → search <b>Scriptable</b> → choose a size → “Add Widget”. Then long-press the widget → “Edit Widget” → Script: <b>StudentPlanner.js</b> → “Done”.
 
 ✅ Done! The widget shows your current lesson, bell schedule, tasks and statistics.`
+  },
+  es: {
+    greeting: name => `👋 <b>¡Hola${name ? `, ${name}` : ""}!</b>\n\nTe crearé un widget de horario listo para tu iPhone o Android. Elige una opción abajo 👇`,
+    greetingQuestions: "❓ ¿Tienes alguna pregunta? Escríbela aquí.",
+    openBuilder: "🎨 Abrir el editor",
+    aiPromptButton: "📸 Foto + prompt para IA",
+    languageChanged: "Idioma cambiado a español.",
+    accessDenied: "⛔ Esta acción solo está disponible para el administrador del bot.",
+    backToMenu: "← Menú",
+    fileTooLarge: "⚠️ El archivo es demasiado grande. Envía un JSON de hasta 2 MB (o una parte).",
+    promptIntro: "Copia este prompt y envíalo a ChatGPT o Gemini junto con una foto de tu horario. Luego pega aquí, en este chat, el JSON que te devuelva:",
+    generating: "⏳ Leyendo tu horario y preparando StudentPlanner.js…",
+    fileCaption: group => `✅ StudentPlanner.js · ${group}`,
+    invalidJson: "⚠️ No pude leer ese JSON. Envía la configuración completa, con las llaves { … }. También puedes enviarla como archivo .json.",
+    generateError: "😔 No se pudo generar el archivo. Comprueba que el JSON coincide con el prompt e inténtalo de nuevo.",
+    sendError: "😔 El archivo se generó, pero Telegram no pudo enviarlo. Escribe /start al bot e inténtalo de nuevo.",
+    notConfigured: "⚠️ El bot funciona sin BOT_TOKEN. Añade BOT_TOKEN a las variables de entorno.",
+    menu: "Elige una opción 👇",
+    updateApp: "⬇️ Actualizar la app",
+    updateBusy: "Ya estoy enviando el APK, un momento",
+    updateScreen: version => `⬇️ <b>Student Planner para Android</b>${version ? `\nÚltima versión: <b>${version}</b>` : ""}\n\nTe envío el APK a este chat. Abre el archivo e instálalo encima de la versión anterior, sin desinstalarla: tu horario y tus widgets se conservarán.`,
+    updateFailed: "⚠️ No se pudo enviar el APK. Descárgalo en el navegador con el botón de abajo o inténtalo un poco más tarde.",
+    feedbackAsk: "¡Hola! ¿Qué te parece el planificador? 🙂\n¿Qué falla y qué se podría mejorar?\n\nSé sincero, el autor lo lee todo. Pulsa un botón o escribe tu respuesta.",
+    feedbackOk: "👍 Todo bien",
+    feedbackBad: "🤔 Algo falla",
+    feedbackIdea: "💡 Tengo una idea",
+    feedbackWrite: "💬 Escribir al autor",
+    feedbackPrompt: "Escribe en un solo mensaje de texto qué falla o qué añadir. El autor lo recibirá con tu nombre.",
+    feedbackThanks: "¡Gracias! 🙌 Esto ayudará a mejorar el bot.",
+    feedbackTextOnly: "Por ahora solo puedo enviar texto. Descríbelo con palabras, por favor.",
+    feedbackLimit: "Demasiados mensajes seguidos. Inténtalo de nuevo más tarde.",
+    feedbackFailed: "😔 No se pudo enviar tu mensaje. Vuelve a enviarlo un poco más tarde.",
+    aiNote: "🤖 Responde una IA, puede equivocarse",
+    aiWait: seconds => `⏳ Ahora estoy respondiendo a otras personas. Te contesto en unos ${seconds} s.`,
+    aiNotHelpful: "👎 No me ayudó",
+    aiPassedOn: "Enviado al autor",
+    aiExpired: "Esta pregunta ya no está disponible. Escríbela de nuevo, por favor.",
+    aiUnknown: "No estoy seguro, así que le pasé tu pregunta al autor.",
+    aiWishSaved: "📝 Lo guardé como sugerencia.",
+    aiWishThanks: "¡Gracias! 📝 Tu sugerencia está guardada, el autor la verá.",
+    aiProblemSent: "🛠 Le conté el problema al autor.",
+    aiOffTopic: "Solo ayudo con el planificador: el bot, el widget, la app y cómo instalarlos. Pregúntame sobre eso 🙂",
+    aiHello: "🙂 ¡Aquí estoy! Si tienes una pregunta sobre el bot, el widget o la instalación, escríbela.",
+    aiTooLong: "La pregunta es demasiado larga. Intenta que quepa en 1000 caracteres.",
+    aiLimit: "Demasiadas preguntas seguidas. Inténtalo de nuevo más tarde.",
+    aiTextOnly: "Solo entiendo texto. No veo fotos, mensajes de voz, vídeos ni stickers, así que descríbelo con palabras, por favor.",
+    aiPhotoHint: "Si es una foto de tu horario, pulsa «📸 Foto + prompt para IA»: te daré un texto para que ChatGPT o Gemini convierta la foto en un horario.",
+    helpAi: "❓ ¿Tienes una pregunta sobre el bot, el widget o la instalación? Escríbela aquí.\nResponde una IA (el servicio Pollinations.ai) y puede equivocarse. Recibe el texto de tus preguntas, tu idioma y el tipo de teléfono, sin tu nombre. El autor ve las preguntas y respuestas, se guardan hasta 90 días. No envíes aquí contraseñas ni datos personales.\nEl servicio de IA es para mayores de 16 años. Si eres menor, pulsa «💬 Escribir al autor»: allí responde una persona.",
+    helpAuthor: "❓ ¿Tienes una pregunta sobre el bot, el widget o la instalación? Escríbela aquí y se la pasaré al autor. Los mensajes se guardan hasta 90 días. No envíes aquí contraseñas ni datos personales.",
+    ownerReply: "💬 El autor respondió a tu mensaje",
+    help: "Envíame el JSON del prompt y te devolveré un StudentPlanner.js listo con las instrucciones de instalación.",
+    guide: `<b>📲 Instala el widget en 4 pasos</b>
+
+<b>1. Instala Scriptable</b>
+Abre la App Store e instala la app gratuita <a href="https://apps.apple.com/app/scriptable/id1405459188">Scriptable</a>.
+
+<b>2. Importa StudentPlanner.js</b>
+Toca el archivo de arriba → «Compartir» → elige <b>Scriptable</b>. El script aparecerá en tu lista de scripts.
+Si el menú Compartir no funciona: guarda el archivo en «Archivos», abre Scriptable → «+» → pega el código → llámalo <b>StudentPlanner</b>.
+
+<b>3. Ejecuta el script una vez</b>
+En Scriptable, toca <b>StudentPlanner</b>. Guardará al instante tu horario ya configurado.
+
+<b>4. Añade el widget a la pantalla de inicio</b>
+Mantén pulsada una zona vacía de la pantalla de inicio → «+» → busca <b>Scriptable</b> → elige un tamaño → «Añadir widget». Luego mantén pulsado el widget → «Editar widget» → Script: <b>StudentPlanner.js</b> → «OK».
+
+✅ ¡Listo! El widget muestra la clase actual, el horario de timbres, las tareas y las estadísticas.`
   }
 };
 

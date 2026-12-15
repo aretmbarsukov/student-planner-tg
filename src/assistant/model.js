@@ -24,7 +24,7 @@ const MAX_WISH_LENGTH = 80;
 const MAX_KNOWN_WISHES = 40;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const LANGUAGE_NAMES = { uk: "Ukrainian", ru: "Russian", en: "English" };
+const LANGUAGE_NAMES = { uk: "Ukrainian", ru: "Russian", en: "English", es: "Spanish" };
 const TYPES = ["answer", "not_available", "unknown", "wish", "problem", "off_topic", "hello"];
 const LINK = /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|info|xyz|site|online|app|dev|io|me|ru|ua|su|by|kz|eu)\b\S*/gi;
 

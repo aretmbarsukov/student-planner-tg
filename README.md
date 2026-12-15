@@ -293,5 +293,5 @@ Trivy, Semgrep). Do not commit `.env`, keystores, APKs, or `data/`.
 ## Notes
 
 - The bot must be started by the user (`/start`) before it can deliver a file.
-- The Mini App is localized in Ukrainian, Russian and English; the generated widget also supports Spanish.
+- The bot and the Mini App are localized in Ukrainian, Russian, English and Spanish; so is the generated widget.
 - Theme colors follow `--tg-theme-*`, so the app matches Telegram light/dark themes.

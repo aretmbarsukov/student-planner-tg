@@ -40,7 +40,7 @@ const APK_PATH = path.join(ROOT, "StudentPlanner.apk");
 const TEMPLATE_PATH = path.join(ROOT, "template.js");
 const PUBLIC_DIR = path.join(ROOT, "public");
 const CONFIG_MARKER = /\/\*__USER_CONFIG__\*\/\s*null/;
-const LANGS = ["uk", "ru", "en"];
+const LANGS = ["uk", "ru", "en", "es"];
 
 // Telegram webhook authentication. A generated fallback keeps the endpoint
 // closed even when the environment variable is missing; set WEBHOOK_SECRET in

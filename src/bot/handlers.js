@@ -130,7 +130,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     await replaceBotMenu(ctx, tr(lang, "menu"), { reply_markup: mainKeyboard(lang, ctx) });
   });
 
-  bot.callbackQuery(/^lang:(uk|ru|en)$/, async ctx => {
+  bot.callbackQuery(/^lang:(uk|ru|en|es)$/, async ctx => {
     const lang = ctx.match[1];
     userLanguages.set(ctx.from.id, lang);
     await ctx.answerCallbackQuery({ text: tr(lang, "languageChanged") });

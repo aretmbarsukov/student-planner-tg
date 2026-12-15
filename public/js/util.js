@@ -34,7 +34,7 @@ export function toHHMM(minutes) {
 
 export function pickLang(value) {
   const base = String(value || "").toLowerCase().split(/[-_]/)[0];
-  return ["uk", "ru", "en"].includes(base) ? base : null;
+  return ["uk", "ru", "en", "es"].includes(base) ? base : null;
 }
 
 // Accepts `YYYY-MM-DD` and `DD.MM` / `DD/MM` / `DD-MM` and returns the

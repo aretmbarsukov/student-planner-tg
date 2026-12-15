@@ -500,9 +500,9 @@ Rules:
 
 ### 14.2 One style for bot texts
 
-- Every user-facing bot string lives in `STRINGS` (`uk`/`ru`/`en`) and is
+- Every user-facing bot string lives in `STRINGS` (`uk`/`ru`/`en`/`es`) and is
   fetched through `tr(lang, key)`. No hardcoded sentences in handlers.
-- Keys must exist in all three languages; English is the fallback.
+- Keys must exist in all four languages (uk, ru, en, es); English is the fallback.
 - Short, friendly, human wording. Explain what to do next, not what failed
   internally: “Не вдалося прочитати JSON. Надішли конфігурацію повністю.”,
   never stack traces, status codes or API error text.

@@ -16,7 +16,7 @@ Button names are given as uk / ru / en. A section number is cited with every ans
 - «🍎 iPhone» and «🤖 Android»: choose the phone. Choose it BEFORE creating the widget, the files differ.
 - «⬇️ Оновити застосунок» / «⬇️ Обновить приложение» / «⬇️ Update the app»: newest APK; visible only after choosing Android.
 - «💬 Написати автору» / «💬 Написать автору» / «💬 Write to the author»: one text message to the author.
-- Languages of the bot and the builder: Ukrainian, Russian, English.
+- Languages of the bot and the builder: Ukrainian, Russian, English, Spanish.
 
 ## 3. Builder, 5 steps
 Opens only from the bot button inside Telegram, not in a normal browser. At the end press «Створити віджет» / «Создать виджет», the bot sends the files to the chat.
