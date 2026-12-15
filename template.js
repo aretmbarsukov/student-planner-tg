@@ -5830,7 +5830,7 @@ function renderSmallWidget(store, now, targetDate, isViewingToday, state, isNigh
   const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
   const contentW = getWidgetContentWidth("small");
   const layout = store.settings.layout || defaultWidgetLayout();
-  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats };
+  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats, now };
 
   const header = w.addStack();
   header.centerAlignContent();
@@ -5934,7 +5934,7 @@ function renderMediumWidget(store, now, targetDate, isViewingToday, state, isNig
   const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
   const contentW = getWidgetContentWidth("medium");
   const layout = store.settings.layout || defaultWidgetLayout();
-  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats };
+  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats, now };
 
   addHeaderBlock(w, C, lang, {
     title: groupName,
@@ -6029,7 +6029,7 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
   const badge = getStatusForDisplay(store, now, targetDate, isViewingToday, state, isNight, C);
   const contentW = getWidgetContentWidth("large");
   const layout = store.settings.layout || defaultWidgetLayout();
-  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats };
+  const blockCtx = { C, lang, store, display, state, isNight, isViewingToday, use12h, tasks, examSummary, stats, now };
 
   addHeaderBlock(w, C, lang, {
     title: groupName,

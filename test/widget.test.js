@@ -361,3 +361,68 @@ describe("widget core: new quarter", () => {
     }
   });
 });
+
+// The home screen widgets pass one shared `blockCtx` object to the stat tiles.
+// Each tile reads its fields from that object, so the tiles are run here with the
+// context exactly as the three widget sizes build it.
+describe("home screen stat tiles", () => {
+  const source = fs.readFileSync(TEMPLATE_PATH, "utf8");
+
+  function functionSource(name) {
+    const start = source.indexOf(`\nfunction ${name}(`);
+    assert.notEqual(start, -1, `${name} is missing from template.js`);
+    const end = source.indexOf("\nfunction ", start + 1);
+    return source.slice(start, end);
+  }
+
+  function blockContextKeys() {
+    const literals = [...source.matchAll(/const blockCtx = \{([^}]*)\};/g)].map(match => match[1]);
+    assert.equal(literals.length, 3, "small, medium and large widgets each build blockCtx");
+    const keySets = literals.map(body => body.split(",").map(key => key.trim()).filter(Boolean));
+    keySets.forEach(keys => assert.deepEqual(keys, keySets[0]));
+    return keySets[0];
+  }
+
+  function loadStatTiles() {
+    const sandbox = {
+      addStatTile: (parent, C, opts) => opts,
+      t: (lang, key) => key,
+      getLoadColor: () => "load",
+      toMinutes: hhmm => {
+        const [h, m] = String(hhmm).split(":").map(Number);
+        return h * 60 + m;
+      }
+    };
+    vm.runInNewContext(`${functionSource("addStatTileFor")}\n;globalThis.__tile = addStatTileFor;`, sandbox);
+    return sandbox.__tile;
+  }
+
+  const fixtures = {
+    C: { accent: "accent", warning: "warning", night: "night", success: "success", danger: "danger" },
+    lang: "uk",
+    store: { exams: [{ grade: 9 }], attendance: {}, settings: { gpaTarget: 10 } },
+    display: { lessons: [{ end: "09:45" }, { end: "10:45" }, { end: "11:45" }] },
+    state: {},
+    isNight: false,
+    isViewingToday: true,
+    use12h: false,
+    tasks: [],
+    examSummary: {},
+    stats: { weekExams: [], weekAvg: 0, loadPercent: 40, loadLabel: "", streak: 2, momentum: 1, doneThisWeek: [], taskGoal: 5 },
+    now: new Date(2026, 11, 15, 10, 0)
+  };
+
+  it("draws every stat tile with the context the widgets pass", () => {
+    const ctx = Object.fromEntries(blockContextKeys().map(key => [key, fixtures[key]]));
+    const addStatTileFor = loadStatTiles();
+    for (const tileId of core.STAT_TILE_IDS) {
+      assert.doesNotThrow(() => addStatTileFor({}, fixtures.C, "uk", tileId, ctx), tileId);
+    }
+  });
+
+  it("counts only the lessons that have not ended yet today", () => {
+    const ctx = Object.fromEntries(blockContextKeys().map(key => [key, fixtures[key]]));
+    const tile = loadStatTiles()({}, fixtures.C, "uk", "lessons_left", ctx);
+    assert.equal(tile.value, "2");
+  });
+});

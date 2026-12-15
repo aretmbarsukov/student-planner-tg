@@ -387,6 +387,10 @@ iPhone: StudentPlanner → «Персоналізація» → «Головна
 keys: ошибка в скрипте, помилка в скрипті, error, ошибка, помилка, красный, червоний, syntax, не работает скрипт, не працює скрипт, scriptable error
 The code was copied incompletely. Delete the script in Scriptable and add it again with Share → Scriptable from the file StudentPlanner.js in the chat. If needed, create the widget in the bot again.
 
+## Помилка now.getHours у віджеті [iphone]
+keys: gethours, now.getHours, getHours, undefined is not an object, exception occurred, evaluating now, typeerror now, залишилось уроків, осталось уроков, lessons left
+A bug in the «Lessons left» tile of the 3-tile stats strip, fixed on 15.12.2026. Quick fix that keeps everything: StudentPlanner → «Персоналізація» / «Персонализация» / «Personalization» → «Смуга 3 показників» / «Полоса 3 показателей» / «3-tile stats strip» → off. For the fixed script: in the old one «Дані та резервні копії» → «Зберегти файл конфігурації (.json)», create the widget in the bot again, then in the new script «Відкрити файл конфігурації (.json)».
+
 ## Видалити завдання на iPhone [iphone]
 keys: удалить задание, видалити завдання, очистить выполненные, очистити виконані, изменить задание, змінити завдання, clear completed, borrar tarea
 StudentPlanner → «Завдання» / «Задания» / «Tasks»: open a task to change or delete it; «Очистити виконані» / «Очистить выполненные» / «Clear completed» removes all done ones.

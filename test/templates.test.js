@@ -90,3 +90,10 @@ test("a short follow-up uses the previous question", () => {
   const history = [{ question: "не встановлюється на самсунг", answer: "Вимкни Auto Blocker." }];
   assert.match(readyPart(prompt("а де це знайти?", "android", { history })), /Auto Blocker/);
 });
+
+test("a widget error message gets the answer for that exact error first", () => {
+  const question = "Exception Occurred\nError on line 5752:23: TypeError: undefined is not an object (evaluating 'now.getHours')";
+  const first = readyPart(prompt(question, "ios")).split(/\n(?=## \d{3}\. )/)[0];
+  assert.match(first, /^## 101\. /);
+  assert.match(first, /3-tile stats strip/);
+});
