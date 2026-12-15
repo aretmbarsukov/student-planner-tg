@@ -415,7 +415,11 @@ object AppStrings {
         "devResetHint" to "Видаляє всі дані застосунку на цьому пристрої (розклад, налаштування, фото фону, кеш) і перезапускає його.",
         "devResetButton" to "Скинути стан застосунку",
         "devResetYes" to "Скинути все",
-        "devResetConfirm" to "Видалити всі дані застосунку на цьому пристрої? Розклад, завдання, оцінки, налаштування й фото фону буде втрачено. Скасувати це не можна."
+        "devResetConfirm" to "Видалити всі дані застосунку на цьому пристрої? Розклад, завдання, оцінки, налаштування й фото фону буде втрачено. Скасувати це не можна.",
+        "newQuarter" to "🔄 Нова чверть",
+        "newQuarterConfirm" to "Пропуски й оцінки буде скинуто, а екзамени, що вже минули або мають оцінку, видалено. Предмети, розклад і завдання залишаться. Скасувати це не можна.",
+        "newQuarterAction" to "Скинути",
+        "newQuarterDone" to "Готово! Нова чверть почалася, предмети й розклад на місці."
     )
 
     private val ru = mapOf(
@@ -808,7 +812,11 @@ object AppStrings {
         "devResetHint" to "Удаляет все данные приложения на этом устройстве (расписание, настройки, фото фона, кеш) и перезапускает его.",
         "devResetButton" to "Сбросить состояние приложения",
         "devResetYes" to "Сбросить всё",
-        "devResetConfirm" to "Удалить все данные приложения на этом устройстве? Расписание, задачи, оценки, настройки и фото фона будут потеряны. Отменить это нельзя."
+        "devResetConfirm" to "Удалить все данные приложения на этом устройстве? Расписание, задачи, оценки, настройки и фото фона будут потеряны. Отменить это нельзя.",
+        "newQuarter" to "🔄 Новая четверть",
+        "newQuarterConfirm" to "Пропуски и оценки будут сброшены, а прошедшие экзамены и экзамены с оценкой удалены. Предметы, расписание и задания останутся. Отменить это нельзя.",
+        "newQuarterAction" to "Сбросить",
+        "newQuarterDone" to "Готово! Новая четверть началась, предметы и расписание на месте."
     )
 
     private val en = mapOf(
@@ -1201,7 +1209,11 @@ object AppStrings {
         "devResetHint" to "Deletes all app data on this device (schedule, settings, background photo, cache) and restarts the app.",
         "devResetButton" to "Reset app state",
         "devResetYes" to "Reset everything",
-        "devResetConfirm" to "Delete all app data on this device? Schedule, tasks, grades, settings and background photo will be lost. This cannot be undone."
+        "devResetConfirm" to "Delete all app data on this device? Schedule, tasks, grades, settings and background photo will be lost. This cannot be undone.",
+        "newQuarter" to "🔄 New term",
+        "newQuarterConfirm" to "Absences and grades will be reset, and past exams and exams with a grade will be deleted. Subjects, timetable and tasks stay. This can't be undone.",
+        "newQuarterAction" to "Reset",
+        "newQuarterDone" to "Done! A new term has started, your subjects and timetable are still here."
     )
 
     private val es = mapOf(
@@ -1594,7 +1606,11 @@ object AppStrings {
         "devResetHint" to "Elimina todos los datos de la app en este dispositivo (horario, ajustes, foto de fondo, caché) y la reinicia.",
         "devResetButton" to "Restablecer la app",
         "devResetYes" to "Restablecer todo",
-        "devResetConfirm" to "¿Eliminar todos los datos de la app en este dispositivo? Se perderán horario, tareas, notas, ajustes y foto de fondo. No se puede deshacer."
+        "devResetConfirm" to "¿Eliminar todos los datos de la app en este dispositivo? Se perderán horario, tareas, notas, ajustes y foto de fondo. No se puede deshacer.",
+        "newQuarter" to "🔄 Nuevo trimestre",
+        "newQuarterConfirm" to "Se restablecerán las faltas y las notas, y se eliminarán los exámenes pasados y los que tienen nota. Las asignaturas, el horario y las tareas se mantienen. No se puede deshacer.",
+        "newQuarterAction" to "Restablecer",
+        "newQuarterDone" to "¡Listo! Ha empezado un nuevo trimestre, tus asignaturas y tu horario siguen aquí."
     )
 
     private val dictionaries = mapOf("uk" to uk, "ru" to ru, "en" to en, "es" to es)

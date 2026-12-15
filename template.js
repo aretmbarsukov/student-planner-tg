@@ -339,6 +339,15 @@ function timelineRowDensity(rowUnits, options = {}) {
     breakGap: Math.max(0.5, 2 * padScale)
   };
 }
+
+// A new school term: absences and grades go, subjects and the timetable stay.
+// Grades live in exams, so exams that have passed or have a grade are removed.
+function startNewQuarter(store, todayISO) {
+  store.attendance = {};
+  store.exams = (store.exams || []).filter(exam =>
+    !String(exam.grade ?? "").trim() && String(exam.dateISO || "") >= todayISO);
+  return store;
+}
 // <<< WIDGET_CORE_END
 
 const SUBJECT_COLOR_PRESETS = [
@@ -624,6 +633,10 @@ const I18N = {
     createBackup: "Створити резервну копію",
     restoreBackup: "Відновити з резервної копії",
     rerunWizard: "Запустити майстер налаштування знову",
+    newQuarter: "🔄 Нова чверть",
+    newQuarterConfirm: "Пропуски й оцінки буде скинуто, а екзамени, що вже минули або мають оцінку, видалено. Предмети, розклад і завдання залишаться. Скасувати це не можна.",
+    newQuarterAction: "Скинути",
+    newQuarterDone: "Готово! Нова чверть почалася, предмети й розклад на місці.",
     factoryReset: "Скинути всі налаштування",
     factoryResetConfirm: "Усі дані розкладу, завдань та екзаменів буде видалено. Продовжити?",
     exportedMsg: "Конфігурацію скопійовано в буфер обміну.",
@@ -1023,6 +1036,10 @@ const I18N = {
     createBackup: "Создать резервную копию",
     restoreBackup: "Восстановить из резервной копии",
     rerunWizard: "Запустить мастер настройки снова",
+    newQuarter: "🔄 Новая четверть",
+    newQuarterConfirm: "Пропуски и оценки будут сброшены, а прошедшие экзамены и экзамены с оценкой удалены. Предметы, расписание и задания останутся. Отменить это нельзя.",
+    newQuarterAction: "Сбросить",
+    newQuarterDone: "Готово! Новая четверть началась, предметы и расписание на месте.",
     factoryReset: "Сбросить все настройки",
     factoryResetConfirm: "Все данные расписания, заданий и экзаменов будут удалены. Продолжить?",
     exportedMsg: "Конфигурация скопирована в буфер обмена.",
@@ -1420,6 +1437,10 @@ const I18N = {
     createBackup: "Create backup",
     restoreBackup: "Restore from backup",
     rerunWizard: "Run setup wizard again",
+    newQuarter: "🔄 New term",
+    newQuarterConfirm: "Absences and grades will be reset, and past exams and exams with a grade will be deleted. Subjects, timetable and tasks stay. This can't be undone.",
+    newQuarterAction: "Reset",
+    newQuarterDone: "Done! A new term has started, your subjects and timetable are still here.",
     factoryReset: "Reset all settings",
     factoryResetConfirm: "All schedule, task and exam data will be deleted. Continue?",
     exportedMsg: "Settings copied to clipboard.",
@@ -1817,6 +1838,10 @@ const I18N = {
     createBackup: "Crear copia de seguridad",
     restoreBackup: "Restaurar copia de seguridad",
     rerunWizard: "Ejecutar asistente inicial de nuevo",
+    newQuarter: "🔄 Nuevo trimestre",
+    newQuarterConfirm: "Se restablecerán las faltas y las notas, y se eliminarán los exámenes pasados y los que tienen nota. Las asignaturas, el horario y las tareas se mantienen. No se puede deshacer.",
+    newQuarterAction: "Restablecer",
+    newQuarterDone: "¡Listo! Ha empezado un nuevo trimestre, tus asignaturas y tu horario siguen aquí.",
     factoryReset: "Restablecer todos los ajustes",
     factoryResetConfirm: "Se eliminarán todos los datos de horario, tareas y exámenes. ¿Continuar?",
     exportedMsg: "Configuración copiada al portapapeles.",
@@ -8164,6 +8189,26 @@ async function openDataSection(store, now, triggerWizardCallback) {
           shouldExitToWizard = true;
         },
         dismiss: true
+      },
+      {
+        title: t(lang, "newQuarter"),
+        color: new Color("#FF9F0A"),
+        tap: async () => {
+          const al = new Alert();
+          al.title = t(lang, "newQuarter");
+          al.message = t(lang, "newQuarterConfirm");
+          al.addDestructiveAction(t(lang, "newQuarterAction"));
+          al.addCancelAction(t(lang, "cancel"));
+          if ((await al.presentAlert()) !== 0) return;
+          startNewQuarter(store, toISODate(now));
+          saveStore(store);
+          const done = new Alert();
+          done.title = t(lang, "newQuarterDone");
+          done.addAction(t(lang, "ok"));
+          await done.presentAlert();
+          render();
+          table.reload();
+        }
       },
       {
         title: t(lang, "factoryReset"),

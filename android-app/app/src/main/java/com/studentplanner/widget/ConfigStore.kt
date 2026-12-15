@@ -613,6 +613,17 @@ class ConfigStore(context: Context) {
         mutateConfig { it.add("attendance", gson.toJsonTree(map).asJsonObject) }
     }
 
+    /** See [QuarterReset]. The absence limit and everything else stay. */
+    fun startNewQuarter(today: LocalDate = LocalDate.now()) {
+        attendance = Attendance()
+        saveSubjectAttendance(emptyMap())
+        saveSubjectExtras(QuarterReset.withoutGrades(getSubjectExtras()))
+        mutateConfig { config ->
+            val exams = config.get("exams")?.takeIf { it.isJsonArray }?.asJsonArray ?: return@mutateConfig
+            config.add("exams", QuarterReset.keptExams(exams, today))
+        }
+    }
+
     // ---------------------------------------------------------------------
     // Import / export
     // ---------------------------------------------------------------------

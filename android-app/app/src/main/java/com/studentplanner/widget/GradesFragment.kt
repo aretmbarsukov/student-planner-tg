@@ -41,6 +41,7 @@ class GradesFragment : Fragment(), Refreshable {
         subjectsContainer = view.findViewById(R.id.subjects_grades)
         examsContainer = view.findViewById(R.id.exams_list)
         view.findViewById<MaterialButton>(R.id.btn_add_exam).setOnClickListener { addExam() }
+        view.findViewById<MaterialButton>(R.id.btn_new_quarter).setOnClickListener { startNewQuarter() }
 
         view.findViewById<MaterialButton>(R.id.btn_present).setOnClickListener {
             val store = (activity as? MainActivity)?.store ?: return@setOnClickListener
@@ -97,6 +98,7 @@ class GradesFragment : Fragment(), Refreshable {
         view.findViewById<MaterialButton>(R.id.btn_present).text = "+ ${AppStrings.t(lang, "present")}"
         view.findViewById<MaterialButton>(R.id.btn_absent).text = "+ ${AppStrings.t(lang, "absent")}"
         view.findViewById<MaterialButton>(R.id.btn_add_exam).text = "+ ${AppStrings.t(lang, "examAdd")}"
+        view.findViewById<MaterialButton>(R.id.btn_new_quarter).text = AppStrings.t(lang, "newQuarter")
         view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_gpa_target).hint =
             AppStrings.t(lang, "gpaTarget")
         view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.layout_attendance_limit).hint =
@@ -288,6 +290,22 @@ class GradesFragment : Fragment(), Refreshable {
                 extra.grades.add(grade)
                 extras[subjectId] = extra
                 store.saveSubjectExtras(extras)
+                refresh()
+                StudentPlannerWidgetProvider.requestUpdate(requireContext())
+            }
+            .setNegativeButton(AppStrings.t(lang, "cancel"), null)
+            .show()
+    }
+
+    private fun startNewQuarter() {
+        val store = (activity as? MainActivity)?.store ?: return
+        val lang = store.language
+        AlertDialog.Builder(requireContext())
+            .setTitle(AppStrings.t(lang, "newQuarter"))
+            .setMessage(AppStrings.t(lang, "newQuarterConfirm"))
+            .setPositiveButton(AppStrings.t(lang, "newQuarterAction")) { _, _ ->
+                store.startNewQuarter()
+                Toast.makeText(requireContext(), AppStrings.t(lang, "newQuarterDone"), Toast.LENGTH_LONG).show()
                 refresh()
                 StudentPlannerWidgetProvider.requestUpdate(requireContext())
             }

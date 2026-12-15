@@ -55,6 +55,7 @@ The bot itself does NOT read photos. Steps:
 
 ## 7. What the iPhone script can do
 Tap StudentPlanner in Scriptable to open the menu: profile and subjects; timetable, bell times, breaks and changes for one date; tasks with a deadline; exams with a grade 0-10 and average; statistics and weekly goals; personalization (language, theme, accent, widget blocks, lock screen, 12/24-hour time, battery, night mode, own background photo, attendance, links such as Zoom or Classroom and notes for subjects); data and backup. Works without internet.
+New term (iPhone): «Дані та резервні копії» / «Данные и резервные копии» / «Data & backups» → «🔄 Нова чверть» / «🔄 Новая четверть» / «🔄 New term». Clears absences, deletes past or graded exams; subjects, timetable, tasks stay. Scripts from 15.12.2026 only.
 - Data section «Дані та резервні копії» / «Данные и резервные копии»: export to clipboard or file, import, backup and restore, start the setup again, reset everything.
 - Widget sizes: small, medium, large, and lock screen. Languages: Ukrainian, Russian, English, Spanish.
 
@@ -80,6 +81,7 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 - Cancel a lesson: only today, this week, or forever; it can be restored. A whole day can be made a day off.
 - Tasks tab: add a task with subject, date and time; tap marks it done; long-press edits or deletes.
 - Grades tab: grades 0-10 per subject, average, what grade is needed for the target, exams, present and absent counters, absence limit.
+- New term: «🔄 Нова чверть» / «🔄 Новая четверть» / «🔄 New term» at the bottom of the Grades tab, the same plus subject grades. App 1.3.0+.
 - Design tab: widget theme, size profile, how many lessons, accent, background, own photo as background, corners, tiles, blocks, night mode, profile, goals, language (Ukrainian, Russian, English, Spanish), 12-hour time, battery, import, export, demo timetable, look of the app, update check.
 - Statistics: swipe left after the Design tab. Week load, done tasks, streak, average grade, attendance.
 - Widget: arrows switch days, tap opens the app. Resize it by long-press; the size profile only changes how much is shown.
@@ -89,9 +91,9 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 - Small changes are best made on the phone: they keep tasks, exams and attendance.
 - iPhone: run StudentPlanner in Scriptable → Розклад / Расписание / Schedule.
 - Android: the Timetable tab → edit buttons.
-- IMPORTANT: a new file from the bot is a new timetable. On Android importing it replaces the timetable and exams and clears tasks and attendance made in the app. On iPhone a new script starts without tasks, exams and attendance from the old script.
+- IMPORTANT: a new file from the bot is a new timetable. On Android importing it replaces the timetable and exams and clears tasks and attendance made in the app.
 - Update the Android app: bot menu «⬇️ Оновити застосунок», or in the app Design → «Перевірити оновлення» / «Проверить обновления» → update → install. Install over the old version, do NOT uninstall: the timetable and widgets stay.
-- Update on iPhone: there is no automatic update. A new script from the bot has the newest features but starts without old tasks.
+- Update on iPhone: there is no automatic update. A new script from the bot has the newest features but starts without old tasks, exams and attendance.
 - New phone: export the data (iPhone: Data section; Android: Design → export JSON) and import it on the new phone.
 
 ## 12. Privacy and safety

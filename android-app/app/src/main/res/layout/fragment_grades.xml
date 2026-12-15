@@ -222,5 +222,13 @@
             android:layout_marginTop="10dp"
             android:orientation="vertical" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_new_quarter"
+            style="?attr/spButtonSecondaryStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="🔄 Нова чверть" />
+
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

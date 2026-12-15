@@ -32,7 +32,7 @@ function loadCore() {
     "composeLockScreenEntries", "defaultCelebrationSettings", "sanitizeCelebrationSettings",
     "daysInMonth", "normalizeBirthdayInput", "parseBirthday", "birthdayInfo",
     "formatCelebrationMessage", "defaultWidgetLayout", "sanitizeWidgetLayout",
-    "timelineRowDensity"
+    "timelineRowDensity", "startNewQuarter"
   ];
   const code = `${readCoreSource()}\n;globalThis.__widget = { ${exported.join(", ")} };`;
   vm.runInNewContext(code, sandbox, { filename: "template.js#WIDGET_CORE" });
@@ -320,5 +320,44 @@ describe("widget core: timeline density", () => {
     }
     const ten = core.timelineRowDensity(10, { comfortRows: 5, rowSize: 8.5 });
     assert.ok(ten.rowSize >= 6.5);
+  });
+});
+
+describe("widget core: new quarter", () => {
+  function store() {
+    return {
+      schedule: { subjects: [{ id: "s1", name: "Математика" }], timetable: { "1": [{ slot: 1, subjectId: "s1" }] } },
+      tasks: [{ id: "t1", title: "Вправа 5", dateISO: "2026-12-01", done: false }],
+      exams: [
+        { id: "past", subject: "Математика", dateISO: "2026-12-10", topic: "", grade: "" },
+        { id: "graded", subject: "Фізика", dateISO: "2026-12-20", topic: "", grade: "9" },
+        { id: "today", subject: "Хімія", dateISO: "2026-12-15", topic: "", grade: "" },
+        { id: "next", subject: "Історія", dateISO: "2027-01-20", topic: "Козаччина", grade: " " }
+      ],
+      attendance: { s1: { present: 12, absent: 4 } },
+      settings: { language: "uk", attendanceLimit: 5, theme: "ocean" }
+    };
+  }
+
+  it("resets absences and grades and keeps subjects, timetable, tasks and settings", () => {
+    const before = store();
+    const after = plain(core.startNewQuarter(store(), "2026-12-15"));
+    assert.deepEqual(after.attendance, {});
+    assert.deepEqual(after.exams.map(exam => exam.id), ["today", "next"]);
+    assert.deepEqual(after.schedule, before.schedule);
+    assert.deepEqual(after.tasks, before.tasks);
+    assert.deepEqual(after.settings, before.settings);
+  });
+
+  it("copes with a store without exams or attendance", () => {
+    const after = plain(core.startNewQuarter({ schedule: { subjects: [] }, settings: {} }, "2026-12-15"));
+    assert.deepEqual([after.exams, after.attendance], [[], {}]);
+  });
+
+  it("has its texts in every language", () => {
+    const source = fs.readFileSync(TEMPLATE_PATH, "utf8");
+    for (const key of ["newQuarter", "newQuarterConfirm", "newQuarterAction", "newQuarterDone"]) {
+      assert.equal(source.match(new RegExp(`^    ${key}: `, "gm"))?.length, 4, key);
+    }
   });
 });
