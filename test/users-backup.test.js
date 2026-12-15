@@ -15,6 +15,7 @@ config.USERS_PATH = path.join(tempDir, "users.json");
 
 const users = require("../src/data/users");
 const inbox = require("../src/data/inbox");
+const aiAnswers = require("../src/data/answers");
 const { adminDashboardMessages } = require("../src/bot/ui");
 const { buildUsersCsv } = require("../src/export/csv");
 
@@ -287,6 +288,19 @@ test("questions and wishes survive a server restart together with the list", asy
   assert.deepEqual(inbox.listRecords(), []);
   await startServer(telegram).backup.start();
   assert.deepEqual(inbox.listRecords().map(record => [record.id, record.wish, record.open]), [["1-10", "Нагадування", true]]);
+});
+
+test("the owner's answers for the AI survive a server restart", async () => {
+  const telegram = fakeTelegram();
+  const first = startServer(telegram, { debounceMs: 5 });
+  await first.backup.start();
+  aiAnswers.addAnswer({ topic: "Honor", text: "Дозволь автозапуск." });
+  await waitFor(() => telegram.saved()?.answers?.length === 1);
+
+  wipeDisk();
+  assert.deepEqual(aiAnswers.listAnswers(), []);
+  await startServer(telegram).backup.start();
+  assert.deepEqual(aiAnswers.listAnswers().map(item => [item.topic, item.text]), [["Honor", "Дозволь автозапуск."]]);
 });
 
 test("a copy saved before questions existed is restored as before", async () => {

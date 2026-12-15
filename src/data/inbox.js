@@ -5,6 +5,7 @@ const path = require("path");
 const { USERS_PATH, LANGS } = require("../config");
 const { boundedString } = require("../utils/strings");
 const { saveJsonFile } = require("../utils/jsonFile");
+const { nextUpdateTime, mergeRecords, validTime } = require("../utils/records");
 
 // Questions, wishes and problems for the owner's Mini App. Contains personal
 // data, so the number of records and their age are limited.
@@ -56,11 +57,6 @@ function writeInbox(records) {
   if (changeListener) changeListener();
 }
 
-function validTime(value) {
-  const time = Date.parse(value);
-  return Number.isNaN(time) ? null : new Date(time).toISOString();
-}
-
 function sanitizeRecord(raw) {
   if (!raw || typeof raw !== "object" || !RECORD_ID.test(String(raw.id))) return null;
   const at = validTime(raw.at);
@@ -79,6 +75,8 @@ function sanitizeRecord(raw) {
     question: boundedString(raw.question, MAX_MESSAGE_LENGTH),
     answer: boundedString(raw.answer, MAX_MESSAGE_LENGTH),
     answeredBy: ["ai", "bot"].includes(raw.answeredBy) ? raw.answeredBy : "",
+    // Which AI service answered, for the owner.
+    model: boundedString(raw.model, 40),
     wish: boundedString(raw.wish, 80),
     open: raw.open === true,
     unhelpful: raw.unhelpful === true,
@@ -106,9 +104,7 @@ function replaceRecords(ids, replace) {
   const records = readInbox().map(record => {
     if (record.deleted || !wanted.has(record.id)) return record;
     changed += 1;
-    // Always later than before, so that the merge of two copies keeps this change.
-    const updatedAt = new Date(Math.max(Date.now(), Date.parse(record.updatedAt) + 1)).toISOString();
-    return { ...replace(record), updatedAt };
+    return { ...replace(record), updatedAt: nextUpdateTime(record.updatedAt) };
   });
   if (changed > 0) writeInbox(records);
   return changed;
@@ -127,14 +123,7 @@ const deleteRecords = ids => replaceRecords(ids, ({ id, at }) => ({ id, at, dele
 // Does not notify the listener, like restoreUsers.
 function restoreInbox(savedRecords) {
   if (!Array.isArray(savedRecords)) return;
-  const merged = new Map(readInbox().map(record => [record.id, record]));
-  for (const raw of savedRecords) {
-    const saved = sanitizeRecord(raw);
-    if (!saved) continue;
-    const current = merged.get(saved.id);
-    if (!current || Date.parse(saved.updatedAt) > Date.parse(current.updatedAt)) merged.set(saved.id, saved);
-  }
-  saveInbox([...merged.values()]);
+  saveInbox(mergeRecords(readInbox(), savedRecords, sanitizeRecord));
 }
 
 module.exports = {

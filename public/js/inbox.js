@@ -1,10 +1,12 @@
-// The owner's Mini App: what people ask, what the bot answers, what they wish.
+// The owner's Mini App: what people ask, what the bot answers, what they wish,
+// and the owner's own answers that the AI uses.
 // All texts come from people, so they are only ever set through textContent.
 
 import { tg, inTelegram, haptics, initTelegramChrome, showAlert, confirmAction } from "./telegram.js";
 
 const REQUEST_TIMEOUT_MS = 20000;
 const MAX_REPLY_LENGTH = 3000;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const EMPTY_TEXTS = {
   question: "Питань ще немає. Вони з'являться тут, щойно хтось напише боту.",
   wish: "Побажань ще немає.",
@@ -14,15 +16,22 @@ const REPLY_ERRORS = {
   blocked: "Не вдалося надіслати: людина заблокувала бота.",
   busy: "Ця відповідь уже надсилається."
 };
+const AI_ERRORS = {
+  full: "Відповідей уже максимум. Видали старі, щоб додати нову.",
+  invalid: "Заповни і питання, і відповідь.",
+  not_found: "Цієї відповіді вже немає. Онови список."
+};
 
 const el = Object.fromEntries(["tabs", "status", "list", "refreshBtn"].map(id => [id, document.getElementById(id)]));
 const user = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
 const state = { items: [], kind: "question", opened: new Set(), drafts: new Map() };
+// The AI tab: the owner's answers, the topics of the built-in base, the open form.
+const ai = { items: [], topics: [], limits: { answers: 60, topic: 150, text: 600 }, loaded: false, form: null, showTopics: false };
 
 function node(tag, className, ...children) {
   const element = document.createElement(tag);
   if (className) element.className = className;
-  element.append(...children.filter(child => child !== null && child !== undefined));
+  element.append(...children.filter(child => child !== null && child !== undefined && child !== false));
   return element;
 }
 
@@ -56,23 +65,37 @@ async function request(path, options) {
   return data;
 }
 
-const change = (action, ids, text) => request("/api/admin/inbox", {
+const read = path => request(`${path}?userId=${encodeURIComponent(user.id)}`, {
+  headers: { "x-telegram-init-data": tg.initData }
+});
+
+const post = (path, body) => request(path, {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ userId: user.id, initData: tg.initData, action, ids, text })
+  body: JSON.stringify({ userId: user.id, initData: tg.initData, ...body })
 });
+
+const change = (action, ids, text) => post("/api/admin/inbox", { action, ids, text });
 
 function showStatus(text) {
   el.status.textContent = text || "";
   el.status.hidden = !text;
 }
 
+// The AI tab must not break the inbox: its failure only shows on that tab.
+async function loadAnswers() {
+  try {
+    const data = await read("/api/admin/answers");
+    Object.assign(ai, { items: data.items, topics: data.topics, limits: data.limits, loaded: true });
+  } catch {
+    ai.loaded = false;
+  }
+}
+
 async function load() {
   el.refreshBtn.disabled = true;
   try {
-    const { items } = await request(`/api/admin/inbox?userId=${encodeURIComponent(user.id)}`, {
-      headers: { "x-telegram-init-data": tg.initData }
-    });
+    const [{ items }] = await Promise.all([read("/api/admin/inbox"), loadAnswers()]);
     state.items = items;
     el.tabs.hidden = false;
     el.refreshBtn.hidden = false;
@@ -154,15 +177,25 @@ function stateLine(item) {
 function message(item) {
   const name = item.name || "Без імені";
   const who = `${name}${item.username ? ` · @${item.username}` : ""} · ${item.platform === "android" ? "Android" : "iPhone"}`;
+  const byAi = item.model ? `Відповів ШІ · ${item.model}` : "Відповів ШІ";
   return [
     node("div", "inbox-meta", node("span", "who", who), node("span", "when", formatWhen(item.at))),
     node("p", "inbox-question", item.question),
-    answerBlock(item.answeredBy === "ai" ? "Відповів ШІ" : "Відповів бот", item.answer),
+    answerBlock(item.answeredBy === "ai" ? byAi : "Відповів бот", item.answer),
     answerBlock("Відповів ти", item.reply)
   ];
 }
 
 const replyButton = item => button("Відповісти", item.open ? "primary" : "", () => toggle(item.id));
+
+// The owner's reply becomes a draft answer for the AI; names are removed by hand.
+function teachButton(item) {
+  if (!item.reply) return null;
+  return button("🧠 Навчити ШІ", "", () => openAiForm({
+    topic: item.question.slice(0, ai.limits.topic),
+    text: item.reply.slice(0, ai.limits.text)
+  }));
+}
 
 function messageCard(item) {
   return node(
@@ -174,7 +207,8 @@ function messageCard(item) {
       : actions(
         [item.id],
         { isOpen: item.open, canReopen: item.kind !== "question", confirmText: "Видалити це повідомлення?" },
-        replyButton(item)
+        replyButton(item),
+        teachButton(item)
       )
   );
 }
@@ -220,6 +254,153 @@ function wishCard(group) {
   );
 }
 
+// --- AI tab --------------------------------------------------------------------
+
+function openAiForm({ id = null, topic = "", text = "" }) {
+  ai.form = { id, topic, text };
+  state.kind = "ai";
+  haptics.select();
+  render();
+  window.scrollTo(0, 0);
+  document.getElementById("aiTopic")?.focus();
+}
+
+function closeAiForm() {
+  ai.form = null;
+  render();
+}
+
+async function saveAiAnswer(buttons) {
+  const { id, topic, text } = ai.form;
+  if (!topic.trim() || !text.trim()) return showAlert(AI_ERRORS.invalid);
+  for (const item of buttons) item.disabled = true;
+  try {
+    await post("/api/admin/answers", id ? { action: "edit", id, topic, text } : { action: "add", topic, text });
+    haptics.success();
+    ai.form = null;
+    await loadAnswers();
+    render();
+  } catch (error) {
+    haptics.error();
+    showAlert(AI_ERRORS[error.code] || "Не вдалося зберегти. Спробуй ще раз.");
+    for (const item of buttons) item.disabled = false;
+  }
+}
+
+async function deleteAiAnswer(item, removeButton) {
+  removeButton.disabled = true;
+  try {
+    await post("/api/admin/answers", { action: "delete", id: item.id });
+    haptics.success();
+  } catch (error) {
+    // Already deleted elsewhere: the reload shows the truth either way.
+    if (error.code !== "not_found") {
+      haptics.error();
+      showAlert("Не вдалося видалити. Спробуй ще раз.");
+    }
+  }
+  await loadAnswers();
+  render();
+}
+
+// A text field with a counter; typing changes the form without a full redraw.
+function counted(field, key, maxLength) {
+  const counter = node("span", "ai-counter");
+  const update = () => { counter.textContent = `${field.value.length}/${maxLength}`; };
+  field.maxLength = maxLength;
+  field.value = ai.form[key];
+  field.addEventListener("input", () => {
+    ai.form[key] = field.value;
+    update();
+  });
+  update();
+  return [field, counter];
+}
+
+function aiForm() {
+  const topic = node("input");
+  topic.type = "text";
+  topic.id = "aiTopic";
+  topic.placeholder = "Напр.: Віджет на Honor не оновлюється";
+  const text = node("textarea");
+  text.placeholder = "Що відповісти людині, крок за кроком";
+  const save = button("Зберегти", "primary", () => saveAiAnswer([save, cancel]));
+  const cancel = button("Скасувати", "", closeAiForm);
+  return node(
+    "article", "inbox-item inbox-reply ai-form",
+    node("h2", "", ai.form.id ? "Змінити відповідь" : "Нова відповідь для ШІ"),
+    node("label", "ai-label", "Про що питають", ...counted(topic, "topic", ai.limits.topic)),
+    node("label", "ai-label", "Відповідь", ...counted(text, "text", ai.limits.text)),
+    node("p", "inbox-state", "Без імен, нікнеймів і особистих даних: цей текст іде в сервіс ШІ разом із питаннями людей."),
+    node("div", "inbox-actions", save, cancel)
+  );
+}
+
+function aiStats() {
+  const since = Date.now() - WEEK_MS;
+  const asked = state.items.filter(item => item.kind === "question" && Date.parse(item.at) >= since);
+  const byAi = asked.filter(item => item.answeredBy === "ai").length;
+  return `За 7 днів ШІ сам відповів на ${byAi} з ${asked.length} ${plural(asked.length, "питання", "питань", "питань")}.`;
+}
+
+function aiIntro() {
+  return node(
+    "article", "inbox-item",
+    node("p", "inbox-question", "Твої готові відповіді. Коли люди питають про схоже, ШІ бере їх першими."),
+    node("p", "inbox-state", `${aiStats()} Відповідей: ${ai.items.length} з ${ai.limits.answers}.`),
+    !ai.form && node("div", "inbox-actions", button("+ Додати відповідь", "primary", () => openAiForm({})))
+  );
+}
+
+function aiCard(item) {
+  const remove = button("Видалити", "danger", () => confirmAction(`Видалити відповідь «${item.topic}»?`, () => deleteAiAnswer(item, remove)));
+  return node(
+    "article", "inbox-item",
+    node("h2", "", item.topic),
+    node("p", "inbox-answer", item.text),
+    node("p", "inbox-state", `Змінено ${formatWhen(item.updatedAt)}`),
+    node("div", "inbox-actions", button("Змінити", "", () => openAiForm(item)), remove)
+  );
+}
+
+const PHONE_NAMES = { ios: "iPhone", android: "Android" };
+
+function topicsCard() {
+  const toggleTopics = button(ai.showTopics ? "Згорнути" : "Показати", "", () => {
+    ai.showTopics = !ai.showTopics;
+    render();
+  });
+  toggleTopics.setAttribute("aria-expanded", String(ai.showTopics));
+  return node(
+    "article", "inbox-item",
+    node("h2", "", "📚 Що ШІ вже знає з бази"),
+    node("p", "inbox-state", "Вбудовані знання бота. Тут їх не змінити: вони оновлюються разом із ботом."),
+    ai.showTopics && node("ul", "ai-topics", ...ai.topics.map(topic => node(
+      "li", "",
+      topic.title,
+      topic.phone && node("span", "ai-phone", PHONE_NAMES[topic.phone])
+    ))),
+    node("div", "inbox-actions", toggleTopics)
+  );
+}
+
+function renderAi() {
+  if (!ai.loaded) {
+    showStatus("Не вдалося завантажити відповіді для ШІ. Натисни ↻ угорі.");
+    return el.list.replaceChildren();
+  }
+  showStatus("");
+  const editing = ai.form && ai.form.id;
+  el.list.replaceChildren(
+    aiIntro(),
+    ...(ai.form ? [aiForm()] : []),
+    ...ai.items.filter(item => item.id !== editing).map(aiCard),
+    topicsCard()
+  );
+}
+
+// -------------------------------------------------------------------------------
+
 function renderTabs() {
   for (const tab of el.tabs.children) {
     const { kind } = tab.dataset;
@@ -235,6 +416,7 @@ function renderTabs() {
 
 function render() {
   renderTabs();
+  if (state.kind === "ai") return renderAi();
   const items = state.items.filter(item => item.kind === state.kind);
   showStatus(items.length > 0 ? "" : EMPTY_TEXTS[state.kind]);
   el.list.replaceChildren(...(state.kind === "wish" ? groupWishes(items).map(wishCard) : items.map(messageCard)));

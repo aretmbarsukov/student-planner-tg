@@ -20,6 +20,7 @@ const { Bot } = require("grammy");
 const users = require("../src/data/users");
 const inbox = require("../src/data/inbox");
 const { trackRestore } = require("../src/data/restore");
+const { tr } = require("../src/i18n");
 const { registerHandlers } = require("../src/bot/handlers");
 const { createQuestionDesk } = require("../src/bot/assistant");
 const { mainKeyboard } = require("../src/bot/ui");
@@ -101,7 +102,7 @@ test("a plain question is answered by the AI with a warning and a 'did not help'
 test("the AI gets no name, username or Telegram ID", async () => {
   const bot = createTestBot();
   await bot.say("Як встановити?");
-  assert.deepEqual(Object.keys(bot.asked[0]).sort(), ["history", "lang", "platform", "question", "wishes"]);
+  assert.deepEqual(Object.keys(bot.asked[0]).sort(), ["answers", "history", "lang", "platform", "question", "wishes"]);
   assert.doesNotMatch(JSON.stringify(bot.asked[0]), /Оля|olia/);
 });
 
@@ -427,10 +428,11 @@ test("only the owner sees the inbox button", () => {
 test("help honestly says who answers and how long questions are stored", async () => {
   const on = createTestBot();
   await on.text("/help");
-  assert.match(on.toUser().at(-1).text, /ШІ[\s\S]*Pollinations[\s\S]*90 днів[\s\S]*16 років/);
+  assert.match(on.toUser().at(-1).text, /ШІ[\s\S]*Groq[\s\S]*Pollinations[\s\S]*90 днів[\s\S]*16 років/);
+  for (const lang of config.LANGS) assert.match(tr(lang, "helpAi"), /Groq[\s\S]*Pollinations/, lang);
   const off = createTestBot(ANSWER, { enabled: false });
   await off.text("/help");
-  assert.doesNotMatch(off.toUser().at(-1).text, /Pollinations/);
+  assert.doesNotMatch(off.toUser().at(-1).text, /Pollinations|Groq/);
   assert.match(off.toUser().at(-1).text, /автор[\s\S]*90 днів/);
 });
 
@@ -438,4 +440,24 @@ test("every assistant text exists in all three languages", () => {
   const keys = Object.keys(STRINGS.uk).filter(key => /^(ai|help|ownerReply)/.test(key));
   assert.ok(keys.length > 10);
   for (const lang of ["ru", "en"]) for (const key of keys) assert.ok(STRINGS[lang][key], `${lang}.${key}`);
+});
+
+test("the menu and prompt buttons work in every language", async () => {
+  for (const lang of config.LANGS) {
+    const bot = createTestBot();
+    for (const data of [`menu:${lang}`, `ai:menu:${lang}`, `prompt:${lang}`]) {
+      const before = bot.calls.length;
+      await bot.tap(data);
+      assert.ok(bot.calls.slice(before).some(call => call.method === "answerCallbackQuery"), `${data} is handled`);
+    }
+  }
+});
+
+test("the AI gets the owner's answers and the inbox shows which model answered", async () => {
+  const aiAnswers = require("../src/data/answers");
+  aiAnswers.addAnswer({ topic: "Honor", text: "Дозволь автозапуск." });
+  const bot = createTestBot({ ...ANSWER, model: "Groq · gpt-oss-120b" });
+  await bot.say("Віджет на Honor спить");
+  assert.deepEqual(bot.asked[0].answers.map(item => item.topic), ["Honor"]);
+  assert.equal(inbox.listRecords()[0].model, "Groq · gpt-oss-120b");
 });

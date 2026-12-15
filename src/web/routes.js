@@ -15,6 +15,8 @@ const {
 } = require("../data/users");
 const { MAX_RECORDS, RECORD_ID, listRecords, findRecord, updateRecords, deleteRecords } = require("../data/inbox");
 const { waitForRestore } = require("../data/restore");
+const answers = require("../data/answers");
+const { knowledgeTopics } = require("../assistant/knowledge");
 const { sendReply } = require("../services/feedback");
 const { buildScript } = require("../schedule/generator");
 const { deliverBuilt, deliverGenerated } = require("../bot/actions");
@@ -45,6 +47,25 @@ function parseInboxChange({ action, ids, text }) {
   const reply = typeof text === "string" ? text.trim() : "";
   if (ids.length !== 1 || !reply || reply.length > MAX_REPLY_LENGTH) return null;
   return { action, ids, text: reply };
+}
+
+// Returns the checked change of the AI answers, or null when the request is malformed.
+function parseAnswerChange({ action, id, topic, text }) {
+  if (!["add", "edit", "delete"].includes(action)) return null;
+  if (action !== "add" && !(typeof id === "string" && answers.ANSWER_ID.test(id))) return null;
+  if (action === "delete") return { action, id };
+  const fields = typeof topic === "string" && typeof text === "string" ? { topic: topic.trim(), text: text.trim() } : null;
+  if (!fields || !fields.topic || !fields.text) return null;
+  if (fields.topic.length > answers.MAX_TOPIC_LENGTH || fields.text.length > answers.MAX_TEXT_LENGTH) return null;
+  return { action, id, ...fields };
+}
+
+// The owner's pages answer strangers and other admins with 404, as if they did not exist.
+function ownerCheck(initData, userId) {
+  const auth = getVerifiedMiniAppUser(initData, userId);
+  if (!auth.ok) return { status: 401, error: auth.error };
+  if (!isOwner(auth.user)) return { status: 404, error: "Not found" };
+  return null;
 }
 
 function registerRoutes(app, { bot }) {
@@ -176,9 +197,8 @@ function registerRoutes(app, { bot }) {
   });
 
   app.get("/api/admin/inbox", adminLimiter, async (req, res) => {
-    const auth = getVerifiedMiniAppUser(req.headers["x-telegram-init-data"], req.query.userId);
-    if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
-    if (!isOwner(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+    const refused = ownerCheck(req.headers["x-telegram-init-data"], req.query.userId);
+    if (refused) return res.status(refused.status).json({ ok: false, error: refused.error });
     res.set("Cache-Control", "no-store");
     if (!(await waitForRestore())) return res.status(503).json({ ok: false, error: "loading" });
     return res.json({ ok: true, items: listRecords() });
@@ -206,9 +226,8 @@ function registerRoutes(app, { bot }) {
 
   app.post("/api/admin/inbox", adminLimiter, async (req, res) => {
     const body = req.body || {};
-    const auth = getVerifiedMiniAppUser(body.initData, body.userId);
-    if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
-    if (!isOwner(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+    const refused = ownerCheck(body.initData, body.userId);
+    if (refused) return res.status(refused.status).json({ ok: false, error: refused.error });
     const change = parseInboxChange(body);
     if (!change) return res.status(400).json({ ok: false, error: "Invalid request" });
     res.set("Cache-Control", "no-store");
@@ -223,6 +242,39 @@ function registerRoutes(app, { bot }) {
     if (change.action === "delete") deleteRecords(change.ids);
     else updateRecords(change.ids, record => { record.open = change.action === "open"; });
     return res.json({ ok: true });
+  });
+
+  app.get("/api/admin/answers", adminLimiter, async (req, res) => {
+    const refused = ownerCheck(req.headers["x-telegram-init-data"], req.query.userId);
+    if (refused) return res.status(refused.status).json({ ok: false, error: refused.error });
+    res.set("Cache-Control", "no-store");
+    if (!(await waitForRestore())) return res.status(503).json({ ok: false, error: "loading" });
+    return res.json({
+      ok: true,
+      items: answers.listAnswers(),
+      topics: knowledgeTopics(),
+      limits: { answers: answers.MAX_ANSWERS, topic: answers.MAX_TOPIC_LENGTH, text: answers.MAX_TEXT_LENGTH }
+    });
+  });
+
+  app.post("/api/admin/answers", adminLimiter, async (req, res) => {
+    const body = req.body || {};
+    const refused = ownerCheck(body.initData, body.userId);
+    if (refused) return res.status(refused.status).json({ ok: false, error: refused.error });
+    const change = parseAnswerChange(body);
+    if (!change) return res.status(400).json({ ok: false, error: "Invalid request" });
+    res.set("Cache-Control", "no-store");
+    if (!(await waitForRestore())) return res.status(503).json({ ok: false, error: "loading" });
+
+    if (change.action === "delete") {
+      return answers.deleteAnswer(change.id)
+        ? res.json({ ok: true })
+        : res.status(404).json({ ok: false, error: "not_found" });
+    }
+    const result = change.action === "add" ? answers.addAnswer(change) : answers.editAnswer(change.id, change);
+    if (result.ok) return res.json(result);
+    const status = { full: 409, not_found: 404 }[result.error] || 400;
+    return res.status(status).json(result);
   });
 
   app.post("/api/generate", apiWriteLimiter, async (req, res) => {

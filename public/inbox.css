@@ -5,15 +5,15 @@
 
 .inbox-tabs {
   position: sticky; top: 0; z-index: 2;
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
   margin: 0 calc(var(--pad) * -1) 8px; padding: 8px var(--pad);
   background: var(--page-bg);
 }
 .inbox-tabs[hidden] { display: none; }
 .inbox-tabs button {
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 44px; padding: 0 4px; border: 0; border-radius: 12px;
-  background: transparent; color: var(--hint); font-size: 14px; font-weight: 600;
+  min-height: 44px; padding: 0 2px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--hint); font-size: 13px; font-weight: 600;
 }
 .inbox-tabs button[aria-selected="true"] { background: var(--section-bg); color: var(--text); }
 .inbox-tabs .count {
@@ -56,4 +56,15 @@
 .inbox-people li { padding: 12px 0; border-top: 1px solid var(--separator); }
 .inbox-people li:last-child { padding-bottom: 0; }
 
-.inbox button:focus-visible, .inbox textarea:focus-visible { outline: 2px solid var(--button); outline-offset: 2px; }
+.ai-label { display: block; margin-top: 12px; color: var(--hint); font-size: 13px; font-weight: 600; }
+.ai-form input {
+  display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 10px 12px;
+  border: 1px solid var(--separator); border-radius: 12px; background: var(--field-bg); color: var(--text); font-size: 16px;
+}
+.ai-form textarea { margin-top: 6px; min-height: 140px; color: var(--text); }
+.ai-counter { display: block; margin-top: 4px; text-align: right; font-weight: 400; font-size: 12px; }
+.ai-topics { margin: 12px 0 0; padding: 0; list-style: none; }
+.ai-topics li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--separator); font-size: 15px; }
+.ai-phone { flex: 0 0 auto; color: var(--hint); font-size: 13px; }
+
+.inbox button:focus-visible, .inbox textarea:focus-visible, .inbox input:focus-visible { outline: 2px solid var(--button); outline-offset: 2px; }

@@ -133,8 +133,9 @@ it to the lockfile via `npm install`.
   `X-Telegram-Bot-Api-Secret-Token`. Never expose an unauthenticated webhook
   that can forge `from.id`/`chat.id` and trigger admin actions.
 - The bot’s admin exports and “test delivery” actions must remain admin-only.
-- People's questions and wishes (`/api/admin/inbox`) are visible to the owner
-  only: use `isOwner()`, which is stricter than `isAdmin()`.
+- People's questions and wishes (`/api/admin/inbox`) and the owner's answers for
+  the AI (`/api/admin/answers`) are visible to the owner only: use `ownerCheck()` /
+  `isOwner()`, which is stricter than `isAdmin()`.
 - Public share links are **bearer secrets**: they grant access to a schedule.
   Use high-entropy IDs (≥128 bits), expiry, `Cache-Control: no-store`, and
   `X-Robots-Tag: noindex`. Do not log them.
@@ -264,7 +265,9 @@ app.post("/api/example", apiWriteLimiter, async (req, res) => {
 
 - Keep `data/` (users, questions and presets) out of Git. It contains personal data.
 - Never send names, usernames or Telegram IDs to the AI provider, and never log
-  question or answer texts. Inbox records expire after 90 days.
+  question or answer texts, or the `GROQ_API_KEY`. Inbox records expire after 90 days.
+  The owner's answers for the AI are sent to the provider with questions: the
+  owner's page reminds them to leave out names and personal data.
 - Presets expire (currently 7 days) and must be deleted when expired.
 - Do not include secrets, full `initData`, tokens, or personal data in logs.
   Server logs may include event names, status codes, and non-sensitive IDs.
@@ -464,9 +467,10 @@ src/
   app.js                 Express app factory + middleware
   i18n.js                STRINGS / tr / detectLang
   utils/strings.js       boundedString, escapeHtml, jsonForInlineScript
+  utils/records.js       merge of records by id and update time (inbox, answers)
   security/              admin.js, initData.js, rateLimit.js
-  data/                  users.js, inbox.js, presets.js (JSON storage), restore.js
-  assistant/             model.js (AI request and answer checks), knowledge.md
+  data/                  users.js, inbox.js, answers.js, presets.js (JSON storage), restore.js
+  assistant/             model.js (AI request and answer checks), knowledge.js (sections by phone), knowledge.md
   schedule/              helpers, normalize, generator, prompt
   export/                csv, xlsx, replies
   services/              apk.js (APK/config delivery)
@@ -485,7 +489,7 @@ public/
   js/i18n.js             UI translations
   js/constants.js        static data (themes, palettes, block ids)
   js/util.js             pure helpers (escapeHtml, time math, presets)
-  inbox.html, inbox.css, js/inbox.js   owner-only page with questions and wishes
+  inbox.html, inbox.css, js/inbox.js   owner-only page with questions, wishes and answers for the AI
 ```
 
 Rules:

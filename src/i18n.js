@@ -49,7 +49,7 @@ const STRINGS = {
     aiLimit: "Забагато питань поспіль. Спробуй, будь ласка, пізніше.",
     aiTextOnly: "Я розумію лише текст. Фото, голосові, відео та стікери не бачу, тому опиши словами, будь ласка.",
     aiPhotoHint: "Якщо це фото розкладу, натисни «📸 Фото + AI-промпт»: я дам текст, з яким ChatGPT або Gemini перетворить фото на розклад.",
-    helpAi: "❓ Є питання про бота, віджет чи встановлення? Просто напиши його сюди текстом.\nВідповідає ШІ (сервіс Pollinations.ai), він може помилятися. Туди йдуть тексти твоїх питань, мова й тип телефона, без імені. Питання й відповіді бачить автор, вони зберігаються до 90 днів. Не пиши тут паролів та особистих даних.\nСервіс ШІ для людей від 16 років. Якщо тобі менше, натисни «💬 Написати автору»: там відповідає людина.",
+    helpAi: "❓ Є питання про бота, віджет чи встановлення? Просто напиши його сюди текстом.\nВідповідає ШІ (сервіс Groq, а коли він зайнятий, Pollinations.ai), він може помилятися. Туди йдуть тексти твоїх питань, мова й тип телефона, без імені. Питання й відповіді бачить автор, вони зберігаються до 90 днів. Не пиши тут паролів та особистих даних.\nСервіс ШІ для людей від 16 років. Якщо тобі менше, натисни «💬 Написати автору»: там відповідає людина.",
     helpAuthor: "❓ Є питання про бота, віджет чи встановлення? Просто напиши його сюди текстом, я передам автору. Повідомлення зберігаються до 90 днів. Не пиши тут паролів та особистих даних.",
     ownerReply: "💬 Автор відповів на твоє повідомлення",
     help: "Надішли мені JSON з промпту — і я поверну готовий StudentPlanner.js разом з інструкцією.",
@@ -116,7 +116,7 @@ const STRINGS = {
     aiLimit: "Слишком много вопросов подряд. Попробуй, пожалуйста, позже.",
     aiTextOnly: "Я понимаю только текст. Фото, голосовые, видео и стикеры не вижу, поэтому опиши словами, пожалуйста.",
     aiPhotoHint: "Если это фото расписания, нажми «📸 Фото + AI-промпт»: я дам текст, с которым ChatGPT или Gemini превратит фото в расписание.",
-    helpAi: "❓ Есть вопрос о боте, виджете или установке? Просто напиши его сюда текстом.\nОтвечает ИИ (сервис Pollinations.ai), он может ошибаться. Туда уходят тексты твоих вопросов, язык и тип телефона, без имени. Вопросы и ответы видит автор, они хранятся до 90 дней. Не пиши здесь пароли и личные данные.\nСервис ИИ для людей от 16 лет. Если тебе меньше, нажми «💬 Написать автору»: там отвечает человек.",
+    helpAi: "❓ Есть вопрос о боте, виджете или установке? Просто напиши его сюда текстом.\nОтвечает ИИ (сервис Groq, а когда он занят, Pollinations.ai), он может ошибаться. Туда уходят тексты твоих вопросов, язык и тип телефона, без имени. Вопросы и ответы видит автор, они хранятся до 90 дней. Не пиши здесь пароли и личные данные.\nСервис ИИ для людей от 16 лет. Если тебе меньше, нажми «💬 Написать автору»: там отвечает человек.",
     helpAuthor: "❓ Есть вопрос о боте, виджете или установке? Просто напиши его сюда текстом, я передам автору. Сообщения хранятся до 90 дней. Не пиши здесь пароли и личные данные.",
     ownerReply: "💬 Автор ответил на твоё сообщение",
     help: "Пришли мне JSON из промпта — и я верну готовый StudentPlanner.js вместе с инструкцией.",
@@ -183,7 +183,7 @@ const STRINGS = {
     aiLimit: "Too many questions in a row. Please try again later.",
     aiTextOnly: "I only understand text. I can't see photos, voice messages, videos or stickers, so please describe it in words.",
     aiPhotoHint: "If this is a photo of your timetable, tap “📸 Photo + AI Prompt”: I'll give you a text that lets ChatGPT or Gemini turn the photo into a schedule.",
-    helpAi: "❓ Got a question about the bot, the widget or the installation? Just type it here.\nAI (the Pollinations.ai service) answers and can make mistakes. It receives the text of your questions, your language and phone type, without your name. The author sees questions and answers, they are kept for up to 90 days. Please don't send passwords or personal data here.\nThe AI service is for people aged 16 and over. If you are younger, tap “💬 Write to the author”: a person answers there.",
+    helpAi: "❓ Got a question about the bot, the widget or the installation? Just type it here.\nAI answers (the Groq service, or Pollinations.ai when Groq is busy) and can make mistakes. It receives the text of your questions, your language and phone type, without your name. The author sees questions and answers, they are kept for up to 90 days. Please don't send passwords or personal data here.\nThe AI service is for people aged 16 and over. If you are younger, tap “💬 Write to the author”: a person answers there.",
     helpAuthor: "❓ Got a question about the bot, the widget or the installation? Just type it here and I'll pass it on to the author. Messages are kept for up to 90 days. Please don't send passwords or personal data here.",
     ownerReply: "💬 The author replied to your message",
     help: "Send me the JSON from the prompt and I'll return a ready StudentPlanner.js with installation instructions.",
@@ -250,7 +250,7 @@ Long-press an empty area of the Home Screen → “+” → search <b>Scriptable
     aiLimit: "Demasiadas preguntas seguidas. Inténtalo de nuevo más tarde.",
     aiTextOnly: "Solo entiendo texto. No veo fotos, mensajes de voz, vídeos ni stickers, así que descríbelo con palabras, por favor.",
     aiPhotoHint: "Si es una foto de tu horario, pulsa «📸 Foto + prompt para IA»: te daré un texto para que ChatGPT o Gemini convierta la foto en un horario.",
-    helpAi: "❓ ¿Tienes una pregunta sobre el bot, el widget o la instalación? Escríbela aquí.\nResponde una IA (el servicio Pollinations.ai) y puede equivocarse. Recibe el texto de tus preguntas, tu idioma y el tipo de teléfono, sin tu nombre. El autor ve las preguntas y respuestas, se guardan hasta 90 días. No envíes aquí contraseñas ni datos personales.\nEl servicio de IA es para mayores de 16 años. Si eres menor, pulsa «💬 Escribir al autor»: allí responde una persona.",
+    helpAi: "❓ ¿Tienes una pregunta sobre el bot, el widget o la instalación? Escríbela aquí.\nResponde una IA (el servicio Groq o, si está ocupado, Pollinations.ai) y puede equivocarse. Recibe el texto de tus preguntas, tu idioma y el tipo de teléfono, sin tu nombre. El autor ve las preguntas y respuestas, se guardan hasta 90 días. No envíes aquí contraseñas ni datos personales.\nEl servicio de IA es para mayores de 16 años. Si eres menor, pulsa «💬 Escribir al autor»: allí responde una persona.",
     helpAuthor: "❓ ¿Tienes una pregunta sobre el bot, el widget o la instalación? Escríbela aquí y se la pasaré al autor. Los mensajes se guardan hasta 90 días. No envíes aquí contraseñas ni datos personales.",
     ownerReply: "💬 El autor respondió a tu mensaje",
     help: "Envíame el JSON del prompt y te devolveré un StudentPlanner.js listo con las instrucciones de instalación.",
@@ -279,9 +279,14 @@ function tr(lang, key, ...args) {
   return typeof value === "function" ? value(...args) : value;
 }
 
+// Matches callback data such as "menu:es" for every supported language.
+function langCallback(prefix) {
+  return new RegExp(`^${prefix}:(${LANGS.join("|")})$`);
+}
+
 function detectLang(code) {
   const base = String(code || "").toLowerCase().split(/[-_]/)[0];
   return LANGS.includes(base) ? base : "en";
 }
 
-module.exports = { STRINGS, tr, detectLang };
+module.exports = { STRINGS, tr, detectLang, langCallback };

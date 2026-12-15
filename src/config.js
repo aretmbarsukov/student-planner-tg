@@ -31,6 +31,8 @@ const ADMIN_IDS = new Set(
 const [OWNER_ID = null] = ADMIN_IDS;
 // AI answers need no key. "off" sends all questions to the owner instead.
 const AI_ASSISTANT_ENABLED = (process.env.AI_ASSISTANT || "on").trim().toLowerCase() !== "off";
+// Optional: a free Groq key makes the answers smarter; without it Pollinations answers alone.
+const GROQ_API_KEY = (process.env.GROQ_API_KEY || "").trim();
 const GITHUB_REPO = (process.env.GITHUB_REPO || "aretmbarsukov/student-planner-tg").trim();
 const APK_URL = GITHUB_REPO
   ? `https://github.com/${GITHUB_REPO}/releases/download/latest-apk/StudentPlanner.apk`
@@ -67,6 +69,7 @@ module.exports = {
   ADMIN_IDS,
   OWNER_ID,
   AI_ASSISTANT_ENABLED,
+  GROQ_API_KEY,
   GITHUB_REPO,
   APK_URL,
   APK_PATH,

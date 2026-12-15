@@ -1,8 +1,9 @@
 "use strict";
 
 // Control questions for the AI assistant: node scripts/check-assistant.js [number ...]
-// Run it after changing knowledge.md or the rules. All questions take about half
-// an hour, because the free service accepts one request per 45 seconds.
+// Run it after changing knowledge.md or the rules. With GROQ_API_KEY in .env it
+// takes a few minutes; Pollinations alone takes about half an hour, because it
+// accepts one request per 45 seconds.
 const { createAssistant } = require("../src/assistant/model");
 
 const NO_ANSWER = ["unknown", "off_topic", "hello"];
@@ -81,7 +82,7 @@ async function main() {
     }
     const found = problems(result, item);
     if (found.length > 0) failed += 1;
-    console.log(`\n${found.length > 0 ? "✖" : "✔"} ${number}. [${platform} ${lang}] ${question}\n  ${result.type}: ${result.text || result.wish || "-"}`);
+    console.log(`\n${found.length > 0 ? "✖" : "✔"} ${number}. [${platform} ${lang}] ${question}\n  ${result.type}${result.model ? ` (${result.model})` : ""}: ${result.text || result.wish || "-"}`);
     for (const text of found) console.log(`  → ${text}`);
   }
   console.log(`\n${selected.length - failed}/${selected.length} correct`);

@@ -2,7 +2,7 @@
 
 const { InputFile } = require("grammy");
 const { BOT_TOKEN, USERS_PATH, OWNER_ID } = require("../config");
-const { tr } = require("../i18n");
+const { tr, langCallback } = require("../i18n");
 const { trackUser, userLanguages, userPlatforms } = require("../data/users");
 const { isAdmin } = require("../security/admin");
 const { replyWithUsersCsv, replyWithUsersXlsx } = require("../export/replies");
@@ -130,7 +130,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     await replaceBotMenu(ctx, tr(lang, "menu"), { reply_markup: mainKeyboard(lang, ctx) });
   });
 
-  bot.callbackQuery(/^lang:(uk|ru|en|es)$/, async ctx => {
+  bot.callbackQuery(langCallback("lang"), async ctx => {
     const lang = ctx.match[1];
     userLanguages.set(ctx.from.id, lang);
     await ctx.answerCallbackQuery({ text: tr(lang, "languageChanged") });
@@ -163,7 +163,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
   });
 
   // Universal "back to menu" action so no screen is a dead end.
-  bot.callbackQuery(/^menu:(uk|ru|en)$/, async ctx => {
+  bot.callbackQuery(langCallback("menu"), async ctx => {
     const lang = ctx.match[1];
     userLanguages.set(ctx.from.id, lang);
     await ctx.answerCallbackQuery();
@@ -223,7 +223,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     await handleConfig(ctx.api, ctx.chat.id, makeTestConfig("in_lesson"), lang, ctx.from);
   });
 
-  bot.callbackQuery(/^prompt:(uk|ru|en)$/, async ctx => {
+  bot.callbackQuery(langCallback("prompt"), async ctx => {
     const lang = ctx.match[1];
     userLanguages.set(ctx.from.id, lang);
     await ctx.answerCallbackQuery();

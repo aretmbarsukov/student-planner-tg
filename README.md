@@ -31,6 +31,7 @@ Create a `.env` file or set the environment variables directly:
 | `ADMIN_USERNAME` | no | Owner's Telegram username, with or without `@`; only this account sees admin/testing tools. |
 | `ADMIN_IDS` | recommended | Comma-separated numeric Telegram user IDs for the owner account. The first ID also receives the saved user list (see [User list](#user-list)); without it the list is lost on every restart of a free host. |
 | `AI_ASSISTANT` | no (default `on`) | `off` switches AI answers off, all questions then go to the owner (see [Questions and the AI assistant](#questions-and-the-ai-assistant)). |
+| `GROQ_API_KEY` | no | Free key from [console.groq.com/keys](https://console.groq.com/keys). With it Groq answers questions first, which is smarter and faster; without it, or when Groq is busy, Pollinations answers. |
 | `GITHUB_REPO` | no | Repository slug (`owner/repo`) used to fetch the `latest-apk` release asset. |
 | `GITHUB_TOKEN` | for private APK releases | Token with read access to the APK release in `GITHUB_REPO`. A local `StudentPlanner.apk` is used as fallback. |
 | `TRUST_PROXY` | no (default `1`) | Number of trusted reverse-proxy hops for client IP detection. Set `false` only when Node is exposed directly, otherwise clients can spoof `X-Forwarded-For` and bypass IP rate limits. |
@@ -134,22 +135,40 @@ because a sleeping free host would miss the time.
 
 ### Questions and the AI assistant
 
-Any plain text in a private chat is a question. The keyless
-[Classic API of Pollinations](https://github.com/pollinations/pollinations/blob/master/APIDOCS.md) answers it only from
-`src/assistant/knowledge.md`; the server sends the answer only if it cites existing sections of that
-file and has no unknown links. Otherwise, and when the AI is off, over its free limit or not responding,
-the person is told that the question was passed to the author. Photos, voice messages, videos and stickers
-never reach the AI. The service receives the question, up to two previous exchanges, the language, the phone
-type and the titles of known wishes, without names, usernames or Telegram IDs. Its policy says it is for
-people aged 16 and over, so the help text offers "Write to the author" to younger ones.
+Any plain text in a private chat is a question, and the answer comes in the same chat. The AI answers it only
+from `src/assistant/knowledge.md` and the owner's own answers (below); the server sends the answer only if it
+cites sections that were sent with the question and has no unknown links. Otherwise, and when the AI is off,
+over its free limits or not responding, the person is told that the question was passed to the author.
+Photos, voice messages, videos and stickers never reach the AI.
 
-Limits: 1000 characters per question, 10 questions an hour and 30 a day per person. The service accepts one
-request per 45 seconds and 100 a day from one IP address, and prompts up to 16,000 characters. Questions wait
-in line for up to 100 seconds; the rest go to the owner. On a shared host other sites may use the same IP.
+Who answers, in order:
+
+1. With `GROQ_API_KEY`, [Groq](https://console.groq.com/docs/rate-limits): `openai/gpt-oss-120b`, then
+   `qwen/qwen3.8-27b`. Each free model takes 30 requests a minute and 1000 a day. A model that is over
+   its limit rests until the time Groq names; a refused key rests for an hour.
+2. The keyless [Classic API of Pollinations](https://github.com/pollinations/pollinations/blob/master/APIDOCS.md).
+   It accepts one request per 45 seconds and 100 a day from one IP address. Questions wait in line for up to
+   100 seconds; the rest go to the owner. On a shared host other sites may use the same IP.
+
+The service receives the question, up to two previous exchanges, the language, the phone type, the titles of
+known wishes and the owner's answers, without names, usernames or Telegram IDs. Pollinations' policy says it is
+for people aged 16 and over, so the help text offers "Write to the author" to younger ones. Limits: 1000
+characters per question, 10 questions an hour and 30 a day per person, and requests up to 16,000 characters.
+
+Only the knowledge for the person's phone is sent: sections and lines marked `[iphone]` or `[android]` in
+`knowledge.md` go only with questions from that phone. A question that names a phone ("my Samsung") gets
+that phone's sections. `{…}` after a heading is its Ukrainian title in the owner's page.
 
 Questions, answers, wishes and problems are stored in `data/inbox.json` (up to 500 records, up to 90 days)
 and saved in the same pinned message as the user list. Only the first `ADMIN_IDS` user can open them: the
-`📥 Питання` button in the bot menu opens `/inbox.html`, where they can reply, mark as done and delete.
+`📥 Питання` button in the bot menu opens `/inbox.html`, where they can reply, mark as done and delete. It also
+shows which AI model answered.
+
+The `🧠 ШІ` tab of that page keeps the owner's own answers for the AI (`data/answers.json`, up to 60, a topic
+up to 150 characters and an answer up to 600, also in the pinned message). The ones closest to a question go
+with it, as many as fit. `🧠 Навчити ШІ` under a question you have answered turns your reply into such an
+answer. They are sent to the AI service, so they must not contain names or personal data. The tab also lists
+the topics of `knowledge.md`.
 
 **After changing a feature, update `src/assistant/knowledge.md`**, otherwise the assistant gives outdated
 answers. To check a changed knowledge base, run about 40 control questions (half an hour, and they use the

@@ -2,8 +2,9 @@
 
 const { InlineKeyboard } = require("grammy");
 const { OWNER_ID } = require("../config");
-const { tr } = require("../i18n");
+const { tr, langCallback } = require("../i18n");
 const { addRecord, findRecord, listRecords, updateRecords } = require("../data/inbox");
+const { listAnswers } = require("../data/answers");
 const { waitForRestore } = require("../data/restore");
 const { sendFeedback } = require("../services/feedback");
 const { BoundedMap } = require("../utils/boundedMap");
@@ -43,6 +44,11 @@ const recordId = (ctx, messageId) => `${ctx.from.id}-${messageId}`;
 function knownWishes() {
   const titles = listRecords().filter(record => record.kind === "wish" && record.wish).map(record => record.wish);
   return [...new Set(titles)];
+}
+
+// What the AI gets with a question: the base comes from the model itself.
+function aiRequest({ question, lang, platform, history = [] }) {
+  return { question, lang, platform, history, wishes: knownWishes(), answers: listAnswers() };
 }
 
 async function whileTyping(ctx, work) {
@@ -136,20 +142,19 @@ function createQuestionDesk({ assistant }) {
     for (const limit of questionLimits) limit.record(userId);
 
     const history = recall(userId);
-    const request = {
+    const request = aiRequest({
       question,
       lang,
       platform: platformForUser(userId),
-      history: history.map(item => ({ question: item.question, answer: item.answer })),
-      wishes: knownWishes()
-    };
+      history: history.map(item => ({ question: item.question, answer: item.answer }))
+    });
     // Someone who answered the feedback question does not expect a reply.
     const onWait = ms => {
       if (!delivered) ctx.reply(tr(lang, "aiWait", Math.ceil(ms / 1000))).catch(() => {});
     };
     const result = assistant.isEnabled()
       ? await whileTyping(ctx, () => assistant.ask(request, { onWait }))
-      : { type: "unavailable", text: "", wish: "" };
+      : { type: "unavailable", text: "", wish: "", model: "" };
     const outcome = OUTCOMES[result.type];
 
     // Delivered feedback has been thanked for and passed on already.
@@ -160,6 +165,7 @@ function createQuestionDesk({ assistant }) {
       question,
       answer: result.text || text,
       answeredBy: result.text ? "ai" : text && "bot",
+      model: result.model,
       wish: result.wish,
       open: Boolean(outcome.open)
     });
@@ -193,7 +199,7 @@ function createQuestionDesk({ assistant }) {
 
   // Returns false when the AI does not respond and the question should wait.
   async function answerMissedRecord(api, { id, userId, lang, platform, question }) {
-    const result = await assistant.ask({ question, lang, platform, history: [], wishes: knownWishes() });
+    const result = await assistant.ask(aiRequest({ question, lang, platform }));
     if (result.type === "unavailable") return false;
     if (!isMissed(findRecord(id))) return true;
 
@@ -201,7 +207,7 @@ function createQuestionDesk({ assistant }) {
     // Marked before sending: one lost answer is better than the same one twice.
     updateRecords([id], item => Object.assign(
       item,
-      { kind: outcome.kind, wish: result.wish, open: Boolean(outcome.open) },
+      { kind: outcome.kind, wish: result.wish, open: Boolean(outcome.open), model: result.model || "" },
       result.text && { answer: result.text, answeredBy: "ai" }
     ));
     // The person already knows that the author has the question.
@@ -257,7 +263,7 @@ function createQuestionDesk({ assistant }) {
     });
 
     // Unlike "menu:", leaves the message with the answer in place.
-    bot.callbackQuery(/^ai:menu:(uk|ru|en)$/, async ctx => {
+    bot.callbackQuery(langCallback("ai:menu"), async ctx => {
       const lang = ctx.match[1];
       await ctx.answerCallbackQuery();
       await clearBotMenuMessages(ctx.api, ctx.chat.id);
