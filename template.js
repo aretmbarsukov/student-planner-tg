@@ -2560,6 +2560,19 @@ function migrateFromLegacyV1(raw, todayISO, now) {
   return store;
 }
 
+// One damaged entry must not cost the whole saved timetable.
+const isRecord = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const records = list => (Array.isArray(list) ? list.filter(isRecord) : []);
+
+// The same colors the bot writes: #RRGGBB, also from #RGB or RRGGBB.
+function normalizeHexColor(value, fallback) {
+  const raw = String(value || "").trim();
+  if (/^#[0-9a-f]{6}$/i.test(raw)) return raw.toUpperCase();
+  if (/^#[0-9a-f]{3}$/i.test(raw)) return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toUpperCase();
+  if (/^[0-9a-f]{6}$/i.test(raw)) return `#${raw.toUpperCase()}`;
+  return fallback;
+}
+
 function validateAndSanitizeStore(raw, todayISO) {
   const rawLang = raw?.settings?.language;
   const base = createEmptyStore(todayISO, ["uk", "ru", "en", "es"].includes(rawLang) ? rawLang : "uk");
@@ -2582,15 +2595,15 @@ function validateAndSanitizeStore(raw, todayISO) {
       const validDays = raw.schedule.activeDays.filter(d => Number.isInteger(d) && d >= 0 && d <= 6);
       base.schedule.activeDays = validDays.length > 0 ? [...new Set(validDays)].sort() : [1, 2, 3, 4, 5];
     }
-    if (Array.isArray(raw.schedule.slots) && raw.schedule.slots.length > 0) {
-      base.schedule.slots = raw.schedule.slots.map((s, idx) => ({
+    if (records(raw.schedule.slots).length > 0) {
+      base.schedule.slots = records(raw.schedule.slots).map((s, idx) => ({
         slot: idx + 1,
         start: isValidHHMM(s.start) ? normalizeHHMM(s.start) : "08:30",
         end: isValidHHMM(s.end) ? normalizeHHMM(s.end) : "09:15"
       }));
     }
     if (Array.isArray(raw.schedule.breaks)) {
-      base.schedule.breaks = raw.schedule.breaks.map((b, idx) => ({
+      base.schedule.breaks = records(raw.schedule.breaks).map((b, idx) => ({
         id: b.id || `brk_${idx}_${Date.now()}`,
         afterSlot: Number.isInteger(b.afterSlot) ? b.afterSlot : 1,
         start: isValidHHMM(b.start) ? normalizeHHMM(b.start) : "11:00",
@@ -2599,11 +2612,11 @@ function validateAndSanitizeStore(raw, todayISO) {
       }));
     }
     if (Array.isArray(raw.schedule.subjects)) {
-      base.schedule.subjects = raw.schedule.subjects.map((sb, idx) => ({
+      base.schedule.subjects = records(raw.schedule.subjects).map((sb, idx) => ({
         id: sb.id || `subj_${idx}_${Date.now()}`,
         name: String(sb.name || "Subject"),
         teacher: String(sb.teacher || ""),
-        color: String(sb.color || "#38BDF8"),
+        color: normalizeHexColor(sb.color, "#38BDF8"),
         room: String(sb.room || sb.note || ""),
         note: String(sb.note || ""),
         url: String(sb.url || "")
@@ -2638,7 +2651,7 @@ function validateAndSanitizeStore(raw, todayISO) {
   }
 
   if (Array.isArray(raw.tasks)) {
-    base.tasks = raw.tasks.map((tk, idx) => {
+    base.tasks = records(raw.tasks).map((tk, idx) => {
       const pt = parseHHMM(tk.dueTime || "23:59", 23, 59);
       const doneAt = typeof tk.doneAt === "string" && /^\d{4}-\d{2}-\d{2}/.test(tk.doneAt) ? tk.doneAt : null;
       return {
@@ -2654,7 +2667,7 @@ function validateAndSanitizeStore(raw, todayISO) {
   }
 
   if (Array.isArray(raw.exams)) {
-    base.exams = raw.exams.map((ex, idx) => ({
+    base.exams = records(raw.exams).map((ex, idx) => ({
       id: ex.id || `exam_${idx}_${Date.now()}`,
       subject: String(ex.subject || ""),
       dateISO: /^\d{4}-\d{2}-\d{2}$/.test(ex.dateISO) ? ex.dateISO : todayISO,
@@ -2756,6 +2769,28 @@ function loadStore(now) {
     } catch (e2) {}
   }
   return createEmptyStore(todayISO, "uk");
+}
+
+// Replaces the data with a saved copy (a file, the clipboard or the backup).
+// Throws when the text is not saved planner data, and then changes nothing.
+function applyImportedStore(store, text, now) {
+  const parsed = JSON.parse(String(text == null ? "" : text));
+  // Saved data always has a timetable part; anything else would wipe it.
+  if (!isRecord(parsed) || !isRecord(parsed.schedule)) throw new Error("Not planner data");
+  const imported = validateAndSanitizeStore(parsed, toISODate(now));
+  imported.isConfigured = true;
+  Object.assign(store, imported);
+  saveStore(store);
+}
+
+// The file picker rejects when the person closes it.
+async function readPickedFile() {
+  const path = await DocumentPicker.openFile();
+  const files = FileManager.local();
+  if (typeof files.isFileStoredIniCloud === "function" && files.isFileStoredIniCloud(path)) {
+    await files.downloadFileFromiCloud(path);
+  }
+  return files.readString(path);
 }
 
 function saveStore(store) {
@@ -8069,6 +8104,26 @@ async function openDataSection(store, now, triggerWizardCallback) {
   table.showSeparators = true;
   let shouldExitToWizard = false;
 
+  // Imports the text and tells the person how it went.
+  async function importAndReport(text, doneKey) {
+    let imported = true;
+    try {
+      applyImportedStore(store, text, now);
+    } catch (e) {
+      imported = false;
+    }
+    // The imported data may bring another language.
+    const lang = store.settings.language;
+    const al = new Alert();
+    al.title = t(lang, imported ? doneKey : "importErrorMsg");
+    al.addAction(t(lang, "ok"));
+    await al.presentAlert();
+    if (imported) {
+      render();
+      table.reload();
+    }
+  }
+
   function render() {
     table.removeAllRows();
     const lang = store.settings.language;
@@ -8109,28 +8164,23 @@ async function openDataSection(store, now, triggerWizardCallback) {
         }
       },
       {
+        title: t(lang, "importFile"),
+        color: new Color("#30D158"),
+        tap: async () => {
+          let text;
+          try {
+            text = await readPickedFile();
+          } catch (e) {
+            return;
+          }
+          await importAndReport(text, "importedMsg");
+        }
+      },
+      {
         title: t(lang, "importClipboard"),
         color: new Color("#30D158"),
         tap: async () => {
-          try {
-            const raw = Pasteboard.pasteString();
-            const parsed = JSON.parse(raw);
-            const validated = validateAndSanitizeStore(parsed, toISODate(now));
-            validated.isConfigured = true;
-            Object.assign(store, validated);
-            saveStore(store);
-            const al = new Alert();
-            al.title = t(lang, "importedMsg");
-            al.addAction(t(lang, "ok"));
-            await al.presentAlert();
-            render();
-            table.reload();
-          } catch (e) {
-            const al = new Alert();
-            al.title = t(lang, "importErrorMsg");
-            al.addAction(t(lang, "ok"));
-            await al.presentAlert();
-          }
+          await importAndReport(Pasteboard.pasteString(), "importedMsg");
         }
       },
       {
@@ -8155,19 +8205,7 @@ async function openDataSection(store, now, triggerWizardCallback) {
             await al.presentAlert();
             return;
           }
-          try {
-            const parsed = JSON.parse(fm.readString(BACKUP_PATH));
-            const restored = validateAndSanitizeStore(parsed, toISODate(now));
-            restored.isConfigured = true;
-            Object.assign(store, restored);
-            saveStore(store);
-            const al = new Alert();
-            al.title = t(lang, "backupRestoredMsg");
-            al.addAction(t(lang, "ok"));
-            await al.presentAlert();
-            render();
-            table.reload();
-          } catch (e) {}
+          await importAndReport(fm.readString(BACKUP_PATH), "backupRestoredMsg");
         }
       },
       {

@@ -36,7 +36,8 @@ The bot itself does NOT read photos. Steps:
 2. Open ChatGPT or Gemini, send it that text together with the photo of the timetable.
 3. Copy the whole answer (JSON with { … }) and paste it into this chat, or send it as a .json or .txt file up to 2 MB.
 4. The bot creates the files for the chosen phone.
-- «Не вдалося прочитати JSON»: part of the text is missing. Copy everything from the first { to the last }. If the text is long, send it as a .json file, because Telegram splits long messages.
+- A long answer that Telegram splits into several messages is joined by the bot automatically. Comments and extra commas from the AI are fine too.
+- «Не вдалося прочитати JSON» or «Розклад прийшов не повністю»: part of the text is missing. Copy everything from the first { to the last }, or send the answer as a .json file.
 - Check the result: ChatGPT may read the photo wrong.
 
 ## 5. Install on iPhone [iphone] {Установка на iPhone}

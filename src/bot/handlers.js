@@ -25,6 +25,7 @@ const { createQuestionDesk } = require("./assistant");
 const { waitForRestore } = require("../data/restore");
 const { createAssistant } = require("../assistant/model");
 const { handleConfig, sendAppUpdate, isApkUpdateRunning } = require("./actions");
+const { createJsonParts } = require("./jsonParts");
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 
@@ -46,6 +47,13 @@ async function downloadDocumentText(api, document) {
 function registerHandlers(bot, { assistant = createAssistant() } = {}) {
   // Without an owner nobody could receive the questions the AI cannot answer.
   const desk = OWNER_ID ? createQuestionDesk({ assistant }) : null;
+  // A long schedule arrives in several messages; this one says when its end never came.
+  const jsonParts = createJsonParts({
+    onTimeout: (chatId, { lang }) => {
+      bot.api.sendMessage(chatId, tr(lang, "jsonIncomplete"), { parse_mode: "HTML" })
+        .catch(error => console.error("JSON hint failed:", error.description || error.message));
+    }
+  });
 
   // The message that wakes a sleeping server needs the saved language and questions.
   bot.use(async (_ctx, next) => {
@@ -234,7 +242,9 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     const text = ctx.message.text || "";
     if (text.startsWith("/")) return;
     const lang = langForContext(ctx);
-    if (!text.includes("{")) {
+    const part = jsonParts.add(ctx.chat.id, ctx.message.message_id, text, { lang });
+    if (part && part.wait) return;
+    if (!part) {
       if (desk && ctx.chat.type === "private") {
         // Not awaited: the AI is slower than a webhook may be, and Telegram would repeat the message.
         desk.ask(ctx, text);
@@ -248,7 +258,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     }
     let config;
     try {
-      config = extractJson(text);
+      config = extractJson(part.done);
     } catch (error) {
       await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
         parse_mode: "HTML",

@@ -519,3 +519,38 @@ test("the AI gets the owner's answers and the inbox shows which model answered",
   assert.deepEqual(bot.asked[0].answers.map(item => item.topic), ["Honor"]);
   assert.equal(inbox.listRecords()[0].model, "Groq · gpt-oss-120b");
 });
+
+// Telegram cuts a pasted text longer than 4096 characters into several messages.
+test("a long schedule that Telegram cut into two messages still becomes a widget", async () => {
+  const names = ["Українська мова", "Українська література", "Зарубіжна література", "Англійська мова", "Алгебра",
+    "Геометрія", "Історія України", "Всесвітня історія", "Біологія", "Хімія", "Фізика", "Географія", "Інформатика",
+    "Фізична культура", "Мистецтво", "Основи здоров'я", "Правознавство"];
+  const schedule = JSON.stringify({
+    profile: { group: "10-А", institution: "Ліцей №1" },
+    schedule: {
+      slots: Array.from({ length: 8 }, (_, index) => ({ start: `${String(8 + index).padStart(2, "0")}:30`, end: `${String(9 + index).padStart(2, "0")}:15` })),
+      subjects: names.map((name, index) => ({ name, teacher: "Коваленко Олена Петрівна", room: String(200 + index), color: "#38BDF8" })),
+      timetable: Object.fromEntries([1, 2, 3, 4, 5].map(day => [day, names.slice(day, day + 8)]))
+    }
+  }, null, 2);
+  assert.ok(schedule.length > 4096);
+  const cut = schedule.lastIndexOf("\n", 4096);
+
+  const bot = createTestBot();
+  await bot.text(schedule.slice(0, cut));
+  assert.equal(bot.calls.some(call => call.method === "sendDocument"), false, "the first part waits for the rest");
+  await bot.text(schedule.slice(cut + 1));
+  await waitFor(() => bot.calls.some(call => call.method === "sendDocument"));
+  assert.equal(bot.asked.length, 0, "no part goes to the AI");
+  assert.equal(bot.toUser().some(payload => payload.text === tr("uk", "invalidJson")), false);
+});
+
+test("a schedule whose end never comes gets a hint to send the rest or a file", async () => {
+  const { createJsonParts } = require("../src/bot/jsonParts");
+  const sent = [];
+  const parts = createJsonParts({ waitMs: 10, onTimeout: (chatId, { lang }) => sent.push(tr(lang, "jsonIncomplete")) });
+  parts.add(1, 1, `{ "schedule": { "timetable": { "1": [${"\"Алгебра\", ".repeat(400)}`, { lang: "uk" });
+  await waitFor(() => sent.length);
+  assert.match(sent[0], /\.json/);
+  for (const lang of config.LANGS) assert.ok(STRINGS[lang].jsonIncomplete, `${lang} has the hint`);
+});
