@@ -291,8 +291,8 @@ function renderStyleCustomizer() {
   const radius = { sharp: "8px", rounded: "14px", pill: "20px" }[state.cardRadius];
   const blockPreview = ids => ids.map(id => {
     const detail = id === "timeline"
-      ? `08:30–09:15${layout.showBreaks ? " · Break" : ""}${layout.showRooms ? " · 204" : ""}${layout.showTeachers ? " · Teacher" : ""}`
-      : id === "free_windows" ? "10:10–10:30" : "Today · 2 items";
+      ? `08:30–09:15${layout.showBreaks ? ` · ${tr("previewBreak")}` : ""}${layout.showRooms ? " · 204" : ""}${layout.showTeachers ? ` · ${tr("previewTeacher")}` : ""}`
+      : id === "free_windows" ? "10:10–10:30" : tr("previewToday");
     return `<div class="preview-block">${escapeHtml(blockName(id))}<small>${escapeHtml(detail)}</small></div>`;
   }).join("");
   const leftPreview = blockPreview(layout.leftBlocks);
@@ -307,9 +307,11 @@ function renderStyleCustomizer() {
         ? "compact"
         : "";
   const heroDetail = [
-    layout.showRooms ? "Room 204" : "",
-    layout.showTeachers ? "Teacher" : ""
+    layout.showRooms ? tr("previewRoom") : "",
+    layout.showTeachers ? tr("previewTeacher") : ""
   ].filter(Boolean).join(" · ");
+  const firstSubject = state.subjects.find(subject => String(subject.name || "").trim());
+  const previewSubject = firstSubject ? firstSubject.name : tr("previewSubject");
   const enteredGrades = state.gradeEntries.split(",").map(value => Number(value.trim()))
     .filter(value => Number.isFinite(value) && value >= 0 && value <= 10);
   const currentAverage = enteredGrades.length
@@ -370,7 +372,7 @@ function renderStyleCustomizer() {
       style="--widget-bg:${theme.bg};--widget-card:${theme.card};--widget-text:${theme.text};--widget-muted:${theme.muted};--widget-border:${theme.border};--widget-accent:${ACCENT_COLORS[state.accent]};--widget-radius:${radius};--preview-bg2:${theme.card}">
       <div class="preview-head"><span>${escapeHtml(state.group || "10-A")}</span><span>${escapeHtml(tr("weekdaysShort")[1])} · 08:30</span></div>
       <div class="preview-hero ${heroClass}">
-        <div><div class="preview-meta">#1 · 08:30–09:15</div><div class="preview-subject">Mathematics</div>${heroDetail ? `<div class="preview-muted">${escapeHtml(heroDetail)}</div>` : ""}</div>
+        <div><div class="preview-meta">#1 · 08:30–09:15</div><div class="preview-subject">${escapeHtml(previewSubject)}</div>${heroDetail ? `<div class="preview-muted">${escapeHtml(heroDetail)}</div>` : ""}</div>
         ${layout.heroMode === "ring" ? `<div class="preview-ring">4/10</div>` : ""}
       </div>
       ${statPreview}
@@ -378,7 +380,7 @@ function renderStyleCustomizer() {
         <div class="preview-column" style="${leftWidth}">${leftPreview}</div>
         <div class="preview-column" style="${rightWidth}">${rightPreview}</div>
       </div>
-      ${layout.showFooter ? `<div class="preview-muted" style="position:relative;z-index:1;margin-top:8px">● 2 free gaps · ${escapeHtml(tr("showFooter"))}</div>` : ""}
+      ${layout.showFooter ? `<div class="preview-muted" style="position:relative;z-index:1;margin-top:8px">● ${escapeHtml(tr("previewGaps"))} · ${escapeHtml(tr("showFooter"))}</div>` : ""}
     </div>
     <div class="card">
       <div class="card-head"><div><h2>${escapeHtml(tr("themeTitle"))}</h2></div></div>
