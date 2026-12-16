@@ -125,11 +125,11 @@ iPhone: StudentPlanner in Scriptable → «Завдання» / «Задания
 
 ## Іспити й контрольні
 keys: экзамен, іспит, екзамен, контрольная, контрольна, тест, кр, exam, examen, test, сессия, сесія, зачет, залік
-iPhone: StudentPlanner → «Екзамени» / «Экзамены» / «Exams» → «Додати екзамен» / «Добавить экзамен» / «Add exam», with date, topic and grade 0–10. Android: tab «Оцінки» / «Оценки» / «Grades» → «Додати іспит» / «Добавить экзамен» / «Add exam». The widget shows upcoming ones in the exams block.
+iPhone: StudentPlanner → «Екзамени» / «Экзамены» / «Exams» → «Додати екзамен» / «Добавить экзамен» / «Add exam», with date, topic and grade. Android: tab «Оцінки» / «Оценки» / «Grades» → «Додати іспит» / «Добавить экзамен» / «Add exam». The widget shows upcoming ones in the exams block.
 
 ## Оцінки й середній бал
-keys: оценка, оцінка, бал, балл, средний балл, середній бал, gpa, grade, nota, media, успеваемость, ціль, цель, target, 12 балов, 12 балів
-Grades are from 0 to 10. Android: tab «Оцінки» / «Оценки» / «Grades» → «Додати оцінку» / «Добавить оценку» / «Add grade»; it shows the average and the grade needed for the target. iPhone: grades go to exams (StudentPlanner → «Екзамени»), the target is in «Персоналізація» → «Цільовий середній бал (0–10)» / «Целевой средний балл (0–10)».
+keys: оценка, оцінка, бал, балл, средний балл, середній бал, gpa, grade, nota, media, успеваемость, ціль, цель, target
+Android: tab «Оцінки» / «Оценки» / «Grades» → «Додати оцінку» / «Добавить оценку» / «Add grade»; it shows the average and the grade needed for the target. iPhone: grades go to exams (StudentPlanner → «Екзамени»), the target is in «Персоналізація» → «Цільовий середній бал» / «Целевой средний балл». The scale (0–10, 1–12, 1–5 or 0–100) is chosen next to the target.
 
 ## Пропуски й відвідуваність
 keys: пропуск, прогул, пропустил, пропустив, посещаемость, відвідуваність, отсутствие, присутность, присутність, absent, attendance, falta, лимит пропусков, ліміт пропусків
@@ -405,4 +405,32 @@ Leave the StudentPlanner menu with «Готово (оновити віджет)�
 
 ## Чи безпечний скрипт [iphone]
 keys: безопасно, безпечно, вирус, вірус, скрипт опасный, небезпечний, доступ, что делает скрипт, що робить скрипт, safe, seguro, интернет, інтернет
-The script runs only inside Scriptable, keeps the data on this iPhone and makes no internet requests.
+The script runs only inside Scriptable and keeps the data on this iPhone. It goes online only to ask the bot's server for its own newer version (about every 6 hours) and sends no timetable, tasks or grades.
+
+## Шкала оцінок 12, 5 або 100 балів
+keys: 12 балов, 12 балів, двенадцатибалльная, дванадцятибальна, 12-бальна, пятибалльная, п'ятибальна, 5 баллов, 5 балів, 100 баллов, 100 балів, стобалльная, шкала, scale, escala, 1-12, 1-5
+The scale is chosen: 0–10, 1–12, 1–5 or 0–100. Builder: step 5 «Шкала оцінок» / «Шкала оценок» / «Grading scale». iPhone: StudentPlanner → «Персоналізація» / «Персонализация» → «Шкала оцінок». Android: «Дизайн» / «Design» → «Шкала оцінок» / «Grading scale». When it changes, the app offers to convert the grades and the target (9 of 12 becomes 7.5 of 10) or to keep them. Letter grades (A–F) do not exist.
+
+## Нагадування перед уроком [iphone]
+keys: нагадування, напоминание, напоминания, уведомление, сповіщення, сповіщення перед уроком, reminder, notification, recordatorio, перед уроком, будильник, дедлайн, напомнить
+StudentPlanner in Scriptable → «🔔 Нагадування» / «🔔 Напоминания» / «🔔 Reminders»: «Перед уроком» / «Before a lesson» 5, 10 or 15 minutes, «Дедлайни завдань» / «Дедлайны заданий» / «Task deadlines», «Екзамени» / «Экзамены» / «Exams». Allow notifications for Scriptable when iOS asks. Scripts from 15.12.2026; for an older one create the widget in the bot again.
+
+## Нагадування перед уроком [android]
+keys: нагадування, напоминание, напоминания, уведомление, сповіщення, reminder, notification, recordatorio, перед уроком, будильник, дедлайн, напомнить
+«Дизайн» / «Design» → «🔔 Нагадування» / «🔔 Напоминания» / «🔔 Reminders»: «Перед уроком» / «Before a lesson» 5, 10 or 15 minutes, «Дедлайни завдань» / «Дедлайны заданий» / «Task deadlines», «Екзамени» / «Экзамены» / «Exams». Allow notifications when Android asks. Needs app 1.4 or newer: update the app first if the section is missing.
+
+## Нагадування не приходять [iphone]
+keys: не приходят напоминания, не приходять нагадування, нет уведомлений, немає сповіщень, нет напоминаний, notifications not working, no llegan, тихо, без звука, без звуку
+iPhone Settings → Notifications → Scriptable: allow notifications. Focus or Do Not Disturb hides them. Reminders are planned whenever the widget refreshes or the script runs, so keep the widget on the home screen and open StudentPlanner once after big changes. Tasks need a date; an exam with a grade is not reminded.
+
+## Нагадування не приходять [android]
+keys: не приходят напоминания, не приходять нагадування, нет уведомлений, немає сповіщень, нет напоминаний, notifications not working, no llegan, опаздывают, запізнюються, тихо
+Android settings → Apps → Student Planner → Notifications: allow them. Battery saving can delay them: set Student Planner's battery use to «Unrestricted» / «Без обмежень» / «Без ограничений» (on Xiaomi also allow Autostart). Do Not Disturb hides them. Tasks need a date; an exam with a grade is not reminded.
+
+## Оновлення скрипта на iPhone [iphone]
+keys: обновить скрипт, оновити скрипт, новая версия, нова версія, обновление, оновлення, update script, actualizar, обновится ли, оновиться, автообновление, автооновлення
+Scripts from 15.12.2026 update themselves about every 6 hours when online; the data stays. To check at once: «Дані та резервні копії» / «Данные и резервные копии» → «🔄 Оновити скрипт» / «🔄 Обновить скрипт» / «🔄 Update the script». An older script cannot update itself: create the widget in the bot again, and move tasks and grades with export in the old script and import in the new one.
+
+## Застосунок оновлюється сам? [android]
+keys: автообновление, автооновлення, обновляется само, оновлюється сам, новая версия, нова версія, полоска, смужка, баннер, банер, auto update, actualización automática
+The app checks for a new version by itself and shows a strip «⬆️ Нова версія … · Оновити» / «⬆️ Новая версия … · Обновить» / «⬆️ New version … · Update» above the tabs, «⬆️ Є оновлення» in the widget title, and a notification if notifications are allowed. Tap it and confirm in the Android window: apps from outside Google Play cannot update without asking. The timetable and widgets stay. ✕ hides the strip until the app is opened again.

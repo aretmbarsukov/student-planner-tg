@@ -14,6 +14,8 @@ const {
 // The generated widget re-validates everything on the device, but the server is
 // still a trust boundary: bound and canonicalize the same fields here.
 const MAX_CUSTOM_TEXT = 120;
+// The highest grade of each supported scale: 0-10, 1-12, 1-5 and 0-100.
+const GRADE_SCALES = [10, 12, 5, 100];
 const LOCK_SCREEN_BLOCK_IDS = ["next_lesson", "timer", "day_schedule", "custom_text", "date"];
 const LOCK_SCREEN_DEFAULT_BLOCKS = ["next_lesson", "timer", "day_schedule"];
 
@@ -274,6 +276,7 @@ function normalizeConfig(raw, lang) {
   const outputLang = LANGS.includes(requestedLang) ? requestedLang : detectLang(requestedLang);
 
   const settingsSource = source.settings && typeof source.settings === "object" ? source.settings : {};
+  const gradeScale = GRADE_SCALES.includes(Number(settingsSource.gradeScale)) ? Number(settingsSource.gradeScale) : 10;
   const allowedThemes = [
     "system", "minimal_light", "minimal_dark", "oled", "aurora", "sunset",
     "mint", "paper", "nord", "cyber", "latte", "swiss_grid", "sakura",
@@ -322,7 +325,7 @@ function normalizeConfig(raw, lang) {
   const todayISO = new Date().toISOString().slice(0, 10);
   const gradeValues = Array.isArray(source.grades)
     ? source.grades.slice(0, MAX_GRADES).map(Number)
-      .filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= 10)
+      .filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= gradeScale)
     : [];
   const exams = [
     ...(Array.isArray(source.exams) ? source.exams.slice(0, MAX_EXAMS)
@@ -381,8 +384,9 @@ function normalizeConfig(raw, lang) {
       cardRadius: ["sharp", "rounded", "pill"].includes(settingsSource.cardRadius)
         ? settingsSource.cardRadius
         : "rounded",
+      gradeScale,
       gpaTarget: Number.isFinite(Number(settingsSource.gpaTarget))
-        ? Math.max(0, Math.min(10, Number(settingsSource.gpaTarget)))
+        ? Math.max(0, Math.min(gradeScale, Number(settingsSource.gpaTarget)))
         : 0,
       attendanceLimit: Number.isInteger(settingsSource.attendanceLimit)
         ? Math.max(0, Math.min(100, settingsSource.attendanceLimit))

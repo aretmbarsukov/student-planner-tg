@@ -42,6 +42,9 @@ const APK_PATH = path.join(ROOT, "StudentPlanner.apk");
 const TEMPLATE_PATH = path.join(ROOT, "template.js");
 const PUBLIC_DIR = path.join(ROOT, "public");
 const CONFIG_MARKER = /\/\*__USER_CONFIG__\*\/\s*null/;
+// Filled in for every script: the phone compares the build with /script/version.
+const BUILD_MARKER = /\/\*__SCRIPT_BUILD__\*\/\s*"dev"/;
+const ORIGIN_MARKER = /\/\*__UPDATE_ORIGIN__\*\/\s*""/;
 const LANGS = ["uk", "ru", "en", "es"];
 
 // Telegram webhook authentication. A generated fallback keeps the endpoint
@@ -76,6 +79,8 @@ module.exports = {
   TEMPLATE_PATH,
   PUBLIC_DIR,
   CONFIG_MARKER,
+  BUILD_MARKER,
+  ORIGIN_MARKER,
   LANGS,
   WEBHOOK_SECRET,
   MAX_INIT_DATA_LENGTH,

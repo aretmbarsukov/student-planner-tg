@@ -2,7 +2,7 @@
 import { T } from "./i18n.js";
 import { initAppearance } from "./appearance.js";
 import { initDevTools } from "./devtools.js";
-import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS } from "./constants.js";
+import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS, GRADE_SCALES } from "./constants.js";
 import {
   clampInt, escapeHtml, safeColor, toMinutes, toHHMM,
   pickLang, normalizeBirthday, encodePreset, decodePreset
@@ -31,6 +31,7 @@ const state = {
   accent: "blue",
   bgStyle: "glow",
   cardRadius: "rounded",
+  gradeScale: 10,
   gpaTarget: 0,
   attendanceLimit: 3,
   gradeEntries: "",
@@ -405,15 +406,18 @@ function renderStyleCustomizer() {
           ${[["sharp", "radiusSharp"], ["rounded", "radiusRounded"], ["pill", "radiusPill"]].map(([id, key]) => `<button type="button" class="choice-card${state.cardRadius === id ? " selected" : ""}" data-radius="${id}">${escapeHtml(tr(key))}</button>`).join("")}
         </div>
       </div>
+      <label class="field-label">${escapeHtml(tr("gradeScale"))}
+        <select class="input" data-grade-scale>${GRADE_SCALES.map(scale => `<option value="${scale}" ${state.gradeScale === scale ? "selected" : ""}>${escapeHtml(tr(`gradeScale${scale}`))}</option>`).join("")}</select>
+      </label>
       <label class="field-label">${escapeHtml(tr("gpaTarget"))}
-        <input class="input" type="number" min="0" max="10" step="0.1" value="${state.gpaTarget}" data-gpa-target>
+        <input class="input" type="number" min="0" max="${state.gradeScale}" step="0.1" value="${state.gpaTarget}" data-gpa-target>
       </label>
       <label class="field-label">${escapeHtml(tr("attendanceLimit"))}
         <input class="input" type="number" min="0" max="100" step="1" value="${state.attendanceLimit}" data-attendance-limit>
       </label>
       <label class="field-label">${escapeHtml(tr("gradesInput"))}
         <input class="input" type="text" value="${escapeHtml(state.gradeEntries)}" data-grade-list placeholder="8, 9.5, 7">
-        <small class="hint">${escapeHtml(tr("gradesHint"))}: ${currentAverage}${state.gpaTarget > 0 && enteredGrades.length ? ` · ${escapeHtml(tr("gpaTarget"))}: ${Math.max(0, Math.min(10, (state.gpaTarget * (enteredGrades.length + 1)) - enteredGrades.reduce((sum, grade) => sum + grade, 0))).toFixed(1)}` : ""}</small>
+        <small class="hint">${escapeHtml(tr("gradesHint"))}: ${currentAverage}${state.gpaTarget > 0 && enteredGrades.length ? ` · ${escapeHtml(tr("gpaTarget"))}: ${Math.max(0, Math.min(state.gradeScale, (state.gpaTarget * (enteredGrades.length + 1)) - enteredGrades.reduce((sum, grade) => sum + grade, 0))).toFixed(1)}` : ""}</small>
       </label>
     </div>
     <div class="card customizer-grid">
@@ -945,14 +949,15 @@ function buildConfig() {
     exams: [],
     attendance: {},
     grades: state.gradeEntries.split(",").map(value => Number(value.trim()))
-      .filter(value => Number.isFinite(value) && value >= 0 && value <= 10),
+      .filter(value => Number.isFinite(value) && value >= 0 && value <= state.gradeScale),
     settings: {
       language: state.lang,
       theme: state.theme,
       accent: state.accent,
       bgStyle: state.bgStyle,
       cardRadius: state.cardRadius,
-      gpaTarget: clampInt(state.gpaTarget * 10, 0, 100, 0) / 10,
+      gradeScale: state.gradeScale,
+      gpaTarget: clampInt(state.gpaTarget * 10, 0, state.gradeScale * 10, 0) / 10,
       attendanceLimit: clampInt(state.attendanceLimit, 0, 100, 3),
       layout: {
         ...state.layout,
@@ -1103,6 +1108,7 @@ function applyPreset(config) {
   state.accent = Object.prototype.hasOwnProperty.call(ACCENT_COLORS, settings.accent) ? settings.accent : "blue";
   state.bgStyle = settings.bgStyle === "clean" ? "clean" : "glow";
   state.cardRadius = ["sharp", "rounded", "pill"].includes(settings.cardRadius) ? settings.cardRadius : "rounded";
+  state.gradeScale = GRADE_SCALES.includes(Number(settings.gradeScale)) ? Number(settings.gradeScale) : 10;
   state.gpaTarget = Number(settings.gpaTarget) || 0;
   state.attendanceLimit = Number.isInteger(settings.attendanceLimit) ? settings.attendanceLimit : 3;
   if (settings.layout) state.layout = { ...state.layout, ...settings.layout };
@@ -1327,6 +1333,7 @@ el.styleCustomizer.addEventListener("change", event => {
   const columnSelect = event.target.closest("[data-block-column]");
   const statTileSelect = event.target.closest("[data-stat-tile]");
   const maxBlocksSelect = event.target.closest("[data-max-blocks]");
+  const gradeScaleSelect = event.target.closest("[data-grade-scale]");
   const gpaInput = event.target.closest("[data-gpa-target]");
   const attendanceInput = event.target.closest("[data-attendance-limit]");
   const gradesInput = event.target.closest("[data-grade-list]");
@@ -1365,6 +1372,10 @@ el.styleCustomizer.addEventListener("change", event => {
       if (!next) break;
       state.layout.statTiles.push(next);
     }
+  } else if (gradeScaleSelect) {
+    state.gradeScale = GRADE_SCALES.includes(Number(gradeScaleSelect.value)) ? Number(gradeScaleSelect.value) : 10;
+    // A target from the old scale would be out of range on a smaller one.
+    state.gpaTarget = Math.min(state.gpaTarget, state.gradeScale);
   } else if (gpaInput) {
     state.gpaTarget = Number(gpaInput.value) || 0;
   } else if (attendanceInput) {

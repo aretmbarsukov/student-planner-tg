@@ -10,7 +10,7 @@
 
 const fs = require("fs");
 const vm = require("vm");
-const { TEMPLATE_PATH, CONFIG_MARKER } = require("../../src/config");
+const { TEMPLATE_PATH, CONFIG_MARKER, BUILD_MARKER, ORIGIN_MARKER } = require("../../src/config");
 
 // Installed into the vm context as source text: it must not use anything from
 // this module's scope.
@@ -26,7 +26,11 @@ function installScriptable(g, opts) {
     prompts: [],
     frontier: null,
     widget: null,
-    completed: false
+    completed: false,
+    requests: [],
+    // iOS has already shown (and dropped) the ones whose time has come.
+    notifications: opts.notifications.filter(item => !(item.at <= opts.now)).map(item => ({ ...item })),
+    scheduled: 0
   };
   g.__scriptable = S;
 
@@ -585,6 +589,78 @@ function installScriptable(g, opts) {
   g.UITableRow = UITableRow;
   g.UITableCell = UITableCell;
   g.FileManager = FileManager;
+  // Network answers by URL: { body, status } or { error: true }. Any other URL times out.
+  class Request {
+    constructor(url) {
+      expectString(url, "new Request");
+      this.url = url;
+      this.method = "GET";
+      this.headers = {};
+      this.timeoutInterval = 60;
+      this.response = null;
+    }
+    async loadString() {
+      S.requests.push(this.url);
+      const answer = opts.network[this.url];
+      if (!answer || answer.error) throw new Error("The request timed out.");
+      this.response = { url: this.url, statusCode: answer.status || 200, headers: {} };
+      return answer.body;
+    }
+    async loadJSON() {
+      return JSON.parse(await this.loadString());
+    }
+  }
+  g.Request = Request;
+  // Local notifications. `opts.notifications` are already waiting on the phone,
+  // some of them from other scripts; `at` is the trigger time in milliseconds.
+  class Notification {
+    constructor() {
+      this.identifier = null;
+      this.title = "";
+      this.subtitle = "";
+      this.body = "";
+      this.threadIdentifier = null;
+      this.sound = null;
+      this.userInfo = {};
+      this.at = null;
+    }
+    setTriggerDate(date) {
+      if (!date || typeof date.getTime !== "function" || !Number.isFinite(date.getTime())) {
+        S.issues.push(`Notification.setTriggerDate got ${typeName(date)}`);
+        return;
+      }
+      this.at = date.getTime();
+    }
+    async schedule() {
+      if (opts.notificationsBroken) throw new Error("Notifications are not available.");
+      expectString(this.identifier, "Notification.identifier");
+      expectString(this.title, "Notification.title");
+      expectString(this.body, "Notification.body");
+      if (this.at === null) S.issues.push(`Notification ${this.identifier} has no trigger date`);
+      else if (this.at <= S.now) S.issues.push(`Notification ${this.identifier} is in the past`);
+      S.scheduled++;
+      S.notifications = S.notifications.filter(item => item.identifier !== this.identifier);
+      S.notifications.push({
+        identifier: this.identifier, title: this.title, body: this.body,
+        threadIdentifier: this.threadIdentifier, sound: this.sound, at: this.at
+      });
+    }
+    static async allPending() {
+      if (opts.notificationsBroken) throw new Error("Notifications are not available.");
+      return S.notifications.map(item => Object.assign(new Notification(), item));
+    }
+    static async removePending(identifiers) {
+      if (!Array.isArray(identifiers)) S.issues.push(`Notification.removePending got ${typeName(identifiers)}`);
+      const gone = new Set(identifiers);
+      S.notifications = S.notifications.filter(item => !gone.has(item.identifier));
+    }
+    static async removeAllPending() {
+      S.issues.push("Notification.removeAllPending also removes the notifications of other scripts");
+      S.notifications = [];
+    }
+  }
+  g.Notification = Notification;
+  g.module = { filename: "/docs/StudentPlanner.js", exports: {} };
   g.DatePicker = DatePicker;
   g.Device = {
     batteryLevel: () => opts.battery,
@@ -676,6 +752,10 @@ function installScriptable(g, opts) {
 
 let compiled = null;
 
+function compile(code) {
+  return new vm.Script(`(async () => {${code}\n})()`, { filename: "template.js" });
+}
+
 // The script runs inside an async function, as in Scriptable, which allows the
 // top-level `await main()`. The wrapper starts on the first line so the line
 // numbers in errors match template.js.
@@ -683,8 +763,11 @@ function compiledTemplate() {
   if (compiled) return compiled;
   const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
   if (!CONFIG_MARKER.test(template)) throw new Error("template.js is missing the config marker");
-  const code = template.replace(CONFIG_MARKER, () => "JSON.parse(globalThis.__PRESET_JSON__)");
-  compiled = new vm.Script(`(async () => {${code}\n})()`, { filename: "template.js" });
+  const code = template
+    .replace(CONFIG_MARKER, () => "JSON.parse(globalThis.__PRESET_JSON__)")
+    .replace(BUILD_MARKER, () => "globalThis.__SCRIPT_BUILD__")
+    .replace(ORIGIN_MARKER, () => "globalThis.__UPDATE_ORIGIN__");
+  compiled = compile(code);
   return compiled;
 }
 
@@ -706,12 +789,24 @@ async function runScript({
   battery = 0.8,
   clipboard = "",
   documents = {},
-  maxPrompts = 400
+  maxPrompts = 400,
+  network = {},
+  build = "dev",
+  origin = "",
+  code = null,
+  notifications = [],
+  notificationsBroken = false
 } = {}) {
-  const context = vm.createContext({ __PRESET_JSON__: JSON.stringify(preset) });
+  // `code` runs a script as the phone saved it (markers already filled in).
+  const context = vm.createContext({
+    __PRESET_JSON__: JSON.stringify(preset),
+    __SCRIPT_BUILD__: build,
+    __UPDATE_ORIGIN__: origin
+  });
   const opts = {
     now: typeof now === "number" ? now : now.getTime(),
-    family, runsInWidget, choices, texts, query, dark, battery, clipboard, maxPrompts,
+    family, runsInWidget, choices, texts, query, dark, battery, clipboard, maxPrompts, network,
+    notifications, notificationsBroken,
     files: Object.fromEntries(Object.entries(files).map(([name, text]) => [`${LIB}/${name}`, text])),
     images: images.map(name => `${LIB}/${name}`),
     documents: Object.keys(documents).map(name => `/docs/${name}`)
@@ -721,7 +816,7 @@ async function runScript({
   const state = context.__scriptable;
   let error = null;
   try {
-    await compiledTemplate().runInContext(context);
+    await (code === null ? compiledTemplate() : compile(code)).runInContext(context);
   } catch (e) {
     error = e;
   }
@@ -733,6 +828,10 @@ async function runScript({
     shown: [...state.shown],
     prompts: [...state.prompts],
     frontier: state.frontier,
+    requests: [...state.requests],
+    // Spread first: an array made by the script's own map() would carry its realm.
+    notifications: [...state.notifications].map(item => ({ ...item })).sort((a, b) => a.at - b.at),
+    scheduled: state.scheduled,
     files: Object.fromEntries([...state.files].filter(([path]) => path.startsWith(`${LIB}/`))
       .map(([path, text]) => [path.replace(`${LIB}/`, ""), text])),
     documents: Object.fromEntries([...state.files].filter(([path]) => path.startsWith("/docs/"))

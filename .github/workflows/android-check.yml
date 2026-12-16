@@ -44,6 +44,6 @@ jobs:
         run: gradle wrapper --gradle-version 8.5 --distribution-type bin
         working-directory: android-app
 
-      - name: Unit tests and debug build
-        run: ./gradlew testDebugUnitTest assembleDebug
+      - name: Unit tests, debug build and lint
+        run: ./gradlew testDebugUnitTest assembleDebug lintDebug
         working-directory: android-app

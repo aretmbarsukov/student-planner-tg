@@ -18,7 +18,7 @@ const { waitForRestore } = require("../data/restore");
 const answers = require("../data/answers");
 const { knowledgeTopics, templateTopics } = require("../assistant/knowledge");
 const { sendReply } = require("../services/feedback");
-const { buildScript } = require("../schedule/generator");
+const { buildScript, latestScript } = require("../schedule/generator");
 const { deliverBuilt, deliverGenerated } = require("../bot/actions");
 const { makeTestConfig } = require("../bot/ui");
 const { renderImportPage } = require("./importPage");
@@ -80,6 +80,28 @@ function registerRoutes(app, { bot }) {
     res.set("Cache-Control", "no-store");
     res.set("X-Robots-Tag", "noindex, nofollow");
     return res.type("application/json").send(json);
+  });
+
+  // iPhone scripts ask here whether a newer version of themselves exists.
+  app.get("/script/version", publicReadLimiter, async (_req, res, next) => {
+    try {
+      const { build } = await latestScript();
+      res.set("Cache-Control", "no-store");
+      return res.json({ ok: true, build });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // The newest script with the timetable marker left in: the phone fills it in.
+  app.get("/script/latest.js", publicReadLimiter, async (_req, res, next) => {
+    try {
+      const { code } = await latestScript();
+      res.set("Cache-Control", "no-store");
+      return res.type("text/plain").send(code);
+    } catch (error) {
+      return next(error);
+    }
   });
 
   app.get("/import", publicReadLimiter, (req, res) => {

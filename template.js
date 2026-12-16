@@ -6,6 +6,11 @@
 // icon-color: deep-blue; icon-glyph: calendar-alt;
 
 const EMBEDDED_PRESET = /*__USER_CONFIG__*/ null;
+// The server fills these in. A script without a build ("dev") never updates itself.
+const SCRIPT_BUILD = /*__SCRIPT_BUILD__*/ "dev";
+const UPDATE_ORIGIN = /*__UPDATE_ORIGIN__*/ "";
+// Taken before anything can change the object: a self-update writes it into the new code.
+const EMBEDDED_PRESET_JSON = JSON.stringify(EMBEDDED_PRESET);
 
 /**
  * STUDENT PLANNER — Universal Apple-Style Schedule, Tasks & Exams Widget for Scriptable
@@ -51,6 +56,20 @@ const ACCENTS = {
 // the exact code that ships inside the generated widget.
 const WIDGET_BLOCK_IDS = ["timeline", "tasks", "exams", "next_day", "free_windows"];
 const STAT_TILE_IDS = ["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"];
+// Highest grade of each supported scale: 0-10, 1-12, 1-5 and 0-100.
+const GRADE_SCALES = [10, 12, 5, 100];
+
+function gradeScaleOf(settings) {
+  const scale = Number(settings && settings.gradeScale);
+  return GRADE_SCALES.includes(scale) ? scale : 10;
+}
+
+// Grades are kept as entered; this moves them to another scale in proportion.
+function convertGrade(value, fromScale, toScale) {
+  const grade = Number(String(value).replace(",", "."));
+  if (String(value).trim() === "" || !Number.isFinite(grade) || fromScale === toScale) return value;
+  return String(Math.round(Math.max(0, Math.min(toScale, grade * toScale / fromScale)) * 10) / 10);
+}
 const LOCK_SCREEN_BLOCK_IDS = ["next_lesson", "timer", "day_schedule", "custom_text", "date"];
 const LOCK_SCREEN_DEFAULT_BLOCKS = ["next_lesson", "timer", "day_schedule"];
 const MAX_CUSTOM_TEXT_LENGTH = 120;
@@ -462,7 +481,11 @@ const I18N = {
     attendanceUndoAbsent: "Скасувати пропуск",
     attendanceSafeLimit: "Безпечний ліміт пропусків",
     attendanceWarning: n => `Увага: пропусків уже ${n}, безпечний ліміт перевищено.`,
-    gpaTargetPrompt: "Цільовий середній бал (0–10)",
+    gpaTargetPrompt: max => `Цільовий середній бал (до ${max})`,
+    gradeScaleTitle: "Шкала оцінок",
+    gradeScaleConvert: "Перерахувати вже поставлені оцінки й ціль під нову шкалу?",
+    gradeScaleConvertYes: "Перерахувати",
+    gradeScaleConvertNo: "Залишити як є",
     blocks: {
       timeline: "Розклад",
       tasks: "Завдання",
@@ -582,6 +605,26 @@ const I18N = {
     secTasksDesc: "Дедлайни, контроль виконання та прив'язка до предметів",
     secExams: "Екзамени",
     secExamsDesc: "Дати іспитів, теми, оцінки та середній бал",
+    secReminders: "🔔 Нагадування",
+    secRemindersDesc: "Сповіщення перед уроком, про дедлайни й екзамени",
+    remindLessons: "Перед уроком",
+    remindTasks: "Дедлайни завдань",
+    remindTasksHint: "За годину до дедлайну або о 19:00 напередодні",
+    remindExams: "Екзамени",
+    remindExamsHint: "О 19:00 напередодні",
+    remindOff: "Вимкнено",
+    remindOn: "Увімкнено",
+    remindMinutes: n => `За ${n} хв`,
+    remindHelpTitle: "Не приходять сповіщення?",
+    remindHelp: "Нагадування надсилає застосунок Scriptable. Якщо їх нема: Параметри → Scriptable → Сповіщення → Дозволити. Список нагадувань оновлюється, коли оновлюється віджет або ти відкриваєш скрипт.",
+    remindFailed: "Не вдалося запланувати нагадування. Дозволь сповіщення: Параметри → Scriptable → Сповіщення.",
+    notifLesson: (subject, n) => `${subject} через ${n} хв`,
+    notifLessonBody: (time, room) => `Початок о ${time}${room ? ` · каб. ${room}` : ""}`,
+    notifTask: title => `⏰ ${title}`,
+    notifTaskAt: (time, subject) => `Дедлайн о ${time}${subject ? ` · ${subject}` : ""}`,
+    notifTaskTomorrow: subject => `Дедлайн завтра${subject ? ` · ${subject}` : ""}`,
+    notifExam: subject => `Завтра екзамен: ${subject}`,
+    notifExamBody: topic => `${topic ? `Тема: ${topic}. ` : ""}Повтори головне й добре виспись 💪`,
     secPersonalization: "Персоналізація",
     secPersonalizationDesc: "Мова, тема Apple, акценти, формат часу та нічний режим",
     secData: "Дані та резервні копії",
@@ -606,8 +649,8 @@ const I18N = {
     editExam: "Редагувати екзамен",
     examDate: "Дата екзамену",
     examTopic: "Тема (необов'язково)",
-    examGrade: "Оцінка від 0 до 10 (необов'язково)",
-    invalidGrade: "Оцінка має бути числом від 0 до 10.",
+    examGrade: max => `Оцінка від 0 до ${max} (необов'язково)`,
+    invalidGrade: max => `Оцінка має бути числом від 0 до ${max}.`,
     invalidTime: "Введи коректний час у форматі ГГ:ХХ (наприклад, 08:30).",
     exceptionsTitle: "Винятки для конкретних дат",
     exceptionsDesc: "Заміни занять або вихідні дні на конкретну дату",
@@ -642,6 +685,12 @@ const I18N = {
     exportedMsg: "Конфігурацію скопійовано в буфер обміну.",
     importedMsg: "Налаштування успішно імпортовано.",
     importErrorMsg: "Не вдалося прочитати дані. Перевір формат JSON.",
+    updateScript: "🔄 Оновити скрипт",
+    updateDone: "Скрипт оновлено. Закрий його й відкрий знову, щоб побачити нову версію. Розклад, завдання й оцінки на місці.",
+    updateCurrent: "У тебе найновіша версія скрипту.",
+    updateFailed: "Не вдалося перевірити оновлення. Перевір інтернет і спробуй пізніше.",
+    updateUnavailable: "Цей скрипт не оновлюється сам. Створи віджет у боті заново, і далі оновлення приходитимуть самі.",
+    updatedNotice: "✨ Скрипт оновився сам. Розклад, завдання й оцінки на місці.",
     backupCreatedMsg: "Резервну копію збережено.",
     backupRestoredMsg: "Дані відновлено з резервної копії.",
     noBackupMsg: "Резервну копію ще не створено.",
@@ -865,7 +914,11 @@ const I18N = {
     attendanceUndoAbsent: "Отменить пропуск",
     attendanceSafeLimit: "Безопасный лимит пропусков",
     attendanceWarning: n => `Внимание: уже ${n} пропусков, безопасный лимит превышен.`,
-    gpaTargetPrompt: "Целевой средний балл (0–10)",
+    gpaTargetPrompt: max => `Целевой средний балл (до ${max})`,
+    gradeScaleTitle: "Шкала оценок",
+    gradeScaleConvert: "Пересчитать уже поставленные оценки и цель под новую шкалу?",
+    gradeScaleConvertYes: "Пересчитать",
+    gradeScaleConvertNo: "Оставить как есть",
     blocks: {
       timeline: "Расписание",
       tasks: "Задания",
@@ -985,6 +1038,26 @@ const I18N = {
     secTasksDesc: "Дедлайны, контроль выполнения и привязка к предметам",
     secExams: "Экзамены",
     secExamsDesc: "Даты экзаменов, темы, оценки и средний балл",
+    secReminders: "🔔 Напоминания",
+    secRemindersDesc: "Уведомления перед уроком, о дедлайнах и экзаменах",
+    remindLessons: "Перед уроком",
+    remindTasks: "Дедлайны заданий",
+    remindTasksHint: "За час до дедлайна или в 19:00 накануне",
+    remindExams: "Экзамены",
+    remindExamsHint: "В 19:00 накануне",
+    remindOff: "Выключено",
+    remindOn: "Включено",
+    remindMinutes: n => `За ${n} мин`,
+    remindHelpTitle: "Не приходят уведомления?",
+    remindHelp: "Напоминания присылает приложение Scriptable. Если их нет: Настройки → Scriptable → Уведомления → Разрешить. Список напоминаний обновляется, когда обновляется виджет или ты открываешь скрипт.",
+    remindFailed: "Не получилось запланировать напоминания. Разреши уведомления: Настройки → Scriptable → Уведомления.",
+    notifLesson: (subject, n) => `${subject} через ${n} мин`,
+    notifLessonBody: (time, room) => `Начало в ${time}${room ? ` · каб. ${room}` : ""}`,
+    notifTask: title => `⏰ ${title}`,
+    notifTaskAt: (time, subject) => `Дедлайн в ${time}${subject ? ` · ${subject}` : ""}`,
+    notifTaskTomorrow: subject => `Дедлайн завтра${subject ? ` · ${subject}` : ""}`,
+    notifExam: subject => `Завтра экзамен: ${subject}`,
+    notifExamBody: topic => `${topic ? `Тема: ${topic}. ` : ""}Повтори главное и хорошо выспись 💪`,
     secPersonalization: "Персонализация",
     secPersonalizationDesc: "Язык, тема Apple, акценты, формат времени и ночной режим",
     secData: "Данные и резервные копии",
@@ -1009,8 +1082,8 @@ const I18N = {
     editExam: "Редактировать экзамен",
     examDate: "Дата экзамена",
     examTopic: "Тема (необязательно)",
-    examGrade: "Оценка от 0 до 10 (необязательно)",
-    invalidGrade: "Оценка должна быть числом от 0 до 10.",
+    examGrade: max => `Оценка от 0 до ${max} (необязательно)`,
+    invalidGrade: max => `Оценка должна быть числом от 0 до ${max}.`,
     invalidTime: "Введи корректное время в формате ЧЧ:ММ (например, 08:30).",
     exceptionsTitle: "Исключения для конкретных дат",
     exceptionsDesc: "Замены занятий или выходные дни на конкретную дату",
@@ -1045,6 +1118,12 @@ const I18N = {
     exportedMsg: "Конфигурация скопирована в буфер обмена.",
     importedMsg: "Настройки успешно импортированы.",
     importErrorMsg: "Не удалось прочитать данные. Проверь формат JSON.",
+    updateScript: "🔄 Обновить скрипт",
+    updateDone: "Скрипт обновлён. Закрой его и открой снова, чтобы увидеть новую версию. Расписание, задания и оценки на месте.",
+    updateCurrent: "У тебя самая новая версия скрипта.",
+    updateFailed: "Не удалось проверить обновление. Проверь интернет и попробуй позже.",
+    updateUnavailable: "Этот скрипт не обновляется сам. Создай виджет в боте заново, и дальше обновления будут приходить сами.",
+    updatedNotice: "✨ Скрипт обновился сам. Расписание, задания и оценки на месте.",
     backupCreatedMsg: "Резервная копия сохранена.",
     backupRestoredMsg: "Данные восстановлены из резервной копии.",
     noBackupMsg: "Резервная копия ещё не создана.",
@@ -1266,7 +1345,11 @@ const I18N = {
     attendanceUndoAbsent: "Undo absence",
     attendanceSafeLimit: "Safe missed-class limit",
     attendanceWarning: n => `Warning: ${n} missed classes; the safe limit has been reached.`,
-    gpaTargetPrompt: "Target average grade (0–10)",
+    gpaTargetPrompt: max => `Target average grade (up to ${max})`,
+    gradeScaleTitle: "Grading scale",
+    gradeScaleConvert: "Convert the grades you already have and the target to the new scale?",
+    gradeScaleConvertYes: "Convert",
+    gradeScaleConvertNo: "Keep as they are",
     blocks: {
       timeline: "Schedule",
       tasks: "Tasks",
@@ -1386,6 +1469,26 @@ const I18N = {
     secTasksDesc: "Deadlines, completion status and subject links",
     secExams: "Exams",
     secExamsDesc: "Exam dates, topics, grades and average",
+    secReminders: "🔔 Reminders",
+    secRemindersDesc: "Notifications before lessons, deadlines and exams",
+    remindLessons: "Before a lesson",
+    remindTasks: "Task deadlines",
+    remindTasksHint: "An hour before the deadline, or at 19:00 the day before",
+    remindExams: "Exams",
+    remindExamsHint: "At 19:00 the day before",
+    remindOff: "Off",
+    remindOn: "On",
+    remindMinutes: n => `${n} min before`,
+    remindHelpTitle: "Not getting notifications?",
+    remindHelp: "Reminders are sent by the Scriptable app. If they don't arrive: Settings → Scriptable → Notifications → Allow. The list of reminders is refreshed whenever the widget refreshes or you open the script.",
+    remindFailed: "Couldn't schedule reminders. Allow notifications: Settings → Scriptable → Notifications.",
+    notifLesson: (subject, n) => `${subject} in ${n} min`,
+    notifLessonBody: (time, room) => `Starts at ${time}${room ? ` · room ${room}` : ""}`,
+    notifTask: title => `⏰ ${title}`,
+    notifTaskAt: (time, subject) => `Due at ${time}${subject ? ` · ${subject}` : ""}`,
+    notifTaskTomorrow: subject => `Due tomorrow${subject ? ` · ${subject}` : ""}`,
+    notifExam: subject => `Exam tomorrow: ${subject}`,
+    notifExamBody: topic => `${topic ? `Topic: ${topic}. ` : ""}Go over the key points and get some sleep 💪`,
     secPersonalization: "Personalization",
     secPersonalizationDesc: "Language, Apple theme, accents, time format and night mode",
     secData: "Data & backups",
@@ -1410,8 +1513,8 @@ const I18N = {
     editExam: "Edit exam",
     examDate: "Exam date",
     examTopic: "Topic (optional)",
-    examGrade: "Grade 0–10 (optional)",
-    invalidGrade: "Grade must be a number from 0 to 10.",
+    examGrade: max => `Grade 0–${max} (optional)`,
+    invalidGrade: max => `Grade must be a number from 0 to ${max}.`,
     invalidTime: "Enter a valid time in HH:MM format (e.g. 08:30).",
     exceptionsTitle: "Date-specific exceptions",
     exceptionsDesc: "Replace lessons or mark days off on a specific date",
@@ -1446,6 +1549,12 @@ const I18N = {
     exportedMsg: "Settings copied to clipboard.",
     importedMsg: "Settings imported successfully.",
     importErrorMsg: "Could not read the data. Check the JSON format.",
+    updateScript: "🔄 Update the script",
+    updateDone: "The script is updated. Close it and open it again to see the new version. Your timetable, tasks and grades are kept.",
+    updateCurrent: "You have the newest version of the script.",
+    updateFailed: "Could not check for updates. Check the internet and try again later.",
+    updateUnavailable: "This script does not update itself. Create the widget in the bot again, and updates will then arrive by themselves.",
+    updatedNotice: "✨ The script updated itself. Your timetable, tasks and grades are kept.",
     backupCreatedMsg: "Backup saved.",
     backupRestoredMsg: "Data restored from backup.",
     noBackupMsg: "No backup has been created yet.",
@@ -1667,7 +1776,11 @@ const I18N = {
     attendanceUndoAbsent: "Deshacer falta",
     attendanceSafeLimit: "Límite seguro de faltas",
     attendanceWarning: n => `Aviso: ${n} faltas; se alcanzó el límite seguro.`,
-    gpaTargetPrompt: "Nota media objetivo (0–10)",
+    gpaTargetPrompt: max => `Nota media objetivo (hasta ${max})`,
+    gradeScaleTitle: "Escala de notas",
+    gradeScaleConvert: "¿Convertir las notas que ya tienes y el objetivo a la nueva escala?",
+    gradeScaleConvertYes: "Convertir",
+    gradeScaleConvertNo: "Dejar como están",
     blocks: {
       timeline: "Horario",
       tasks: "Tareas",
@@ -1787,6 +1900,26 @@ const I18N = {
     secTasksDesc: "Entregas, estado de progreso y asignatura asociada",
     secExams: "Exámenes",
     secExamsDesc: "Fechas, temas, notas y promedio académico",
+    secReminders: "🔔 Recordatorios",
+    secRemindersDesc: "Avisos antes de clase, de entregas y de exámenes",
+    remindLessons: "Antes de clase",
+    remindTasks: "Entregas de tareas",
+    remindTasksHint: "Una hora antes de la entrega o a las 19:00 del día anterior",
+    remindExams: "Exámenes",
+    remindExamsHint: "A las 19:00 del día anterior",
+    remindOff: "Desactivado",
+    remindOn: "Activado",
+    remindMinutes: n => `${n} min antes`,
+    remindHelpTitle: "¿No te llegan los avisos?",
+    remindHelp: "Los recordatorios los envía la app Scriptable. Si no llegan: Ajustes → Scriptable → Notificaciones → Permitir. La lista de recordatorios se actualiza cuando se actualiza el widget o abres el script.",
+    remindFailed: "No se pudieron programar los recordatorios. Permite las notificaciones: Ajustes → Scriptable → Notificaciones.",
+    notifLesson: (subject, n) => `${subject} en ${n} min`,
+    notifLessonBody: (time, room) => `Empieza a las ${time}${room ? ` · aula ${room}` : ""}`,
+    notifTask: title => `⏰ ${title}`,
+    notifTaskAt: (time, subject) => `Entrega a las ${time}${subject ? ` · ${subject}` : ""}`,
+    notifTaskTomorrow: subject => `Entrega mañana${subject ? ` · ${subject}` : ""}`,
+    notifExam: subject => `Examen mañana: ${subject}`,
+    notifExamBody: topic => `${topic ? `Tema: ${topic}. ` : ""}Repasa lo esencial y duerme bien 💪`,
     secPersonalization: "Personalización",
     secPersonalizationDesc: "Idioma, tema Apple, acentos, formato 12/24h y modo noche",
     secData: "Datos y copias",
@@ -1811,8 +1944,8 @@ const I18N = {
     editExam: "Editar examen",
     examDate: "Fecha del examen",
     examTopic: "Tema (opcional)",
-    examGrade: "Nota de 0 a 10 (opcional)",
-    invalidGrade: "La nota debe ser un número entre 0 y 10.",
+    examGrade: max => `Nota de 0 a ${max} (opcional)`,
+    invalidGrade: max => `La nota debe ser un número entre 0 y ${max}.`,
     invalidTime: "Introduce una hora válida en formato HH:MM (ej. 08:30).",
     exceptionsTitle: "Excepciones por fecha",
     exceptionsDesc: "Sustituciones de clase o días festivos en una fecha concreta",
@@ -1847,6 +1980,12 @@ const I18N = {
     exportedMsg: "Configuración copiada al portapapeles.",
     importedMsg: "Configuración importada correctamente.",
     importErrorMsg: "No se pudieron leer los datos. Comprueba el formato JSON.",
+    updateScript: "🔄 Actualizar el script",
+    updateDone: "El script se ha actualizado. Ciérralo y ábrelo de nuevo para ver la nueva versión. Tu horario, tareas y notas se conservan.",
+    updateCurrent: "Tienes la versión más reciente del script.",
+    updateFailed: "No se pudo buscar actualizaciones. Revisa internet e inténtalo más tarde.",
+    updateUnavailable: "Este script no se actualiza solo. Crea el widget otra vez en el bot y las actualizaciones llegarán solas.",
+    updatedNotice: "✨ El script se actualizó solo. Tu horario, tareas y notas se conservan.",
     backupCreatedMsg: "Copia de seguridad guardada.",
     backupRestoredMsg: "Datos restaurados desde la copia de seguridad.",
     noBackupMsg: "No existe ninguna copia de seguridad previa.",
@@ -2474,6 +2613,8 @@ function createEmptyStore(todayISO, lang = "uk") {
       accent: "blue",
       bgStyle: "glow",
       cardRadius: "rounded",
+      gradeScale: 10,
+      reminders: { lessons: 0, tasks: false, exams: false },
       gpaTarget: 0,
       attendanceLimit: 3,
       debugState: "",
@@ -2704,7 +2845,9 @@ function validateAndSanitizeStore(raw, todayISO) {
     base.settings.accent = ACCENTS[s.accent] ? s.accent : "blue";
     base.settings.bgStyle = s.bgStyle === "clean" ? "clean" : "glow";
     base.settings.cardRadius = ["sharp", "rounded", "pill"].includes(s.cardRadius) ? s.cardRadius : "rounded";
-    base.settings.gpaTarget = Number.isFinite(Number(s.gpaTarget)) ? Math.max(0, Math.min(10, Number(s.gpaTarget))) : 0;
+    base.settings.gradeScale = gradeScaleOf(s);
+    base.settings.reminders = sanitizeReminderSettings(s.reminders);
+    base.settings.gpaTarget = Number.isFinite(Number(s.gpaTarget)) ? Math.max(0, Math.min(base.settings.gradeScale, Number(s.gpaTarget))) : 0;
     base.settings.attendanceLimit = Number.isInteger(s.attendanceLimit) ? Math.max(0, Math.min(100, s.attendanceLimit)) : 3;
     base.settings.debugState = ["in_lesson", "big_break", "weekend_recap", "exam_tomorrow"].includes(s.debugState) ? s.debugState : "";
     base.settings.layout = sanitizeWidgetLayout(s.layout);
@@ -5709,13 +5852,18 @@ function addHeroBlock(parent, family, C, ctx) {
   return hero;
 }
 
+function gradeScaleLabel(scale) {
+  return scale === 12 || scale === 5 ? `1–${scale}` : `0–${scale}`;
+}
+
 function addStatTileFor(parent, C, lang, tileId, ctx, opts = {}) {
   const { stats, display, now, isViewingToday, isNight, store } = ctx;
   const base = { width: opts.width, valueSize: opts.valueSize || 14, labelSize: opts.labelSize || 7.5, subSize: opts.subSize || 7 };
 
   if (tileId === "gpa") {
+    const scale = gradeScaleOf(store.settings);
     const grades = (store.exams || []).map(exam => Number(exam.grade))
-      .filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= 10);
+      .filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= scale);
     const average = grades.length ? grades.reduce((sum, grade) => sum + grade, 0) / grades.length : null;
     const target = Number(store.settings.gpaTarget) || 0;
     const needed = target > 0 && grades.length
@@ -5723,7 +5871,7 @@ function addStatTileFor(parent, C, lang, tileId, ctx, opts = {}) {
       : target;
     const averageText = average === null ? "—" : average.toFixed(1);
     const requiredText = target > 0
-      ? (needed > 10 ? ">10" : Math.min(10, needed).toFixed(1))
+      ? (needed > scale ? `>${scale}` : Math.min(scale, needed).toFixed(1))
       : "—";
     return addStatTile(parent, C, {
       ...base,
@@ -7056,7 +7204,8 @@ async function openExamDialog(store, existingExam, defaultDate, lang) {
   al.title = existingExam ? t(lang, "editExam") : t(lang, "addExam");
   al.message = `${subjectName} · ${formatFullDate(dateISO, lang)}`;
   al.addTextField(t(lang, "examTopic"), existingExam ? existingExam.topic : "");
-  al.addTextField(t(lang, "examGrade"), existingExam ? existingExam.grade : "");
+  const gradeScale = gradeScaleOf(store.settings);
+  al.addTextField(t(lang, "examGrade", gradeScale), existingExam ? existingExam.grade : "");
   al.addAction(t(lang, "save"));
   al.addCancelAction(t(lang, "cancel"));
 
@@ -7064,9 +7213,9 @@ async function openExamDialog(store, existingExam, defaultDate, lang) {
     const rawGrade = al.textFieldValue(1).trim().replace(",", ".");
     if (rawGrade !== "") {
       const num = Number(rawGrade);
-      if (isNaN(num) || num < 0 || num > 10) {
+      if (isNaN(num) || num < 0 || num > gradeScale) {
         const err = new Alert();
-        err.title = t(lang, "invalidGrade");
+        err.title = t(lang, "invalidGrade", gradeScale);
         err.addAction(t(lang, "ok"));
         await err.presentAlert();
         return false;
@@ -7452,7 +7601,7 @@ async function openExamsSection(store, now) {
       const r = new UITableRow();
       r.height = 50;
       r.dismissOnSelect = false;
-      const gradeBadge = ex.grade !== "" ? ` · ${ex.grade}/10` : "";
+      const gradeBadge = ex.grade !== "" ? ` · ${ex.grade}/${gradeScaleOf(store.settings)}` : "";
       const c = r.addText(
         `${ex.subject}${gradeBadge}`,
         `${formatFullDate(ex.dateISO, lang)} (${diffDaysLabel(ex.dateISO, now, lang)})${ex.topic ? ` · ${ex.topic}` : ""}`
@@ -7648,13 +7797,47 @@ async function openPersonalizationSection(store) {
         }
       },
       {
-        title: t(lang, "gpaTargetPrompt"),
-        sub: s.gpaTarget ? `${s.gpaTarget}/10` : "—",
+        title: t(lang, "gradeScaleTitle"),
+        sub: gradeScaleLabel(gradeScaleOf(s)),
         tap: async () => {
-          const value = await promptTextInput(t(lang, "gpaTargetPrompt"), "", "8.5", String(s.gpaTarget || ""), lang);
+          const from = gradeScaleOf(s);
+          const al = new Alert();
+          al.title = t(lang, "gradeScaleTitle");
+          for (const scale of GRADE_SCALES) al.addAction(gradeScaleLabel(scale));
+          al.addCancelAction(t(lang, "cancel"));
+          const idx = await al.presentSheet();
+          if (idx < 0 || GRADE_SCALES[idx] === from) return;
+          const to = GRADE_SCALES[idx];
+          const graded = (store.exams || []).some(exam => String(exam.grade || "").trim() !== "");
+          let convert = false;
+          if (graded || s.gpaTarget) {
+            const ask = new Alert();
+            ask.title = t(lang, "gradeScaleTitle");
+            ask.message = t(lang, "gradeScaleConvert");
+            ask.addAction(t(lang, "gradeScaleConvertYes"));
+            ask.addCancelAction(t(lang, "gradeScaleConvertNo"));
+            convert = (await ask.presentAlert()) === 0;
+          }
+          if (convert) {
+            for (const exam of store.exams || []) exam.grade = convertGrade(exam.grade, from, to);
+            s.gpaTarget = Number(convertGrade(s.gpaTarget || "", from, to)) || 0;
+          }
+          s.gradeScale = to;
+          s.gpaTarget = Math.min(to, Number(s.gpaTarget) || 0);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      },
+      {
+        title: t(lang, "gpaTargetPrompt", gradeScaleOf(s)),
+        sub: s.gpaTarget ? `${s.gpaTarget}/${gradeScaleOf(s)}` : "—",
+        tap: async () => {
+          const scale = gradeScaleOf(s);
+          const value = await promptTextInput(t(lang, "gpaTargetPrompt", scale), "", String(Math.round(scale * 8.5) / 10), String(s.gpaTarget || ""), lang);
           if (value === null) return;
-          const target = Number(value);
-          if (!Number.isFinite(target) || target < 0 || target > 10) return;
+          const target = Number(String(value).replace(",", "."));
+          if (!Number.isFinite(target) || target < 0 || target > scale) return;
           s.gpaTarget = target;
           saveStore(store);
           render();
@@ -8221,6 +8404,18 @@ async function openDataSection(store, now, triggerWizardCallback) {
         }
       },
       {
+        title: t(lang, "updateScript"),
+        color: new Color("#0A84FF"),
+        tap: async () => {
+          const result = await updateScript({ force: true });
+          const keys = { updated: "updateDone", current: "updateCurrent", disabled: "updateUnavailable" };
+          const al = new Alert();
+          al.title = t(lang, keys[result] || "updateFailed");
+          al.addAction(t(lang, "ok"));
+          await al.presentAlert();
+        }
+      },
+      {
         title: t(lang, "rerunWizard"),
         color: new Color("#5E5CE6"),
         tap: () => {
@@ -8507,6 +8702,11 @@ async function openMainMenu(store, now) {
         tap: async () => { await openStatsSection(store, now); renderMain(); table.reload(); }
       },
       {
+        title: t(lang, "secReminders"),
+        sub: reminderSummary(store, lang),
+        tap: async () => { await openRemindersSection(store); renderMain(); table.reload(); }
+      },
+      {
         title: t(lang, "secPersonalization"),
         sub: t(lang, "secPersonalizationDesc"),
         tap: async () => { await openPersonalizationSection(store); renderMain(); table.reload(); }
@@ -8637,6 +8837,358 @@ function runSelfDiagnostics() {
 }
 
 // ============================================================================
+// REMINDERS
+// Local notifications before lessons, task deadlines and exams, all off until
+// the person turns them on. A script only touches the notifications whose
+// identifier starts with its own prefix, so other scripts keep theirs.
+// ============================================================================
+
+const REMINDER_PREFIX = `sp:${STATE_FILENAME.replace(/\.json$/i, "")}:`;
+const REMINDER_LESSON_MINUTES = [0, 5, 10, 15];
+// iOS keeps at most 64 waiting notifications for Scriptable, shared by all scripts.
+const REMINDER_LIMIT = 30;
+const REMINDER_LESSON_DAYS = 3;
+const REMINDER_HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
+const REMINDER_EVENING_HOUR = 19;
+
+function sanitizeReminderSettings(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  return {
+    lessons: REMINDER_LESSON_MINUTES.includes(Number(source.lessons)) ? Number(source.lessons) : 0,
+    tasks: source.tasks === true,
+    exams: source.exams === true
+  };
+}
+
+function remindersEnabled(settings) {
+  return settings.lessons > 0 || settings.tasks || settings.exams;
+}
+
+// A changed time or text gives a new identifier, so the old reminder is replaced.
+function reminderHash(text) {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+}
+
+function planReminders(store, now) {
+  const settings = sanitizeReminderSettings(store.settings.reminders);
+  if (!remindersEnabled(settings)) return [];
+  const lang = store.settings.language;
+  const use12h = store.settings.use12Hour;
+  const nowMs = now.getTime();
+  const plans = [];
+  const add = (kind, date, title, body) => {
+    const at = date.getTime();
+    if (!Number.isFinite(at) || at <= nowMs || at > nowMs + REMINDER_HORIZON_MS) return;
+    plans.push({ id: `${REMINDER_PREFIX}${kind}:${reminderHash(`${at}|${title}|${body}`)}`, at, title, body });
+  };
+
+  if (settings.lessons > 0) {
+    for (let offset = 0; offset < REMINDER_LESSON_DAYS; offset++) {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      for (const lesson of getResolvedDaySchedule(store, day).lessons) {
+        const { h, m } = parseHHMM(lesson.start, 8, 0);
+        add("lesson",
+          new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m - settings.lessons),
+          t(lang, "notifLesson", lesson.subject, settings.lessons),
+          t(lang, "notifLessonBody", formatTimeDisplay(lesson.start, use12h), lesson.room));
+      }
+    }
+  }
+
+  if (settings.tasks) {
+    for (const task of getActiveTasks(store)) {
+      const due = new Date(task.dueTimestamp);
+      // A task without a time is kept with 23:59.
+      const untimed = task.dueTime === "23:59";
+      add("task",
+        untimed
+          ? new Date(due.getFullYear(), due.getMonth(), due.getDate() - 1, REMINDER_EVENING_HOUR, 0)
+          : new Date(task.dueTimestamp - 60 * 60 * 1000),
+        t(lang, "notifTask", task.title),
+        untimed ? t(lang, "notifTaskTomorrow", task.subject) : t(lang, "notifTaskAt", formatTimeDisplay(task.dueTime, use12h), task.subject));
+    }
+  }
+
+  if (settings.exams) {
+    for (const exam of getExamSummary(store, now).upcoming) {
+      const day = parseISODate(exam.dateISO);
+      add("exam",
+        new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1, REMINDER_EVENING_HOUR, 0),
+        t(lang, "notifExam", exam.subject),
+        t(lang, "notifExamBody", exam.topic));
+    }
+  }
+
+  const seen = new Set();
+  return plans
+    .filter(plan => !seen.has(plan.id) && seen.add(plan.id))
+    .sort((a, b) => a.at - b.at)
+    .slice(0, REMINDER_LIMIT);
+}
+
+// Brings this script's waiting notifications in line with the plan.
+// Returns "off", "ok" or "failed" and never throws: a widget must still show.
+async function syncReminders(store, now) {
+  try {
+    if (typeof Notification === "undefined") return "failed";
+    const plans = planReminders(store, now);
+    const pending = await Notification.allPending();
+    const ours = (Array.isArray(pending) ? pending : [])
+      .map(item => item && item.identifier)
+      .filter(id => typeof id === "string" && id.startsWith(REMINDER_PREFIX));
+    const wanted = new Set(plans.map(plan => plan.id));
+    const stale = ours.filter(id => !wanted.has(id));
+    if (stale.length) await Notification.removePending(stale);
+    const waiting = new Set(ours);
+    for (const plan of plans) {
+      if (waiting.has(plan.id)) continue;
+      const notification = new Notification();
+      notification.identifier = plan.id;
+      notification.threadIdentifier = REMINDER_PREFIX;
+      notification.title = plan.title;
+      notification.body = plan.body;
+      notification.sound = "default";
+      notification.setTriggerDate(new Date(plan.at));
+      await notification.schedule();
+    }
+    return plans.length ? "ok" : "off";
+  } catch (e) {
+    return "failed";
+  }
+}
+
+function reminderSummary(store, lang) {
+  const settings = sanitizeReminderSettings(store.settings.reminders);
+  if (!remindersEnabled(settings)) return t(lang, "secRemindersDesc");
+  const parts = [];
+  if (settings.lessons > 0) parts.push(`${t(lang, "remindLessons")}: ${t(lang, "remindMinutes", settings.lessons)}`);
+  if (settings.tasks) parts.push(t(lang, "remindTasks"));
+  if (settings.exams) parts.push(t(lang, "remindExams"));
+  return `✓ ${parts.join(" · ")}`;
+}
+
+async function openRemindersSection(store) {
+  const table = new UITable();
+  table.showSeparators = true;
+
+  async function apply(change) {
+    const lang = store.settings.language;
+    store.settings.reminders = sanitizeReminderSettings({ ...store.settings.reminders, ...change });
+    saveStore(store);
+    // The first notification asks iOS for permission, so it happens right away.
+    const status = await syncReminders(store, new Date());
+    if (status === "failed" && remindersEnabled(store.settings.reminders)) {
+      const al = new Alert();
+      al.title = t(lang, "secReminders");
+      al.message = t(lang, "remindFailed");
+      al.addAction(t(lang, "ok"));
+      await al.presentAlert();
+    }
+    render();
+    table.reload();
+  }
+
+  function render() {
+    table.removeAllRows();
+    const lang = store.settings.language;
+    const settings = sanitizeReminderSettings(store.settings.reminders);
+
+    const h = new UITableRow();
+    h.isHeader = true;
+    h.height = 48;
+    h.addText(t(lang, "secReminders"), t(lang, "secRemindersDesc"));
+    table.addRow(h);
+
+    const onOff = on => t(lang, on ? "remindOn" : "remindOff");
+    const items = [
+      {
+        title: t(lang, "remindLessons"),
+        sub: settings.lessons > 0 ? t(lang, "remindMinutes", settings.lessons) : t(lang, "remindOff"),
+        tap: async () => {
+          const al = new Alert();
+          al.title = t(lang, "remindLessons");
+          for (const minutes of REMINDER_LESSON_MINUTES) {
+            al.addAction(minutes > 0 ? t(lang, "remindMinutes", minutes) : t(lang, "remindOff"));
+          }
+          al.addCancelAction(t(lang, "cancel"));
+          const index = await al.presentSheet();
+          if (index >= 0) await apply({ lessons: REMINDER_LESSON_MINUTES[index] });
+        }
+      },
+      {
+        title: t(lang, "remindTasks"),
+        sub: `${onOff(settings.tasks)} · ${t(lang, "remindTasksHint")}`,
+        tap: async () => apply({ tasks: !settings.tasks })
+      },
+      {
+        title: t(lang, "remindExams"),
+        sub: `${onOff(settings.exams)} · ${t(lang, "remindExamsHint")}`,
+        tap: async () => apply({ exams: !settings.exams })
+      },
+      {
+        title: t(lang, "remindHelpTitle"),
+        sub: "Scriptable",
+        tap: async () => {
+          const al = new Alert();
+          al.title = t(lang, "remindHelpTitle");
+          al.message = t(lang, "remindHelp");
+          al.addAction(t(lang, "ok"));
+          await al.presentAlert();
+        }
+      }
+    ];
+
+    for (const it of items) {
+      const r = new UITableRow();
+      r.height = 52;
+      r.dismissOnSelect = false;
+      const c = r.addText(it.title, it.sub);
+      c.titleFont = Font.semiboldSystemFont(14);
+      c.subtitleFont = Font.regularSystemFont(12);
+      c.subtitleColor = new Color("#0A84FF");
+      r.onSelect = it.tap;
+      table.addRow(r);
+    }
+  }
+
+  render();
+  await table.present(false);
+}
+
+// ============================================================================
+// SELF-UPDATE
+// A newer script from the bot's server replaces this file. The timetable,
+// tasks and grades live in their own files, so they stay as they are.
+// ============================================================================
+
+// Built from parts: the whole text may appear only where the server and the phone expect it.
+const SCRIPT_END_MARK = "// __STUDENT_PLANNER_" + "END__";
+const SCRIPT_CONFIG_MARK = "/*__USER_" + "CONFIG__*/ null";
+const BUILD_PATTERN = /^[0-9a-f]{12,64}$/;
+const UPDATE_STATE_PATH = fm.joinPath(LIB_DIR, STATE_FILENAME.replace(/\.json$/i, "-update.json"));
+const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
+const UPDATE_RETRY_MS = 60 * 60 * 1000;
+const UPDATE_TIMEOUT_S = 10;
+const MIN_SCRIPT_CHARS = 20000;
+const MAX_SCRIPT_CHARS = 4000000;
+let updateInFlight = null;
+
+function updatesEnabled() {
+  return BUILD_PATTERN.test(SCRIPT_BUILD) && /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(UPDATE_ORIGIN);
+}
+
+function readUpdateState() {
+  try {
+    if (!fm.fileExists(UPDATE_STATE_PATH)) return {};
+    const parsed = JSON.parse(fm.readString(UPDATE_STATE_PATH));
+    return isRecord(parsed) ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeUpdateState(state) {
+  try {
+    fm.writeString(UPDATE_STATE_PATH, JSON.stringify(state));
+  } catch (e) {}
+}
+
+// A clock moved back makes a check due at once.
+function isUpdateCheckDue(state, nowMs) {
+  const checked = Number(state.checkedAt) || 0;
+  const failed = Number(state.failedAt) || 0;
+  if (checked > nowMs || failed > nowMs) return true;
+  if (failed > checked) return nowMs - failed >= UPDATE_RETRY_MS;
+  return nowMs - checked >= UPDATE_CHECK_MS;
+}
+
+async function loadUpdateText(path) {
+  const req = new Request(`${UPDATE_ORIGIN}${path}`);
+  req.timeoutInterval = UPDATE_TIMEOUT_S;
+  const text = await req.loadString();
+  const status = req.response ? req.response.statusCode : 0;
+  if (status !== 200 || typeof text !== "string") throw new Error(`Update request failed: ${status}`);
+  return text;
+}
+
+// The new code with this script's timetable put in, or null when the download
+// is cut off, is not this planner or is the version that already runs.
+function prepareUpdatedScript(code) {
+  if (typeof code !== "string" || code.length < MIN_SCRIPT_CHARS || code.length > MAX_SCRIPT_CHARS) return null;
+  if (!code.startsWith("// Variables used by Scriptable.") || !code.trimEnd().endsWith(SCRIPT_END_MARK)) return null;
+  if (code.split(SCRIPT_CONFIG_MARK).length !== 2) return null;
+  const build = (code.match(/^const SCRIPT_BUILD = "([0-9a-f]{12,64})";\r?$/m) || [])[1];
+  if (!build || build === SCRIPT_BUILD) return null;
+  // The escaping the bot uses, so no text in the timetable can end the code early.
+  const preset = EMBEDDED_PRESET_JSON
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+  return { build, code: code.replace(SCRIPT_CONFIG_MARK, () => preset) };
+}
+
+// The script file sits in iCloud Drive when Scriptable syncs with iCloud.
+function scriptFiles() {
+  const local = FileManager.local();
+  try {
+    if (local.isFileStoredIniCloud(module.filename)) return FileManager.iCloud();
+  } catch (e) {}
+  return local;
+}
+
+// Results: "disabled", "skipped", "current", "updated" or "failed".
+async function runScriptUpdate(force) {
+  if (!updatesEnabled()) return "disabled";
+  const nowMs = Date.now();
+  const state = readUpdateState();
+  if (!force && !isUpdateCheckDue(state, nowMs)) return "skipped";
+  try {
+    const info = JSON.parse(await loadUpdateText("/script/version"));
+    const latest = isRecord(info) && typeof info.build === "string" ? info.build : "";
+    if (!BUILD_PATTERN.test(latest)) throw new Error("Unexpected version answer");
+    if (latest === SCRIPT_BUILD) {
+      writeUpdateState({ ...state, checkedAt: nowMs, failedAt: 0 });
+      return "current";
+    }
+    const prepared = prepareUpdatedScript(await loadUpdateText("/script/latest.js"));
+    if (!prepared) throw new Error("Unexpected script");
+    scriptFiles().writeString(module.filename, prepared.code);
+    writeUpdateState({ checkedAt: nowMs, failedAt: 0, updatedTo: prepared.build, noticeShown: false });
+    return "updated";
+  } catch (e) {
+    writeUpdateState({ ...state, failedAt: nowMs });
+    return "failed";
+  }
+}
+
+// One check at a time: a check started while another runs gets its result.
+function updateScript({ force = false } = {}) {
+  if (!updateInFlight) {
+    updateInFlight = runScriptUpdate(force).finally(() => {
+      updateInFlight = null;
+    });
+  }
+  return updateInFlight;
+}
+
+// Once, on the first start of a new version in the app.
+async function showUpdateNotice(lang) {
+  const state = readUpdateState();
+  if (state.updatedTo !== SCRIPT_BUILD || state.noticeShown) return;
+  writeUpdateState({ ...state, noticeShown: true });
+  const al = new Alert();
+  al.title = t(lang, "updatedNotice");
+  al.addAction(t(lang, "ok"));
+  try {
+    await al.presentAlert();
+  } catch (e) {}
+}
+
+// ============================================================================
 // MAIN APPLICATION ROUTER
 // ============================================================================
 
@@ -8675,9 +9227,15 @@ async function main() {
   if (config.runsInWidget) {
     const widget = renderWidget(store, now);
     Script.setWidget(widget);
+    // After the widget is ready, so a slow or sleeping server cannot hold it back.
+    await Promise.all([updateScript(), syncReminders(store, now)]);
     Script.complete();
     return;
   }
+
+  // Runs while the person uses the menu; awaited before the script ends.
+  const updating = updateScript();
+  await showUpdateNotice(store.settings.language);
 
   if (taskToast) {
     try { await taskToast.presentAlert(); } catch (e) {}
@@ -8686,6 +9244,7 @@ async function main() {
   if (!store.isConfigured) {
     const done = await runSetupWizard(store);
     if (!done) {
+      await updating;
       Script.complete();
       return;
     }
@@ -8696,7 +9255,11 @@ async function main() {
   }
 
   await openMainMenu(store, now);
+  // Tasks, exams or the timetable may have changed in the menu.
+  await syncReminders(store, new Date());
+  await updating;
   Script.complete();
 }
 
 await main();
+// __STUDENT_PLANNER_END__

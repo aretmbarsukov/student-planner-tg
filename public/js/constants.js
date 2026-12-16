@@ -30,3 +30,6 @@ export const ACCENT_COLORS = {
 export const BLOCK_IDS = ["timeline", "tasks", "exams", "next_day", "free_windows"];
 export const LOCK_BLOCK_IDS = ["next_lesson", "timer", "day_schedule", "custom_text", "date"];
 export const LOCK_BLOCK_DEFAULTS = ["next_lesson", "timer", "day_schedule"];
+
+// Highest grade of each scale the bot and both phones understand: 0-10, 1-12, 1-5, 0-100.
+export const GRADE_SCALES = [10, 12, 5, 100];

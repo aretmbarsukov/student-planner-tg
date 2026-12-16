@@ -7,6 +7,8 @@ services:
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /health
+    # Deploy main only after the GitHub checks (tests) pass.
+    autoDeployTrigger: checksPass
     envVars:
       - key: BOT_TOKEN
         sync: false

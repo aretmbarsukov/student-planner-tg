@@ -25,7 +25,7 @@ Opens only from the bot button inside Telegram, not in a normal browser. At the 
 2. Дзвінки / Звонки / Bells: time of the first lesson, lesson length 20-180 min, break length 0-120 min, separate long breaks. All bells are calculated automatically.
 3. Предмети / Предметы / Subjects: name, color (tap the circle), teacher and room (optional).
 4. Розклад / Расписание / Timetable: tap a slot and choose a subject or leave it free. There are «copy from previous day» and «clear day». With alternating weeks there are two tabs, Week 1 and Week 2.
-5. Дизайн і віконця / Дизайн и блоки / Style & Layout: 16 themes (light, dark, OLED, aurora, sakura, nord, cyber, matrix, RGB gamer, ocean and others), accent color, background, corners, main card, how many lessons to show, up to 3 number tiles, blocks (timetable, tasks, exams, next day, free windows), rooms, teachers and breaks on or off, target average grade, absence limit, name and birthday for a greeting, iPhone lock screen blocks with own text.
+5. Дизайн і віконця / Дизайн и блоки / Style & Layout: 16 themes (light, dark, OLED, aurora, sakura, nord, cyber, matrix, RGB gamer, ocean and others), accent color, background, corners, main card, how many lessons to show, up to 3 number tiles, blocks (timetable, tasks, exams, next day, free windows), rooms, teachers and breaks on or off, grading scale (0-10, 1-12, 1-5 or 0-100) and target average grade, absence limit, name and birthday for a greeting, iPhone lock screen blocks with own text.
 - The builder does NOT keep a draft: after closing it everything starts again. To keep the work press «📤 Поділитися пресетом» / «📤 Поделиться пресетом» in step 5 and save the code; «Імпортувати код» / «Импортировать код» restores it. The same code can be sent to a classmate.
 - The ⚙️ button changes only the look of the builder itself (color, theme, text size, animations).
 - Different lesson lengths inside one day: the builder uses one length; exact bell times can be edited later on the phone.
@@ -59,10 +59,11 @@ The bot itself does NOT read photos. Steps:
 - Home screen widgets need iOS 14 or newer, lock screen widgets iOS 16 or newer.
 
 ## 7. What the iPhone script can do [iphone] {Що вміє скрипт на iPhone}
-Tap StudentPlanner in Scriptable to open the menu: profile and subjects; timetable, bell times, breaks and changes for one date; tasks with a deadline; exams with a grade 0-10 and average; statistics and weekly goals; personalization (language, theme, accent, widget blocks, lock screen, 12/24-hour time, battery, night mode, own background photo, attendance, links such as Zoom or Classroom and notes for subjects); data and backup. Works without internet.
+Tap StudentPlanner in Scriptable to open the menu: profile and subjects; timetable, bell times, breaks and changes for one date; tasks with a deadline; exams with a grade and average; statistics and weekly goals; reminders; personalization (grading scale 0-10, 1-12, 1-5 or 0-100, language, theme, accent, widget blocks, lock screen, 12/24-hour time, battery, night mode, own background photo, attendance, links such as Zoom or Classroom and notes for subjects); data and backup. Works without internet.
 New term (iPhone): «Дані та резервні копії» / «Данные и резервные копии» / «Data & backups» → «🔄 Нова чверть» / «🔄 Новая четверть» / «🔄 New term». Clears absences, deletes past or graded exams; subjects, timetable, tasks stay. Scripts from 15.12.2026 only.
 - Data section «Дані та резервні копії» / «Данные и резервные копии»: export to the clipboard or a file, import from the clipboard or a file («Відкрити файл конфігурації (.json)» / «Открыть файл конфигурации (.json)», scripts from 15.12.2026), backup and restore, start the setup again, reset everything.
 - Widget sizes: small, medium, large, and lock screen. Languages: Ukrainian, Russian, English, Spanish.
+- «🔔 Нагадування» / «🔔 Напоминания» / «🔔 Reminders»: a notification 5, 10 or 15 min before a lesson, 1 hour before a task deadline (19:00 the day before if the task has no time), 19:00 the evening before an exam. Allow notifications for Scriptable. They are planned whenever the widget refreshes, so keep the widget. Scripts from 15.12.2026.
 
 ## 8. Install on Android [android] {Установка на Android}
 Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then create the widget.
@@ -88,20 +89,21 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 - Timetable tab: days forward and back, the current and the next lesson, «Редагувати розклад» / «Редактировать расписание» / «Edit schedule», «Предмети» / «Предметы» / «Subjects», «Час уроків» / «Время уроков» / «Class times», «Винятки» / «Исключения» / «Exceptions» (changes or a day off for one date), import and share.
 - Cancel a lesson: ✕ next to it → «Тільки сьогодні» / «Только сегодня» / «Only today», «Цього тижня» / «На этой неделе» / «This week» or «Більше ніколи» / «Больше никогда» / «Never again»; «Повернути» / «Вернуть» / «Restore» brings it back. A whole day can be made a day off.
 - Tasks tab: add a task with subject, date and time; tap marks it done; long-press edits or deletes.
-- Grades tab: grades 0-10 per subject, average, what grade is needed for the target, exams, present and absent counters, absence limit.
+- Grades tab: grades per subject, average, what grade is needed for the target, exams, present and absent counters, absence limit.
 - New term: «🔄 Нова чверть» / «🔄 Новая четверть» / «🔄 New term» at the bottom of the Grades tab, the same plus subject grades. App 1.3.0+.
-- Design tab: widget theme, size profile, how many lessons, accent, background, own photo as background, corners, tiles, blocks, night mode, profile, goals, language (Ukrainian, Russian, English, Spanish), 12-hour time, battery, import, export, demo timetable, look of the app, update check.
+- Design tab: widget theme, size profile, how many lessons, accent, background, own photo as background, corners, tiles, blocks, night mode, profile, reminders, goals and grading scale (0-10, 1-12, 1-5 or 0-100), language (Ukrainian, Russian, English, Spanish), 12-hour time, battery, import, export, demo timetable, look of the app, update check.
 - Statistics: swipe left after the Design tab. Week load, done tasks, streak, average grade, attendance.
 - Widget: arrows switch days, tap opens the app. Resize it by long-press; the size profile only changes how much is shown.
 - Works without internet after the timetable is imported.
+- «🔔 Нагадування» / «🔔 Напоминания» / «🔔 Reminders» in Design: before a lesson (5, 10 or 15 min), task deadlines (1 hour before; 19:00 the day before if no time), exams (19:00 the day before). Allow notifications when Android asks. App 1.4+.
 
 ## 11. Changing the timetable and updating {Зміна розкладу й оновлення}
 - Small changes are best made on the phone: they keep tasks, exams and attendance.
 [iphone] - iPhone: run StudentPlanner in Scriptable → Розклад / Расписание / Schedule.
 [android] - Android: the Timetable tab → edit buttons.
 [android] - IMPORTANT: a new file from the bot is a new timetable. On Android importing it replaces the timetable and exams and clears tasks and attendance made in the app.
-[android] - Update the Android app: bot menu «⬇️ Оновити застосунок», or in the app Design → «Перевірити оновлення» / «Проверить обновления» → update → install. Install over the old version, do NOT uninstall: the timetable and widgets stay.
-[iphone] - Update on iPhone: there is no automatic update. A new script from the bot has the newest features but starts without old tasks, exams and attendance.
+[android] - Update the Android app: the app checks by itself and shows a strip «⬆️ Нова версія … · Оновити» / «⬆️ Новая версия … · Обновить» / «⬆️ New version … · Update» above the tabs, «⬆️ Є оновлення» in the widget title (and a notification if allowed). Tap it and confirm in the Android window; Android always asks. Or Design → «Перевірити оновлення» / «Проверить обновления», or the bot menu «⬇️ Оновити застосунок». Install over the old version, do NOT uninstall: the timetable and widgets stay.
+[iphone] - Update on iPhone: scripts from 15.12.2026 update themselves about every 6 hours when online and keep all data; «🔄 Оновити скрипт» / «🔄 Обновить скрипт» / «🔄 Update the script» in «Дані та резервні копії» / «Данные и резервные копии» checks at once. An older script: create the widget in the bot again; to keep tasks and grades, export them in the old script (Data section) and import them in the new one.
 - New phone: export the data (iPhone: Data section; Android: Design → export JSON) and import it on the new phone.
 
 ## 12. Privacy and safety {Приватність і безпека}
@@ -109,11 +111,12 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 - The bot keeps the Telegram name, username, language, phone type and visit times, and questions and answers for up to 90 days, so that the author can help. An import file for Android stays on the server up to 7 days.
 - These answers are written by AI: the service Groq, or Pollinations.ai (for people aged 16+) when Groq is busy. It receives the text of the questions, the language and the phone type, without the name or username. Do not send passwords or personal data. «💬 Написати автору» works without AI.
 - A question the AI cannot answer goes to the author. The answer comes later in this chat, from the author or from the bot after an update. Questions can be asked again any time.
-[android] - The APK asks only for internet, start after reboot and installing its own updates. No access to contacts, camera or location.
+[android] - The APK asks only for internet, start after reboot, installing its own updates, and notifications with exact alarms for reminders. No access to contacts, camera or location.
+[iphone] - The script goes online only to ask the bot's server for its own newer version. It sends no timetable, tasks or grades.
 
 ## 13. What does NOT exist {Чого немає}
 None of this exists now. Say so plainly and offer the nearest real option if there is one:
-- notifications, reminders, alarms or sounds before a lesson, a task or an exam;
+- reminders from the bot in Telegram (the phone reminds instead), a choice of reminder sound;
 - reading a photo, voice message or PDF by the bot itself (option: section 4);
 - App Store or Google Play version (Android is an APK from the bot, iPhone works through Scriptable);
 - iPhone app of its own; widget for iPhone without Scriptable;
@@ -122,7 +125,7 @@ None of this exists now. Say so plainly and offer the nearest real option if the
 - automatic loading of the timetable from a school site, electronic diary, Google Calendar, Google Classroom, Excel or a picture;
 - automatic substitutions from the school: changes are entered by hand;
 - loading grades or homework from an electronic diary;
-- grading scales other than 0-10 (no 12-point, 100-point or letter scale);
+- letter grades (A-F) and scales other than 0-10, 1-12, 1-5 and 0-100;
 - more than two alternating weeks;
 - several timetables at once in the Android app (on iPhone two scripts from the bot can each have their own widget);
 - timetable inside Telegram messages, inline mode, groups and channels;

@@ -1,17 +1,49 @@
 "use strict";
 
 const fs = require("fs");
-const { TEMPLATE_PATH, CONFIG_MARKER } = require("../config");
+const crypto = require("crypto");
+const { TEMPLATE_PATH, CONFIG_MARKER, BUILD_MARKER, ORIGIN_MARKER, WEBAPP_URL } = require("../config");
 const { normalizeConfig } = require("./normalize");
 const { jsonForInlineScript } = require("../utils/strings");
+
+const MARKERS = [
+  [CONFIG_MARKER, "/*__USER_CONFIG__*/ null"],
+  [BUILD_MARKER, "/*__SCRIPT_BUILD__*/ \"dev\""],
+  [ORIGIN_MARKER, "/*__UPDATE_ORIGIN__*/ \"\""]
+];
+
+let cachedTemplate = null;
+
+// The build is the hash of template.js, so every change of the script reaches
+// the phones that run an older one. The text keeps the timetable marker: a
+// phone puts its own timetable there when it updates itself.
+async function loadTemplate() {
+  const stat = await fs.promises.stat(TEMPLATE_PATH);
+  if (cachedTemplate && cachedTemplate.mtimeMs === stat.mtimeMs && cachedTemplate.size === stat.size) {
+    return cachedTemplate;
+  }
+  const text = await fs.promises.readFile(TEMPLATE_PATH, "utf8");
+  for (const [marker, name] of MARKERS) {
+    if (!marker.test(text)) throw new Error(`template.js is missing the ${name} marker`);
+  }
+  const build = crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
+  const code = text
+    .replace(BUILD_MARKER, () => JSON.stringify(build))
+    .replace(ORIGIN_MARKER, () => JSON.stringify(WEBAPP_URL));
+  cachedTemplate = { mtimeMs: stat.mtimeMs, size: stat.size, build, code };
+  return cachedTemplate;
+}
+
+// The script phones download from /script/latest.js.
+async function latestScript() {
+  const { build, code } = await loadTemplate();
+  return { build, code };
+}
 
 async function buildScript(config, lang) {
   const normalized = normalizeConfig(config, lang);
   normalized.presetId = String(Date.now());
-  const template = await fs.promises.readFile(TEMPLATE_PATH, "utf8");
-  if (!CONFIG_MARKER.test(template)) {
-    throw new Error("template.js is missing the /*__USER_CONFIG__*/ null marker");
-  }
+  const { code: template } = await loadTemplate();
   // jsonForInlineScript escapes <, >, &, U+2028 and U+2029 so the serialized
   // config cannot break out of the JavaScript context or inject HTML.
   const json = jsonForInlineScript(normalized);
@@ -83,4 +115,4 @@ function extractJson(text) {
   }
 }
 
-module.exports = { buildScript, extractJson };
+module.exports = { buildScript, latestScript, extractJson };

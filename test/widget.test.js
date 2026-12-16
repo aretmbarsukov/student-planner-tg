@@ -32,7 +32,7 @@ function loadCore() {
     "composeLockScreenEntries", "defaultCelebrationSettings", "sanitizeCelebrationSettings",
     "daysInMonth", "normalizeBirthdayInput", "parseBirthday", "birthdayInfo",
     "formatCelebrationMessage", "defaultWidgetLayout", "sanitizeWidgetLayout",
-    "timelineRowDensity", "startNewQuarter"
+    "timelineRowDensity", "startNewQuarter", "GRADE_SCALES", "gradeScaleOf", "convertGrade"
   ];
   const code = `${readCoreSource()}\n;globalThis.__widget = { ${exported.join(", ")} };`;
   vm.runInNewContext(code, sandbox, { filename: "template.js#WIDGET_CORE" });
@@ -388,6 +388,7 @@ describe("home screen stat tiles", () => {
       addStatTile: (parent, C, opts) => opts,
       t: (lang, key) => key,
       getLoadColor: () => "load",
+      gradeScaleOf: loadCore().gradeScaleOf,
       toMinutes: hhmm => {
         const [h, m] = String(hhmm).split(":").map(Number);
         return h * 60 + m;
@@ -424,5 +425,24 @@ describe("home screen stat tiles", () => {
     const ctx = Object.fromEntries(blockContextKeys().map(key => [key, fixtures[key]]));
     const tile = loadStatTiles()({}, fixtures.C, "uk", "lessons_left", ctx);
     assert.equal(tile.value, "2");
+  });
+});
+
+describe("widget core: grade scales", () => {
+  it("keeps one of four scales and moves grades in proportion", () => {
+    const core = loadCore();
+    assert.deepEqual([...core.GRADE_SCALES], [10, 12, 5, 100]);
+    assert.equal(core.gradeScaleOf({ gradeScale: 12 }), 12);
+    assert.equal(core.gradeScaleOf({ gradeScale: "100" }), 100);
+    for (const bad of [undefined, null, {}, { gradeScale: 7 }, { gradeScale: "abc" }, { gradeScale: -10 }]) {
+      assert.equal(core.gradeScaleOf(bad), 10, JSON.stringify(bad));
+    }
+    assert.equal(core.convertGrade("9", 12, 10), "7.5");
+    assert.equal(core.convertGrade("8,5", 10, 100), "85");
+    assert.equal(core.convertGrade("5", 5, 12), "12");
+    assert.equal(core.convertGrade("15", 12, 10), "10", "never above the new maximum");
+    assert.equal(core.convertGrade("", 10, 12), "", "no grade stays empty");
+    assert.equal(core.convertGrade("зарах", 10, 12), "зарах", "text stays as it is");
+    assert.equal(core.convertGrade("7", 10, 10), "7");
   });
 });
