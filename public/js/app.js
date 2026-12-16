@@ -3,7 +3,7 @@ import { T } from "./i18n.js";
 import { initAppearance } from "./appearance.js";
 import { initDevTools } from "./devtools.js";
 import { createDraftStore } from "./draft.js";
-import { makeDraft, hasContent } from "./draft-core.js";
+import { makeDraft, hasContent, MY_TIMETABLE_KEYS } from "./draft-core.js";
 import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS, GRADE_SCALES } from "./constants.js";
 import {
   clampInt, escapeHtml, safeColor, toMinutes, toHHMM,
@@ -1159,9 +1159,15 @@ async function sharePreset() {
   alertUser(tr("presetCopied"));
 }
 
-function applyPreset(config, { silent = false } = {}) {
+function presetSchedule(config) {
   const schedule = config && config.schedule;
   if (!schedule || !Array.isArray(schedule.slots) || !schedule.slots.length) throw new Error("Invalid preset");
+  return schedule;
+}
+
+// Steps 1–4 with the name and birthday: the timetable itself, without its look.
+function applyTimetablePart(config) {
+  const schedule = presetSchedule(config);
   state.group = String(config.profile && config.profile.group || "");
   state.name = String(config.profile && config.profile.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
   state.birthday = normalizeBirthday(config.profile && config.profile.birthday);
@@ -1189,6 +1195,10 @@ function applyPreset(config, { silent = false } = {}) {
   state.subjectSeq = state.subjects.length;
   state.timetables[1] = schedule.timetable || {};
   state.timetables[2] = schedule.timetableB || {};
+}
+
+// Step 5: how the widget looks.
+function applyDesignPart(config) {
   const settings = config.settings || {};
   state.theme = THEMES.some(theme => theme.id === settings.theme) ? settings.theme : "aurora";
   state.accent = Object.prototype.hasOwnProperty.call(ACCENT_COLORS, settings.accent) ? settings.accent : "blue";
@@ -1216,15 +1226,12 @@ function applyPreset(config, { silent = false } = {}) {
   state.lockCustomText = String(lockScreen.customText || "").slice(0, 120);
   state.blockColumns = {};
   for (const id of BLOCK_IDS) state.blockColumns[id] = state.layout.leftBlocks.includes(id) ? "left" : "right";
-  el.groupInput.value = state.group;
-  el.roomInput.value = state.defaultRoom;
-  el.startInput.value = state.startTime;
-  el.durationInput.value = state.duration;
-  el.breakInput.value = state.breakMin;
-  ensureTimetables();
-  applyTranslations();
-  renderCurrentStep();
-  updateProgress();
+}
+
+function applyPreset(config, { silent = false } = {}) {
+  applyTimetablePart(config);
+  applyDesignPart(config);
+  refreshWizardUi();
   if (!silent) alertUser(tr("presetImported"));
 }
 
@@ -1251,6 +1258,11 @@ async function loadAdminTools() {
     const data = await response.json();
     if (data.ok && Array.isArray(data.users)) {
       devTools.enable({ total: data.total, activeToday: data.activeToday });
+      // The bot's "Test in the builder" button opens the panel on its tests, once.
+      if (params.get("dev") === "tests") {
+        params.delete("dev");
+        devTools.open("bot");
+      }
       return true;
     }
   } catch (error) {
@@ -1274,9 +1286,12 @@ async function fetchAdminDiag() {
   }
 }
 
-async function sendAdminTest(stateName, platform) {
+// Sends the wizard's timetable and design as a test widget to the admin's
+// chat, for each phone asked for. Returns the server's result per phone.
+async function sendAdminTest(stateName, platforms) {
   const user = adminUser();
   if (!user) throw new Error("initData");
+  const config = adminTestConfig();
   const response = await fetchWithTimeout("/api/admin/test", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1284,12 +1299,16 @@ async function sendAdminTest(stateName, platform) {
       userId: user.id,
       initData: tg.initData,
       state: stateName,
-      platform: platform || state.platform,
-      lang: state.lang
+      platform: state.platform,
+      platforms,
+      lang: state.lang,
+      // Without a timetable the server sends its sample one.
+      ...(config ? { config } : {})
     })
-  });
+  }, 90000);
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.ok) throw new Error(data.error || "Test delivery failed");
+  if (Array.isArray(data.results)) return data.results;
+  throw new Error(data.error || "Test delivery failed");
 }
 
 // Mock data (dev panel): the pre-mock wizard state is kept so it can be restored.
@@ -1767,6 +1786,152 @@ let draftTimer = null;
 let lastDraftKey = "";
 let offeredDraft = null;
 
+// The admin's own timetable for test widgets: kept like the draft (on this
+// device and in their Telegram cloud) under other keys and with no expiry.
+// It leaves the device only inside their own test widgets.
+const myTimetableStore = createDraftStore({
+  storage: deviceStorage(),
+  cloud: telegramCloud(),
+  keys: MY_TIMETABLE_KEYS,
+  maxAgeMs: Infinity,
+  cloudDelayMs: 0
+});
+const MAX_TIMETABLE_TEXT = 512 * 1024;
+let myTimetable = null;
+
+function countExtras(extras) {
+  return { sameCounts: extras.sameCounts, globalCount: extras.globalCount, dayCounts: extras.dayCounts };
+}
+
+// What "my timetable" keeps: the profile and the schedule, not the design.
+function timetableOnly(config) {
+  return {
+    schemaVersion: config.schemaVersion || 3,
+    isConfigured: true,
+    profile: { ...(config.profile || {}) },
+    schedule: config.schedule
+  };
+}
+
+function summarizeTimetable(config) {
+  const profile = (config && config.profile) || {};
+  const schedule = (config && config.schedule) || {};
+  return {
+    group: String(profile.group || "").trim(),
+    lessons: Array.isArray(schedule.slots) ? schedule.slots.length : 0,
+    subjects: Array.isArray(schedule.subjects)
+      ? schedule.subjects.filter(subject => subject && String(subject.name || "").trim()).length
+      : 0
+  };
+}
+
+/** A preset code (SP1:…) or the bot's StudentPlanner-config.json as text; null when it is no timetable. */
+function parseTimetableText(text) {
+  const value = String(text || "").trim();
+  if (!value || value.length > MAX_TIMETABLE_TEXT) return null;
+  try {
+    const config = value.startsWith("SP1:") ? decodePreset(value) : JSON.parse(value);
+    presetSchedule(config);
+    return config;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function loadMyTimetable() {
+  try {
+    myTimetable = await myTimetableStore.load();
+  } catch (error) {
+    myTimetable = null;
+  }
+  devTools.refresh();
+  return myTimetable;
+}
+
+async function saveMyTimetable(config, extras) {
+  const record = makeDraft(timetableOnly(config), countExtras(extras), { savedAt: Date.now() });
+  myTimetableStore.save(record);
+  // The device copy is written at once; a failing cloud must not hold up the panel.
+  await myTimetableStore.flush();
+  myTimetable = record;
+  return record;
+}
+
+function applyMyTimetable(record) {
+  try {
+    applyTimetablePart(record.config);
+  } catch (error) {
+    return false;
+  }
+  applyCountExtras(record.extras || {});
+  // The dev panel's sample data, if any, is replaced and not brought back.
+  mockSnapshot = null;
+  refreshWizardUi();
+  return true;
+}
+
+// For the admin: an empty wizard starts from their own timetable.
+function autoFillMyTimetable() {
+  if (!myTimetable || mockSnapshot || state.step !== 1) return false;
+  let current;
+  try {
+    current = buildConfig();
+  } catch (error) {
+    return false;
+  }
+  return hasContent(current) ? false : applyMyTimetable(myTimetable);
+}
+
+function currentConfigWithContent() {
+  try {
+    const config = buildConfig();
+    return hasContent(config) ? config : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+// A test widget is the wizard as it is; while the wizard is still empty (the
+// draft question not answered yet) it is the admin's own timetable with the
+// wizard's design. null: the server's sample timetable.
+function adminTestConfig() {
+  const config = currentConfigWithContent();
+  if (config || !myTimetable) return config;
+  try {
+    const design = buildConfig();
+    return { ...design, profile: { ...design.profile, ...myTimetable.config.profile }, schedule: myTimetable.config.schedule };
+  } catch (error) {
+    return null;
+  }
+}
+
+const myTimetableHooks = {
+  myTimetable: () => (myTimetable
+    ? { ...summarizeTimetable(myTimetable.config), when: draftTime(myTimetable.savedAt) }
+    : null),
+  fillMyTimetable: () => Boolean(myTimetable) && applyMyTimetable(myTimetable),
+  async rememberMyTimetable() {
+    const config = currentConfigWithContent();
+    if (!config) return false;
+    await saveMyTimetable(config, draftExtras());
+    return true;
+  },
+  async importMyTimetable(text) {
+    const config = parseTimetableText(text);
+    if (!config) return false;
+    applyMyTimetable(await saveMyTimetable(config, {}));
+    return true;
+  },
+  async forgetMyTimetable() {
+    myTimetable = null;
+    await myTimetableStore.clear();
+  },
+  describeTest() {
+    const config = adminTestConfig();
+    return config ? summarizeTimetable(config) : null;
+  }
+};
+
 function draftExtras() {
   return {
     step: state.step,
@@ -1862,6 +2027,13 @@ function leaveDraftOffer() {
   scheduleDraftSave();
 }
 
+// The per-day lesson counts that the timetable itself cannot hold.
+function applyCountExtras(extras) {
+  if (typeof extras.sameCounts === "boolean") state.sameCounts = extras.sameCounts;
+  if (extras.globalCount) state.globalCount = extras.globalCount;
+  if (extras.dayCounts) state.dayCounts = { ...state.dayCounts, ...extras.dayCounts };
+}
+
 function restoreDraft(draft) {
   try {
     applyPreset(draft.config, { silent: true });
@@ -1869,9 +2041,7 @@ function restoreDraft(draft) {
     return false;
   }
   const extras = draft.extras || {};
-  if (typeof extras.sameCounts === "boolean") state.sameCounts = extras.sameCounts;
-  if (extras.globalCount) state.globalCount = extras.globalCount;
-  if (extras.dayCounts) state.dayCounts = { ...state.dayCounts, ...extras.dayCounts };
+  applyCountExtras(extras);
   if (typeof extras.gradeEntries === "string") state.gradeEntries = extras.gradeEntries;
   draftCreatedAt = draft.createdAt || 0;
   refreshWizardUi();
@@ -1880,16 +2050,12 @@ function restoreDraft(draft) {
 }
 
 async function offerDraft() {
-  let draft = null;
-  try {
-    draft = await draftStore.load();
-  } catch (error) {
-    draft = null;
-  }
+  const [draft] = await Promise.all([draftStore.load().catch(() => null), loadMyTimetable()]);
   // Someone who already went on to step 2 while the cloud answered is making a new timetable.
   if (draft && hasContent(draft.config) && state.step === 1) {
     showDraftBanner(draft);
   } else {
+    autoFillMyTimetable();
     draftPaused = false;
     // Keeps what was typed while the stored draft was loading.
     scheduleDraftSave();
@@ -1910,6 +2076,8 @@ el.draftDiscard.addEventListener("click", () => {
   lastDraftKey = "";
   draftCreatedAt = 0;
   draftStore.clear().catch(() => {});
+  // An admin starts again from their own timetable; the design is theirs to choose.
+  autoFillMyTimetable();
   draftPaused = false;
 });
 
@@ -1939,6 +2107,7 @@ const devTools = initDevTools({
     },
     fetchDiag: fetchAdminDiag,
     sendTest: sendAdminTest,
+    ...myTimetableHooks,
     getAppearance: () => (window.SPAppearance ? window.SPAppearance.load(window.localStorage) : null),
     onStorageChanged: () => appearance.reload(),
     alert: message => showAlert(message)

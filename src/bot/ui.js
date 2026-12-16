@@ -224,7 +224,10 @@ function adminKeyboard(lang = "uk") {
 }
 
 function testKeyboard(lang = "uk") {
-  return new InlineKeyboard()
+  const keyboard = new InlineKeyboard();
+  // The builder fills in the admin's own timetable and sends it to both phones.
+  if (WEBAPP_URL) keyboard.webApp("🛠 Тест у конструкторі (iPhone + Android)", `${WEBAPP_URL}?lang=${lang}&dev=tests`).row();
+  return keyboard
     .text("На занятті", "admin:state:in_lesson")
     .text("Велика перерва", "admin:state:big_break").row()
     .text("Вихідний огляд", "admin:state:weekend_recap")

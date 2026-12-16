@@ -904,6 +904,12 @@ html[data-sp-motion="off"] *, html[data-sp-motion="off"] *::before, html[data-sp
 .dev-actions { display: flex; gap: 8px; margin-top: 8px; }
 .dev-actions .btn { flex: 1; min-height: 40px; padding: 8px 12px; font-size: 14px; }
 .dev-danger { color: var(--destructive); }
+.dev-actions-wrap { flex-wrap: wrap; }
+.dev-actions-wrap .btn { flex: 1 1 calc(50% - 4px); }
+.dev-file { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.dev-link { margin-top: 8px; min-height: 40px; font-size: 14px; }
+.dev-phone-grid { margin-top: 8px; }
+.dev-section .dev-test-what { margin-bottom: 8px; }
 .dev-search { margin-bottom: 8px; padding: 9px 12px; font-size: 14px; }
 .dev-log {
   max-height: 240px;

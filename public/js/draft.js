@@ -3,8 +3,8 @@
 // continued later or on another phone. Cloud calls have a timeout and a few
 // retries; when the cloud is missing or failing, the device copy still works.
 import {
-  LOCAL_KEY, META_KEY, encodeDraft, decodeDraft, toCloudItems, fromCloudItems,
-  chunkKeys, parseMeta, staleChunkKeys, newest
+  DRAFT_KEYS, MAX_AGE_MS, encodeDraft, decodeDraft, toCloudItems, fromCloudItems,
+  chunkKeys, isChunkKey, parseMeta, staleChunkKeys, newest
 } from "./draft-core.js";
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -12,6 +12,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export function createDraftStore({
   storage,
   cloud = null,
+  keys = DRAFT_KEYS,
+  maxAgeMs = MAX_AGE_MS,
   cloudDelayMs = 1500,
   retryDelaysMs = [1000, 3000],
   timeoutMs = 4000,
@@ -43,34 +45,34 @@ export function createDraftStore({
 
   function readLocal() {
     try {
-      return decodeDraft(storage.getItem(LOCAL_KEY), now());
+      return decodeDraft(storage.getItem(keys.local), now(), maxAgeMs);
     } catch (error) {
       return null;
     }
   }
 
   async function readCloud() {
-    const meta = parseMeta(await call("getItem", META_KEY));
+    const meta = parseMeta(await call("getItem", keys.meta));
     if (!meta) return null;
-    const keys = chunkKeys(meta.n);
-    const result = await call("getItems", keys);
+    const parts = chunkKeys(meta.n, keys.prefix);
+    const result = await call("getItems", parts);
     const values = Array.isArray(result)
-      ? Object.fromEntries(keys.map((key, index) => [key, result[index]]))
+      ? Object.fromEntries(parts.map((key, index) => [key, result[index]]))
       : result;
-    const text = fromCloudItems(JSON.stringify(meta), values);
-    return text ? decodeDraft(text, now()) : null;
+    const text = fromCloudItems(JSON.stringify(meta), values, keys.prefix);
+    return text ? decodeDraft(text, now(), maxAgeMs) : null;
   }
 
   async function writeCloudOnce(items) {
     for (const [key, value] of items.chunks) await call("setItem", key, value);
     // The meta record goes last: a reader never sees it before its parts.
-    await call("setItem", META_KEY, items.meta);
-    const stale = staleChunkKeys(await call("getKeys"), items.chunks.length);
+    await call("setItem", keys.meta, items.meta);
+    const stale = staleChunkKeys(await call("getKeys"), items.chunks.length, keys.prefix);
     if (stale.length) await call("removeItems", stale);
   }
 
   async function writeWithRetry(job) {
-    const items = toCloudItems(job.text, job.savedAt);
+    const items = toCloudItems(job.text, job.savedAt, keys.prefix);
     if (!items) return false;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -86,8 +88,8 @@ export function createDraftStore({
   }
 
   async function removeCloudCopy() {
-    const keys = await call("getKeys");
-    const ours = (Array.isArray(keys) ? keys : []).filter(key => key === META_KEY || /^draft_\d+$/.test(key));
+    const stored = await call("getKeys");
+    const ours = (Array.isArray(stored) ? stored : []).filter(key => key === keys.meta || isChunkKey(key, keys.prefix));
     if (ours.length) await call("removeItems", ours);
   }
 
@@ -106,7 +108,7 @@ export function createDraftStore({
       if (text === lastText) return false;
       lastText = text;
       try {
-        storage.setItem(LOCAL_KEY, text);
+        storage.setItem(keys.local, text);
       } catch (error) {
         // Private mode or a full storage: the cloud copy is still tried.
       }
@@ -140,7 +142,7 @@ export function createDraftStore({
       pending = null;
       lastText = null;
       try {
-        storage.removeItem(LOCAL_KEY);
+        storage.removeItem(keys.local);
       } catch (error) {
         // Nothing stored on this device.
       }

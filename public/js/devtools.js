@@ -17,18 +17,26 @@ const TABS = [
 const LOG_FILTERS = ["all", "errors", "net"];
 const FLAG_ICONS = { grid: "📏", outlines: "🔲", slowNet: "🐢" };
 const TEST_STATES = [
+  ["live", "devTestLive"],
   ["in_lesson", "devTestInLesson"],
   ["big_break", "devTestBreak"],
   ["weekend_recap", "devTestWeekend"],
   ["exam_tomorrow", "devTestExam"]
 ];
 const LOG_RENDER_LIMIT = 150;
+// A pasted code or chosen file bigger than this is no timetable.
+const MAX_TIMETABLE_FILE = 512 * 1024;
+const PHONE_NAMES = { ios: "🍎 iPhone", android: "🤖 Android" };
 
 /**
  * hooks: {
  *   getState(): wizard state, applyMock(), clearMock(), isMockActive(),
  *   sync(): Promise<boolean>, fetchDiag(): Promise<object|null>,
- *   sendTest(state, platform): Promise<void>, getAppearance(): object|null,
+ *   sendTest(state, platforms): Promise<[{ platform, ok, apkDelivered }]>,
+ *   myTimetable(): { group, lessons, subjects, when }|null, fillMyTimetable(): boolean,
+ *   rememberMyTimetable(): Promise<boolean>, importMyTimetable(text): Promise<boolean>,
+ *   forgetMyTimetable(): Promise<void>, describeTest(): { group, lessons, subjects }|null,
+ *   getAppearance(): object|null,
  *   onStorageChanged(): storage keys were removed here (re-sync cached settings),
  *   alert(message)
  * }
@@ -37,7 +45,7 @@ export function initDevTools({ tr, hooks }) {
   const openButton = document.getElementById("devToolsBtn");
   const backdrop = document.getElementById("devBackdrop");
   const sheet = document.getElementById("devSheet");
-  const noop = { enable() {}, refreshLabels() {} };
+  const noop = { enable() {}, refreshLabels() {}, open() {}, refresh() {} };
   if (!core || !core.store || !openButton || !backdrop || !sheet) return noop;
 
   const ui = {
@@ -49,6 +57,8 @@ export function initDevTools({ tr, hooks }) {
     adminStats: null,    // { total, activeToday }
     openKey: null,       // storage key whose value preview is expanded
     report: "",
+    testState: "live",   // what the test widget shows; "live" forces nothing
+    showImport: false,   // the code/file form when a timetable is already saved
     busy: new Set()
   };
   let enabled = false;
@@ -307,13 +317,43 @@ export function initDevTools({ tr, hooks }) {
       ${active ? `<div class="dev-actions"><button type="button" class="btn secondary" data-dev-action="flags-off">⏻ ${t("devFlagsAllOff")}</button></div>` : ""}`);
   }
 
+  function renderMyTimetable() {
+    const saved = hooks.myTimetable();
+    const status = saved
+      ? `<div class="dev-status"><span class="dev-dot ok"></span><span>${escapeHtml(tr("devMyTtSaved", saved.group || "—", saved.lessons, saved.subjects, saved.when))}</span></div>`
+      : `<div class="dev-status"><span class="dev-dot idle"></span><span>${t("devMyTtNone")}</span></div>`;
+    const actions = `<div class="dev-actions dev-actions-wrap">
+        ${saved ? `<button type="button" class="btn primary" data-dev-action="mytt-fill">✨ ${t("devMyTtFill")}</button>` : ""}
+        <button type="button" class="btn secondary" data-dev-action="mytt-remember"${busyAttr("mytt")}>📌 ${t("devMyTtRemember")}</button>
+        ${saved ? `<button type="button" class="btn secondary dev-danger" data-dev-action="mytt-forget"${busyAttr("mytt")}>🗑 ${t("devMyTtForget")}</button>` : ""}
+      </div>`;
+    const form = !saved || ui.showImport
+      ? `<div class="dev-subtitle">${t("devMyTtFromCode")}</div>
+        <p class="hint">${t("devMyTtCodeHint")}</p>
+        <textarea class="input dev-report" rows="3" data-dev-mytt-code placeholder="SP1:…" autocomplete="off" spellcheck="false"></textarea>
+        <div class="dev-actions">
+          <button type="button" class="btn secondary" data-dev-action="mytt-import"${busyAttr("mytt")}>📥 ${t("devMyTtImport")}</button>
+          <label class="btn secondary dev-file">📂 ${t("devMyTtFile")}<input type="file" accept=".json,application/json" data-dev-mytt-file hidden></label>
+        </div>`
+      : `<button type="button" class="btn secondary block dev-link" data-dev-action="mytt-show-import">📥 ${t("devMyTtReplace")}</button>`;
+    return section("👤", "devMyTt", "devMyTtHint", status + actions + form);
+  }
+
   function renderBot() {
-    const states = TEST_STATES.map(([id, key]) =>
-      `<button class="choice-card" type="button" data-dev-test="${id}"${busyAttr("test")}>${t(key)}</button>`).join("");
-    const delivery = `<button class="choice-card" type="button" data-dev-delivery="ios"${busyAttr("test")}>🍎 ${t("devTestIos")}</button>
-      <button class="choice-card" type="button" data-dev-delivery="android"${busyAttr("test")}>🤖 ${t("devTestAndroid")}</button>`;
-    return section("🎛", "devTestStates", "devTestStatesHint", `<div class="choice-grid">${states}</div>`)
-      + section("📦", "devTestDelivery", "devTestDeliveryHint", `<div class="choice-grid">${delivery}</div>`);
+    const wizard = hooks.describeTest();
+    const what = wizard ? tr("devTestWhat", wizard.group || "—", wizard.lessons, wizard.subjects) : tr("devTestSample");
+    const states = TEST_STATES.map(([id, key]) => {
+      const chosen = ui.testState === id;
+      return `<button class="choice-card${chosen ? " selected" : ""}" type="button" data-dev-state="${id}" aria-pressed="${chosen}">${t(key)}</button>`;
+    }).join("");
+    const delivery = `<button type="button" class="btn primary block" data-dev-delivery="both"${busyAttr("test")}>📲 ${t("devTestBoth")}</button>
+      <div class="choice-grid dev-phone-grid">
+        <button class="choice-card" type="button" data-dev-delivery="ios"${busyAttr("test")}>${escapeHtml(PHONE_NAMES.ios)}</button>
+        <button class="choice-card" type="button" data-dev-delivery="android"${busyAttr("test")}>${escapeHtml(PHONE_NAMES.android)}</button>
+      </div>`;
+    return renderMyTimetable()
+      + section("🎛", "devTestStates", "devTestStatesHint", `<p class="hint dev-test-what">${escapeHtml(what)}</p><div class="choice-grid">${states}</div>`)
+      + section("📦", "devTestDelivery", "devTestDeliveryHint", delivery);
   }
 
   function renderService() {
@@ -453,6 +493,37 @@ export function initDevTools({ tr, hooks }) {
       haptics.success();
       render();
     },
+    "mytt-fill": () => {
+      if (!hooks.fillMyTimetable()) {
+        haptics.error();
+        return hooks.alert(tr("devMyTtInvalid"));
+      }
+      core.store.add({ level: "info", kind: "event", message: "Own timetable filled in" });
+      haptics.success();
+      hooks.alert(tr("devMyTtFilled"));
+      return render();
+    },
+    "mytt-remember": () => withBusy("mytt", async () => {
+      const ok = await hooks.rememberMyTimetable();
+      if (ok) core.store.add({ level: "info", kind: "event", message: "Own timetable saved from the wizard" });
+      if (ok) haptics.success(); else haptics.error();
+      hooks.alert(tr(ok ? "devMyTtStored" : "devMyTtEmpty"));
+    }),
+    "mytt-import": () => {
+      const area = sheet.querySelector("[data-dev-mytt-code]");
+      return importTimetable(area ? area.value : "");
+    },
+    "mytt-show-import": () => {
+      ui.showImport = !ui.showImport;
+      haptics.select();
+      render();
+    },
+    "mytt-forget": () => confirmAction(tr("devMyTtForgetConfirm"), () => withBusy("mytt", async () => {
+      await hooks.forgetMyTimetable().catch(() => {});
+      ui.showImport = false;
+      core.store.add({ level: "warn", kind: "event", message: "Own timetable forgotten" });
+      haptics.success();
+    })),
     "flags-off": () => {
       core.setFlags(window, core.FLAG_DEFAULTS);
       haptics.select();
@@ -491,15 +562,58 @@ export function initDevTools({ tr, hooks }) {
     });
   }
 
-  async function sendTest(stateName, platform) {
+  // The timetable never goes into the dev log: only that one was saved.
+  async function importTimetable(text) {
+    await withBusy("mytt", async () => {
+      const ok = text.length <= MAX_TIMETABLE_FILE && await hooks.importMyTimetable(text).catch(() => false);
+      if (ok) {
+        ui.showImport = false;
+        core.store.add({ level: "info", kind: "event", message: "Own timetable saved from a code or file" });
+        haptics.success();
+      } else {
+        haptics.error();
+      }
+      hooks.alert(tr(ok ? "devMyTtStored" : "devMyTtInvalid"));
+    });
+  }
+
+  async function importTimetableFile(input) {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > MAX_TIMETABLE_FILE) {
+      haptics.error();
+      hooks.alert(tr("devMyTtInvalid"));
+      return;
+    }
+    let text = "";
+    try {
+      text = await file.text();
+    } catch (error) {
+      text = "";
+    }
+    await importTimetable(text);
+  }
+
+  async function sendTest(platforms) {
     await withBusy("test", async () => {
       try {
-        await hooks.sendTest(stateName, platform);
-        haptics.success();
-        hooks.alert(tr("testSent"));
+        const results = await hooks.sendTest(ui.testState, platforms);
+        const failed = results.filter(item => !item.ok);
+        core.store.add({ level: failed.length ? "warn" : "info", kind: "event", message: `Test ${ui.testState}: ${results.map(item => `${item.platform} ${item.ok ? "ok" : "failed"}`).join(", ")}` });
+        if (!results.length || failed.length === results.length) {
+          haptics.error();
+          hooks.alert(tr("devTestFailed"));
+        } else if (failed.length) {
+          haptics.warning();
+          hooks.alert(tr("devTestPartial", results.map(item => `${PHONE_NAMES[item.platform] || item.platform} ${item.ok ? "✅" : "❌"}`).join(", ")));
+        } else {
+          haptics.success();
+          hooks.alert(tr("testSent"));
+        }
       } catch (error) {
         haptics.error();
-        hooks.alert(tr("errorGeneric"));
+        hooks.alert(tr("devTestFailed"));
       }
     });
   }
@@ -536,9 +650,16 @@ export function initDevTools({ tr, hooks }) {
     }
     const del = target.closest("[data-dev-store-del]");
     if (del) return deleteStorageKey(del.dataset.devStoreDel);
-    const test = target.closest("[data-dev-test], [data-dev-delivery]");
-    if (test && !test.disabled) {
-      return sendTest(test.dataset.devTest || "in_lesson", test.dataset.devDelivery || null);
+    const stateChip = target.closest("[data-dev-state]");
+    if (stateChip) {
+      ui.testState = stateChip.dataset.devState;
+      haptics.select();
+      return render();
+    }
+    const delivery = target.closest("[data-dev-delivery]");
+    if (delivery && !delivery.disabled) {
+      const where = delivery.dataset.devDelivery;
+      return sendTest(where === "both" ? ["ios", "android"] : [where]);
     }
     const action = target.closest("[data-dev-action]");
     if (action && !action.disabled && actions[action.dataset.devAction]) {
@@ -555,6 +676,11 @@ export function initDevTools({ tr, hooks }) {
   });
 
   sheet.addEventListener("change", event => {
+    const file = event.target.closest("[data-dev-mytt-file]");
+    if (file) {
+      importTimetableFile(file);
+      return;
+    }
     const input = event.target.closest("[data-dev-flag]");
     if (!input) return;
     const flags = core.setFlags(window, { ...core.flags, [input.dataset.devFlag]: input.checked });
@@ -577,6 +703,12 @@ export function initDevTools({ tr, hooks }) {
     refreshLabels();
   }
 
+  /** Opens the sheet on one tab (the bot's "Test in the builder" button). */
+  function openTab(tab) {
+    if (TABS.some(item => item.id === tab)) ui.tab = tab;
+    open();
+  }
+
   refreshLabels();
-  return { enable, refreshLabels };
+  return { enable, refreshLabels, open: openTab, refresh: render };
 }

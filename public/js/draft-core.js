@@ -7,6 +7,11 @@ export const DRAFT_VERSION = 1;
 export const LOCAL_KEY = "sp_draft_v1";
 export const META_KEY = "draft_meta";
 export const CHUNK_PREFIX = "draft_";
+// Where a store keeps its copy: the device key, the cloud meta record and the
+// prefix of its cloud parts. Stores with different keys never touch each other.
+export const DRAFT_KEYS = Object.freeze({ local: LOCAL_KEY, meta: META_KEY, prefix: CHUNK_PREFIX });
+// The admin's own timetable for test widgets (kept like a draft, but without expiry).
+export const MY_TIMETABLE_KEYS = Object.freeze({ local: "sp_mytt_v1", meta: "mytt_meta", prefix: "mytt_" });
 export const CHUNK_SIZE = 4000;
 // 64 parts hold about 250 KB; a bigger draft stays on this device only.
 export const MAX_CHUNKS = 64;
@@ -67,7 +72,7 @@ export function encodeDraft(draft) {
   return encodePreset(draft);
 }
 
-export function decodeDraft(text, now = Date.now()) {
+export function decodeDraft(text, now = Date.now(), maxAgeMs = MAX_AGE_MS) {
   if (typeof text !== "string" || !text.startsWith("SP1:")) return null;
   let draft;
   try {
@@ -76,7 +81,7 @@ export function decodeDraft(text, now = Date.now()) {
     return null;
   }
   if (!draft || typeof draft !== "object" || draft.v !== DRAFT_VERSION) return null;
-  if (!Number.isFinite(draft.savedAt) || now - draft.savedAt > MAX_AGE_MS) return null;
+  if (!Number.isFinite(draft.savedAt) || now - draft.savedAt > maxAgeMs) return null;
   const schedule = draft.config && draft.config.schedule;
   if (!schedule || !Array.isArray(schedule.slots) || !schedule.slots.length) return null;
   return {
@@ -98,15 +103,26 @@ export function checksum(text) {
   return hash.toString(16).padStart(8, "0");
 }
 
-export function chunkKeys(count) {
-  return Array.from({ length: count }, (_, index) => `${CHUNK_PREFIX}${index}`);
+export function chunkKeys(count, prefix = CHUNK_PREFIX) {
+  return Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+}
+
+/** The part number of a cloud key of this store, or -1 for any other key. */
+function chunkIndex(key, prefix) {
+  if (typeof key !== "string" || !key.startsWith(prefix)) return -1;
+  const rest = key.slice(prefix.length);
+  return /^\d+$/.test(rest) ? Number(rest) : -1;
+}
+
+export function isChunkKey(key, prefix = CHUNK_PREFIX) {
+  return chunkIndex(key, prefix) >= 0;
 }
 
 /** CloudStorage parts plus a meta record that is written last; null when too big. */
-export function toCloudItems(text, savedAt) {
+export function toCloudItems(text, savedAt, prefix = CHUNK_PREFIX) {
   const count = Math.max(1, Math.ceil(text.length / CHUNK_SIZE));
   if (count > MAX_CHUNKS) return null;
-  const keys = chunkKeys(count);
+  const keys = chunkKeys(count, prefix);
   const chunks = keys.map((key, index) => [key, text.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE)]);
   const meta = JSON.stringify({ v: DRAFT_VERSION, n: count, len: text.length, sum: checksum(text), savedAt });
   return { meta, chunks };
@@ -126,20 +142,17 @@ export function parseMeta(metaText) {
 }
 
 /** Joins the parts again; null when one is missing or changed. */
-export function fromCloudItems(metaText, values) {
+export function fromCloudItems(metaText, values, prefix = CHUNK_PREFIX) {
   const meta = parseMeta(metaText);
   if (!meta || !values || typeof values !== "object") return null;
-  const text = chunkKeys(meta.n).map(key => (typeof values[key] === "string" ? values[key] : "")).join("");
+  const text = chunkKeys(meta.n, prefix).map(key => (typeof values[key] === "string" ? values[key] : "")).join("");
   if (text.length !== meta.len || checksum(text) !== meta.sum) return null;
   return text;
 }
 
 /** Parts left over from a longer draft. */
-export function staleChunkKeys(keys, count) {
-  return (Array.isArray(keys) ? keys : []).filter(key => {
-    const match = /^draft_(\d+)$/.exec(key);
-    return match && Number(match[1]) >= count;
-  });
+export function staleChunkKeys(keys, count, prefix = CHUNK_PREFIX) {
+  return (Array.isArray(keys) ? keys : []).filter(key => chunkIndex(key, prefix) >= count);
 }
 
 export function newest(...drafts) {

@@ -273,3 +273,49 @@ test("draft store: a device without storage still works", async () => {
   assert.equal(await store.load(), null);
   await store.clear();
 });
+
+test("my timetable: kept under its own keys, so it and the draft never touch each other", async () => {
+  const { createDraftStore } = await importPublic("draft.js");
+  const { makeDraft, MY_TIMETABLE_KEYS } = await importPublic("draft-core.js");
+  const storage = memoryStorage();
+  const cloud = fakeCloud();
+  const options = { cloud, cloudDelayMs: 0, now: () => NOW };
+  const drafts = createDraftStore({ storage, ...options });
+  const mine = createDraftStore({ storage, keys: MY_TIMETABLE_KEYS, maxAgeMs: Infinity, ...options });
+  // A draft in several cloud parts: saving a short timetable must not take any away.
+  const big = config();
+  big.schedule.subjects = Array.from({ length: 40 }, (_, i) => ({ id: `subj_${i}`, name: `Предмет номер ${i} з довгою назвою`, note: "x".repeat(150) }));
+  drafts.save(makeDraft(big, { step: 4 }, { savedAt: NOW }));
+  await drafts.flush();
+  const own = config();
+  own.profile.group = "Мій-1";
+  mine.save(makeDraft(own, { sameCounts: false, dayCounts: { 1: 1 } }, { savedAt: NOW }));
+  await mine.flush();
+
+  const otherPhone = keys => createDraftStore({ storage: memoryStorage(), keys, maxAgeMs: Infinity, ...options });
+  assert.equal((await otherPhone(undefined).load()).config.schedule.subjects.length, 40, "the draft is whole");
+  assert.equal((await otherPhone(MY_TIMETABLE_KEYS).load()).config.profile.group, "Мій-1");
+
+  // Starting the draft over leaves the saved timetable, and forgetting it leaves the draft.
+  await drafts.clear();
+  assert.equal((await otherPhone(MY_TIMETABLE_KEYS).load()).config.profile.group, "Мій-1");
+  assert.equal((await mine.load()).extras.sameCounts, false, "the device copy stays too");
+  drafts.save(makeDraft(config(), { step: 3 }, { savedAt: NOW + 1000 }));
+  await drafts.flush();
+  await mine.clear();
+  assert.equal(await mine.load(), null);
+  assert.equal(await otherPhone(MY_TIMETABLE_KEYS).load(), null);
+  assert.equal((await drafts.load()).extras.step, 3);
+});
+
+test("my timetable: does not expire like a draft", async () => {
+  const { createDraftStore } = await importPublic("draft.js");
+  const { makeDraft, MY_TIMETABLE_KEYS, MAX_AGE_MS } = await importPublic("draft-core.js");
+  const yearAgo = NOW - 365 * 24 * 60 * 60 * 1000;
+  assert.ok(NOW - yearAgo > MAX_AGE_MS, "a draft this old would be dropped");
+  const storage = memoryStorage();
+  const mine = createDraftStore({ storage, cloud: null, keys: MY_TIMETABLE_KEYS, maxAgeMs: Infinity, now: () => NOW });
+  mine.save(makeDraft(config(), {}, { savedAt: yearAgo }));
+  const kept = await mine.load();
+  assert.equal(kept && kept.config.profile.group, "10-А");
+});

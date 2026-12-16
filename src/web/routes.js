@@ -19,7 +19,7 @@ const answers = require("../data/answers");
 const { knowledgeTopics, templateTopics } = require("../assistant/knowledge");
 const { sendReply } = require("../services/feedback");
 const { buildScript, latestScript } = require("../schedule/generator");
-const { deliverBuilt, deliverGenerated } = require("../bot/actions");
+const { deliverBuilt } = require("../bot/actions");
 const { makeTestConfig } = require("../bot/ui");
 const { renderImportPage } = require("./importPage");
 const { version: APP_VERSION } = require("../../package.json");
@@ -34,6 +34,29 @@ function getVerifiedMiniAppUser(initData, expectedUserId) {
     return { ok: false, error: "userId does not match initData" };
   }
   return { ok: true, user: verification.user };
+}
+
+// "live" sends the widget as it is; the others force one state for checking it.
+const TEST_STATES = ["live", "in_lesson", "big_break", "weekend_recap", "exam_tomorrow"];
+const TEST_PLATFORMS = ["ios", "android"];
+
+/** The phones a test goes to (in the order asked), or null when the list is not valid. */
+function testPlatforms(body) {
+  if (body.platforms === undefined) return [body.platform === "android" ? "android" : "ios"];
+  const list = body.platforms;
+  if (!Array.isArray(list) || !list.length || list.length > TEST_PLATFORMS.length) return null;
+  if (!list.every(platform => TEST_PLATFORMS.includes(platform))) return null;
+  return [...new Set(list)];
+}
+
+/** The builder's timetable with the chosen state, the sample one without it, or null when it is no timetable. */
+function testConfig(config, state) {
+  const debugState = state === "live" ? "" : state;
+  if (config === undefined || config === null) return makeTestConfig(debugState);
+  const schedule = config && typeof config === "object" && !Array.isArray(config) ? config.schedule : null;
+  if (!schedule || typeof schedule !== "object" || !Array.isArray(schedule.slots) || !schedule.slots.length) return null;
+  const settings = config.settings && typeof config.settings === "object" ? config.settings : {};
+  return { ...config, settings: { ...settings, debugState } };
 }
 
 const MAX_REPLY_LENGTH = 3000;
@@ -180,41 +203,58 @@ function registerRoutes(app, { bot }) {
     });
   });
 
+  // Admins whose test is still being sent: a double tap must not send it twice.
+  const testsInProgress = new Set();
+
   app.post("/api/admin/test", adminLimiter, async (req, res) => {
     const body = req.body || {};
     const auth = getVerifiedMiniAppUser(body.initData, body.userId);
     if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
     if (!isAdmin(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
-    const state = ["in_lesson", "big_break", "weekend_recap", "exam_tomorrow"].includes(body.state)
-      ? body.state
-      : null;
-    const platform = body.platform === "android" ? "android" : "ios";
+    const state = TEST_STATES.includes(body.state) ? body.state : null;
     if (!state) return res.status(400).json({ ok: false, error: "Valid test state is required" });
+    const platforms = testPlatforms(body);
+    if (!platforms) return res.status(400).json({ ok: false, error: "platforms must list ios and/or android" });
+    const config = testConfig(body.config, state);
+    if (!config) return res.status(400).json({ ok: false, error: "config must be a timetable" });
     if (!bot) return res.status(503).json({ ok: false, error: "BOT_TOKEN is not configured" });
 
+    const adminId = Number(auth.user.id);
+    if (testsInProgress.has(adminId)) return res.status(409).json({ ok: false, error: "A test is already being sent" });
+    testsInProgress.add(adminId);
     try {
       const lang = detectLang(body.lang);
-      trackUser(auth.user, lang, platform);
-      userPlatforms.set(Number(auth.user.id), platform);
-      const delivered = await deliverGenerated({
-        api: bot.api,
-        chatId: Number(auth.user.id),
-        config: makeTestConfig(state),
-        lang,
-        platform,
-        user: auth.user
-      });
+      const primary = platforms.includes(body.platform) ? body.platform : platforms[0];
+      trackUser(auth.user, lang, primary);
+      userPlatforms.set(adminId, primary);
+      const built = await buildScript(config, lang);
+      const results = [];
+      // One phone after the other: the files of each arrive together in the chat.
+      for (const platform of platforms) {
+        try {
+          const sent = await deliverBuilt({ api: bot.api, chatId: adminId, built, lang, platform, user: auth.user });
+          results.push({ platform, ok: true, apkDelivered: sent.apkDelivered });
+        } catch (error) {
+          console.error(`Admin test for ${platform} was not delivered:`, error.message);
+          results.push({ platform, ok: false });
+        }
+      }
+      const delivered = results.some(item => item.ok);
       res.set("Cache-Control", "no-store");
-      return res.json({
-        ok: true,
-        delivered: true,
-        apkDelivered: delivered.apkDelivered,
-        platform,
-        state
+      return res.status(delivered ? 200 : 502).json({
+        ok: delivered,
+        delivered,
+        results,
+        state,
+        // Read by Mini App versions that sent one phone at a time.
+        platform: platforms[0],
+        apkDelivered: results.every(item => item.apkDelivered !== false)
       });
     } catch (error) {
       console.error("POST /api/admin/test failed:", error.message);
       return res.status(500).json({ ok: false, error: "Test delivery failed" });
+    } finally {
+      testsInProgress.delete(adminId);
     }
   });
 
