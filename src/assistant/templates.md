@@ -17,7 +17,7 @@ The builder also works in Telegram on a computer. The files come to the same cha
 
 ## Файли не прийшли після «Створити віджет»
 keys: не прийшов файл, не пришел файл, не надіслав, не прислал, нет файла, немає файлу, створити віджет, создать виджет, create widget, файлы, файли, archivo, no llega
-After «Створити віджет» / «Создать виджет» the files come to the chat with the bot within seconds; after a pause the first time can take up to a minute. If nothing came, open the builder from the bot button and press it again. The builder does not keep a draft, so save the preset code in step 5 first.
+After «Створити віджет» / «Создать виджет» the files come to the chat with the bot within seconds; after a pause the first time can take up to a minute. If nothing came, open the builder from the bot button, press «Продовжити» / «Продолжить» / «Continue» (the builder keeps the unfinished timetable) and press it again.
 
 ## Поділитися розкладом з однокласниками
 keys: однокласник, одноклассник, друг, подруга, класс, клас, поделиться, поділитися, share, compartir, скинуть, скинути, отправить, надіслати, всем, всім, группа, група
@@ -28,8 +28,8 @@ keys: код пресета, код пресету, пресет, preset, sp1, �
 Open the builder from the bot, go to step 5, paste the code (it starts with SP1:) into «Код пресету» / «Код пресета» / «Preset code» and press «Імпортувати код» / «Импортировать код» / «Import preset code». Then choose your phone and press «Створити віджет» / «Создать виджет».
 
 ## Зберегти розклад у конструкторі, щоб змінити пізніше
-keys: сохранить, зберегти, черновик, чернетка, продолжить потом, продовжити потім, закрыл конструктор, закрив конструктор, все пропало, все зникло, draft, save
-The builder keeps nothing after closing. In step 5 press «📤 Поділитися пресетом» / «📤 Поделиться пресетом» and keep the code; later «Імпортувати код» / «Импортировать код» brings everything back. Small changes are easier on the phone.
+keys: сохранить, зберегти, черновик, чернетка, продолжить потом, продовжити потім, закрыл конструктор, закрив конструктор, все пропало, все зникло, все стерлось, незаконченное, незакінчений, draft, save, unfinished, borrador
+The builder keeps an unfinished timetable by itself, on this phone and in this bot's Telegram cloud, so it also opens on another device with the same Telegram account. Open the builder again and press «Продовжити» / «Продолжить» / «Continue»; «Почати заново» / «Начать заново» / «Start over» deletes the draft. After creating the widget it offers «✏️ Змінити» / «✏️ Изменить» / «✏️ Change it». A draft older than 60 days is not offered. Small changes are easier on the phone.
 
 ## Навчання в суботу або неділю
 keys: суббота, субота, неділя, воскресенье, saturday, sunday, sábado, domingo, шестидневка, шість днів, шесть дней, 6 дней, вихідні, выходные, учебные дни, навчальні дні
@@ -45,7 +45,7 @@ In step 2 «Дзвінки» / «Звонки» / «Bells» add a separate long 
 
 ## Чисельник і знаменник, два тижні
 keys: чисельник, знаменник, числитель, знаменатель, верхня, нижня, верхняя неделя, нижняя неделя, парний, непарний, четная, нечетная, тиждень 1, тиждень 2, неделя 1, неделя 2, week 1, week 2, alternating, semana
-In the builder, step 1 «Основа» / «Basics», choose that the weeks alternate (Week 1 and Week 2). Step 4 then has two tabs, Week 1 and Week 2. More than two alternating weeks are not possible.
+In the builder, step 1 «Основа» / «Basics», choose that the weeks alternate (Week 1 and Week 2) and answer «Який тиждень іде зараз?» / «Какая неделя идёт сейчас?» / «Which week is it now?». Step 4 then has two tabs, Week 1 and Week 2. More than two alternating weeks are not possible.
 
 ## Різна кількість уроків у різні дні
 keys: разное количество, різна кількість, в понедельник 6, у понеділок 6, количество уроков, кількість уроків, сколько уроков, скільки уроків, 7 уроков, 8 уроків, lessons per day
@@ -143,9 +143,13 @@ iPhone: StudentPlanner → «Персоналізація» → «Посилан
 keys: замена, заміна, заменили урок, замінили урок, замість, вместо, перенос, перенесли, одна дата, на завтра, только завтра, тільки завтра, substitution, cambio, другой урок, інший урок
 iPhone: StudentPlanner → «Розклад» / «Расписание» → «Винятки для конкретних дат» / «Исключения для конкретных дат» → «Додати зміну на дату» / «Добавить изменение на дату». Android: tab «Розклад» → «Винятки» / «Исключения» / «Exceptions» → choose the date → «Змінити уроки» / «Изменить уроки» / «Edit lessons»; «Скинути зміни» / «Сбросить изменения» returns the usual day.
 
-## Свято, канікули або карантин
-keys: праздник, свято, каникулы, канікули, выходной, вихідний, карантин, holiday, vacation, vacaciones, нет уроков, немає уроків, отменили занятия, скасували заняття, день без уроков
-Make the date a day off. iPhone: StudentPlanner → «Розклад» → «Винятки для конкретних дат» → «Зробити день вихідним (без занять)» / «Сделать день выходным (без занятий)». Android: tab «Розклад» → «Винятки» / «Исключения» → choose the date → «Зробити вихідним» / «Сделать выходным» / «Mark as day off». It is done date by date.
+## Канікули: дні без уроків
+keys: каникулы, канікули, vacation, vacaciones, holidays, зимние каникулы, зимові канікули, летние, літні, сколько дней каникул, скільки днів канікул, до конца каникул, до кінця канікул
+Add the holidays once, with the first and the last day: builder step 1 «Канікули (необов'язково)» / «Каникулы (необязательно)» / «Holidays (optional)» → «+ Додати канікули» / «+ Добавить каникулы» / «+ Add holidays»; iPhone StudentPlanner → «Розклад» / «Расписание» → «+ Додати канікули» (scripts from 16.12.2026); Android «Дизайн» → «📅 Навчальний рік» → «Канікули» (app 1.4.67+). The widget then shows the holidays and how many days are left instead of lessons.
+
+## Свято або карантин
+keys: праздник, свято, выходной, вихідний, карантин, holiday, нет уроков, немає уроків, отменили занятия, скасували заняття, день без уроков, día festivo
+Make the date a day off. iPhone: StudentPlanner → «Розклад» → «Винятки для конкретних дат» → «Зробити день вихідним (без занять)» / «Сделать день выходным (без занятий)». Android: tab «Розклад» → «Винятки» / «Исключения» → choose the date → «Зробити вихідним» / «Сделать выходным» / «Mark as day off». It is done date by date; for several weeks add holidays instead.
 
 ## Скасувати урок [android]
 keys: отменить урок, скасувати урок, отменили, урока не будет, уроку не буде, учитель заболел, вчитель захворів, убрать урок, прибрати урок, cancel lesson, cancelar clase, хрестик, крестик, вернуть урок, повернути урок
@@ -347,9 +351,13 @@ In the battery settings of Student Planner allow auto-launch and background acti
 keys: конфликт, конфлікт, conflicts with an existing package, существующим пакетом, наявним пакетом, не обновляется поверх, другая версия, інша версія
 Another build of Student Planner is installed. Export the data («Дизайн» → «Експорт JSON» / «Экспорт JSON» / «Export JSON»), uninstall the old app, install the APK from the bot and import the data.
 
+## Play Protect: «App scan recommended» [android]
+keys: play protect, плей протект, scan app, app scan recommended, сканировать, сканувати, сканирование, сканування, проверка приложения, перевірка застосунку, рекомендуется проверить, escanear
+Google Play Protect may ask to scan apps from outside Google Play. Press «Scan app», wait a few seconds until the scan ends and then press «Install». On a phone in another language the buttons say the same: scan, then install. If it says the app is blocked, press «More details» / «Докладніше» / «Подробнее» → «Install anyway» / «Усе одно встановити» / «Всё равно установить».
+
 ## Тиждень 1 і тиждень 2 переплутані
 keys: перепутал недели, переплутав тижні, не та неделя, не той тиждень, неделя 2 вместо 1, тиждень 2 замість 1, чисельник, знаменник, числитель, знаменатель, wrong week, semana equivocada
-Week 1 is used in odd calendar (ISO) weeks and Week 2 in even ones, on both phones. If your school counts the other way, swap the timetables of Week 1 and Week 2 in the builder (step 4) and create the widget again. After New Year the order can shift once, because some years have 53 weeks.
+Choose which week is now. Builder step 1: «Який тиждень іде зараз?» / «Какая неделя идёт сейчас?» / «Which week is it now?». iPhone: StudentPlanner → «Розклад» → «🔁 Зараз іде: Тиждень 1» / «🔁 Сейчас идёт: Неделя 1» (scripts from 16.12.2026). Android: «Дизайн» → «📅 Навчальний рік» → «Зараз іде» / «Сейчас идёт» (app 1.4.67+). The weeks then alternate without a break, also after New Year. Older scripts and apps repeat Week 1 once after New Year 2027: update them.
 
 ## Розклад щотижня різний
 keys: каждую неделю разное, щотижня різний, меняется каждую неделю, змінюється щотижня, плавающий, плаваючий, три недели, три тижні, 3 недели, changes every week
@@ -357,7 +365,7 @@ Only one timetable or two alternating weeks (Week 1 and Week 2) are possible. Ot
 
 ## Віджет показує вихідний, хоча є уроки
 keys: показывает выходной, показує вихідний, нет уроков, немає уроків, сегодня занятий нет, сьогодні занять немає, day off, пустой день, порожній день, не показывает уроки
-Check three things: the day is chosen as a study day (builder step 1), the date is not marked as a day off in the date exceptions, and, with alternating weeks, that this week's timetable (Week 1 or Week 2) has lessons on that day.
+Check four things: the day is chosen as a study day (builder step 1), the date is not marked as a day off in the date exceptions, the date is not inside added holidays, and, with alternating weeks, that this week's timetable (Week 1 or Week 2) has lessons on that day.
 
 ## Що таке «вікно» у віджеті
 keys: окно, вікно, вільне вікно, свободное окно, free window, пустой урок, порожній урок, нет урока, немає уроку, перерыв между, ventana

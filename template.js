@@ -33,6 +33,22 @@ const EMBEDDED_PRESET_JSON = JSON.stringify(EMBEDDED_PRESET);
 const APP_VERSION = "3.0.0";
 const SCHEMA_VERSION = 3;
 const WEEK_STARTS_ON = 1; // Monday
+// Week 1 and Week 2 alternate without a break, counted from a Monday that starts
+// a Week 1. This one keeps the weeks as the odd and even calendar weeks of 2026;
+// counting calendar weeks would give Week 1 twice in a row after 53-week years.
+const DEFAULT_WEEK_ANCHOR = "2025-12-29";
+const MAX_VACATIONS = 20;
+const MAX_VACATION_DAYS = 200;
+const MAX_VACATION_NAME = 40;
+
+// Ukrainian and Russian: 1 день, 2 дні, 5 днів, 21 день.
+function slavicPlural(n, one, few, many) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
 
 const STATE_FILENAME = (EMBEDDED_PRESET && EMBEDDED_PRESET.presetId)
   ? `student-planner-${EMBEDDED_PRESET.presetId}.json`
@@ -513,6 +529,23 @@ const I18N = {
     classesFinished: "Заняття завершено",
     freeDayTitle: "Вільний день",
     freeDaySubtitle: "Сьогодні занять за розкладом немає",
+    badgeVacation: "КАНІКУЛИ",
+    vacationDefault: "Канікули",
+    vacationDaysLeft: n => `ще ${n} ${slavicPlural(n, "день", "дні", "днів")}`,
+    vacationLastDay: "останній день канікул",
+    vacationLength: n => `${n} ${slavicPlural(n, "день", "дні", "днів")}`,
+    daysShort: "дн.",
+    vacationsTitle: "Канікули",
+    addVacation: "Додати канікули",
+    vacationsDesc: "Дні без уроків: віджет рахує, скільки лишилось",
+    vacationPickHint: "Спершу обери перший день канікул, потім останній.",
+    vacationNext: "Далі",
+    vacationNamePlaceholder: "Назва, напр. Зимові канікули",
+    vacationTooLong: n => `Канікули можуть тривати до ${n} днів.`,
+    vacationsFull: n => `Можна додати до ${n} періодів канікул.`,
+    currentWeek: n => `Зараз іде: Тиждень ${n}`,
+    currentWeekHint: "Торкнись, якщо тижні переплутались",
+    weekNumberLabel: n => `Тиждень ${n}`,
     nextDayPrefix: d => `Далі: ${d}`,
     todayPrefix: d => `Сьогодні: ${d}`,
     startsAt: t => `Початок о ${t}`,
@@ -946,6 +979,23 @@ const I18N = {
     classesFinished: "Занятия завершены",
     freeDayTitle: "Свободный день",
     freeDaySubtitle: "Сегодня занятий по расписанию нет",
+    badgeVacation: "КАНИКУЛЫ",
+    vacationDefault: "Каникулы",
+    vacationDaysLeft: n => `ещё ${n} ${slavicPlural(n, "день", "дня", "дней")}`,
+    vacationLastDay: "последний день каникул",
+    vacationLength: n => `${n} ${slavicPlural(n, "день", "дня", "дней")}`,
+    daysShort: "дн.",
+    vacationsTitle: "Каникулы",
+    addVacation: "Добавить каникулы",
+    vacationsDesc: "Дни без уроков: виджет считает, сколько осталось",
+    vacationPickHint: "Сначала выбери первый день каникул, потом последний.",
+    vacationNext: "Далее",
+    vacationNamePlaceholder: "Название, напр. Зимние каникулы",
+    vacationTooLong: n => `Каникулы могут длиться до ${n} дней.`,
+    vacationsFull: n => `Можно добавить до ${n} периодов каникул.`,
+    currentWeek: n => `Сейчас идёт: Неделя ${n}`,
+    currentWeekHint: "Нажми, если недели перепутались",
+    weekNumberLabel: n => `Неделя ${n}`,
     nextDayPrefix: d => `Далее: ${d}`,
     todayPrefix: d => `Сегодня: ${d}`,
     startsAt: t => `Начало в ${t}`,
@@ -1377,6 +1427,23 @@ const I18N = {
     classesFinished: "Classes finished",
     freeDayTitle: "Free day",
     freeDaySubtitle: "No classes scheduled today",
+    badgeVacation: "HOLIDAYS",
+    vacationDefault: "Holidays",
+    vacationDaysLeft: n => `${n} ${n === 1 ? "day" : "days"} left`,
+    vacationLastDay: "last day of the holidays",
+    vacationLength: n => `${n} ${n === 1 ? "day" : "days"}`,
+    daysShort: "d",
+    vacationsTitle: "Holidays",
+    addVacation: "Add holidays",
+    vacationsDesc: "Days without classes; the widget counts down",
+    vacationPickHint: "Pick the first day of the holidays, then the last one.",
+    vacationNext: "Next",
+    vacationNamePlaceholder: "Name, e.g. Winter holidays",
+    vacationTooLong: n => `Holidays can last up to ${n} days.`,
+    vacationsFull: n => `You can add up to ${n} holiday periods.`,
+    currentWeek: n => `This week: Week ${n}`,
+    currentWeekHint: "Tap if the weeks are mixed up",
+    weekNumberLabel: n => `Week ${n}`,
     nextDayPrefix: d => `Next: ${d}`,
     todayPrefix: d => `Today: ${d}`,
     startsAt: t => `Starts at ${t}`,
@@ -1808,6 +1875,23 @@ const I18N = {
     classesFinished: "Clases terminadas",
     freeDayTitle: "Día libre",
     freeDaySubtitle: "Hoy no hay clases programadas",
+    badgeVacation: "VACACIONES",
+    vacationDefault: "Vacaciones",
+    vacationDaysLeft: n => (n === 1 ? "queda 1 día" : `quedan ${n} días`),
+    vacationLastDay: "último día de vacaciones",
+    vacationLength: n => `${n} ${n === 1 ? "día" : "días"}`,
+    daysShort: "d",
+    vacationsTitle: "Vacaciones",
+    addVacation: "Añadir vacaciones",
+    vacationsDesc: "Días sin clases; el widget hace la cuenta atrás",
+    vacationPickHint: "Elige el primer día de vacaciones y luego el último.",
+    vacationNext: "Siguiente",
+    vacationNamePlaceholder: "Nombre, p. ej. Vacaciones de invierno",
+    vacationTooLong: n => `Las vacaciones pueden durar hasta ${n} días.`,
+    vacationsFull: n => `Puedes añadir hasta ${n} periodos de vacaciones.`,
+    currentWeek: n => `Esta semana: Semana ${n}`,
+    currentWeekHint: "Toca si las semanas están cambiadas",
+    weekNumberLabel: n => `Semana ${n}`,
     nextDayPrefix: d => `Siguiente: ${d}`,
     todayPrefix: d => `Hoy: ${d}`,
     startsAt: t => `Empieza a las ${t}`,
@@ -2598,6 +2682,8 @@ function createEmptyStore(todayISO, lang = "uk") {
       timetable: { "1": [], "2": [], "3": [], "4": [], "5": [] },
       timetableB: {},
       alternatingWeeks: false,
+      weekAnchor: "",
+      vacations: [],
       overrides: {}
     },
     tasks: [],
@@ -2778,6 +2864,8 @@ function validateAndSanitizeStore(raw, todayISO) {
       }
     }
     base.schedule.alternatingWeeks = Boolean(raw.schedule.alternatingWeeks);
+    base.schedule.weekAnchor = normalizeWeekAnchorISO(raw.schedule.weekAnchor);
+    base.schedule.vacations = sanitizeVacations(raw.schedule.vacations);
     if (raw.schedule.overrides && typeof raw.schedule.overrides === "object") {
       base.schedule.overrides = {};
       for (const [iso, ov] of Object.entries(raw.schedule.overrides)) {
@@ -3010,10 +3098,85 @@ function getSubjectById(store, subjId) {
   return store.schedule.subjects.find(s => s.id === subjId) || null;
 }
 
+// Days since 1970-01-01 for a valid YYYY-MM-DD between 2000 and 2100, else null.
+function isoDayNumber(iso) {
+  if (typeof iso !== "string") return null;
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (y < 2000 || y > 2100) return null;
+  const ms = Date.UTC(y, mo - 1, d);
+  const back = new Date(ms);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null;
+  return Math.round(ms / 86400000);
+}
+
+function isoFromDayNumber(n) {
+  return new Date(n * 86400000).toISOString().slice(0, 10);
+}
+
+// 1970-01-01 was a Thursday, so (n + 3) % 7 is 0 on Mondays.
+function mondayDayNumber(n) {
+  return n - (((n + 3) % 7) + 7) % 7;
+}
+
+function normalizeWeekAnchorISO(value) {
+  const n = isoDayNumber(value);
+  return n === null ? "" : isoFromDayNumber(mondayDayNumber(n));
+}
+
+function sanitizeVacations(list) {
+  if (!Array.isArray(list)) return [];
+  const result = [];
+  for (const item of list) {
+    if (result.length >= MAX_VACATIONS) break;
+    if (!item || typeof item !== "object") continue;
+    const from = isoDayNumber(item.from);
+    const to = isoDayNumber(item.to);
+    if (from === null || to === null || to < from || to - from + 1 > MAX_VACATION_DAYS) continue;
+    const name = typeof item.name === "string" ? item.name.replace(/\s+/g, " ").trim().slice(0, MAX_VACATION_NAME) : "";
+    result.push({ from: item.from, to: item.to, name });
+  }
+  return result.sort((a, b) => a.from.localeCompare(b.from));
+}
+
+// The holiday that contains the date (a Date or YYYY-MM-DD), or null.
+function vacationOn(store, date) {
+  const iso = typeof date === "string" ? date : toISODate(date);
+  for (const vac of store.schedule.vacations || []) {
+    if (vac.from <= iso && iso <= vac.to) return vac;
+  }
+  return null;
+}
+
+function hasOverrideLessons(ov) {
+  return Boolean(ov && ov.slots && Object.values(ov.slots).some(s => s && !s.cancelled && (s.subject || s.subjectId)));
+}
+
+// 0 in Week 1, 1 in Week 2.
+function weekParity(store, date) {
+  const anchor = isoDayNumber(store.schedule.weekAnchor) ?? isoDayNumber(DEFAULT_WEEK_ANCHOR);
+  const day = isoDayNumber(toISODate(date));
+  if (day === null || anchor === null) return 0;
+  const index = Math.floor((day - mondayDayNumber(anchor)) / 7);
+  return ((index % 2) + 2) % 2;
+}
+
+function setCurrentWeek(store, now, weekNumber) {
+  const today = isoDayNumber(toISODate(now));
+  if (today === null) return;
+  const monday = mondayDayNumber(today);
+  store.schedule.weekAnchor = isoFromDayNumber(weekNumber === 2 ? monday - 7 : monday);
+}
+
 function isDateSchoolDay(store, dateObj) {
   const iso = toISODate(dateObj);
   const ov = store.schedule.overrides[iso];
   if (ov && ov.isDayOff) return false;
+  // A lesson added for one date still happens during the holidays.
+  if (vacationOn(store, iso)) return hasOverrideLessons(ov);
   const dow = dateObj.getDay();
   const isBaseActive = store.schedule.activeDays.includes(dow);
   if (!isBaseActive && ov && ov.slots && Object.keys(ov.slots).length > 0) {
@@ -3027,17 +3190,18 @@ function getResolvedDaySchedule(store, targetDate) {
   const dow = targetDate.getDay();
   const ov = store.schedule.overrides[iso];
 
+  const vacation = vacationOn(store, iso);
   if (!isDateSchoolDay(store, targetDate)) {
-    return { isFreeDay: true, lessons: [], breaks: [] };
+    return { isFreeDay: true, lessons: [], breaks: [], vacation };
   }
 
   const useWeekB = Boolean(
     store.schedule.alternatingWeeks &&
     store.schedule.timetableB &&
-    getWeekNumber(targetDate) % 2 === 0
+    weekParity(store, targetDate) === 1
   );
   const activeTimetable = useWeekB ? store.schedule.timetableB : store.schedule.timetable;
-  const dayPlan = activeTimetable[String(dow)] || [];
+  const dayPlan = vacation ? [] : (activeTimetable[String(dow)] || []);
   const defaultRoom = store.profile.defaultRoom || "";
   const lessons = [];
 
@@ -3080,18 +3244,21 @@ function getResolvedDaySchedule(store, targetDate) {
   return {
     isFreeDay: lessons.length === 0,
     lessons,
-    breaks
+    breaks,
+    vacation
   };
 }
 
 function findNextSchoolDate(store, startDate, includeStartDate = false) {
   const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
   if (!includeStartDate) cursor.setDate(cursor.getDate() + 1);
-  for (let guard = 0; guard < 30; guard++) {
+  // Holiday days do not use up the 30 ordinary days looked at.
+  for (let guard = 0, ordinary = 0; guard < 400 && ordinary < 30; guard++) {
     const resolved = getResolvedDaySchedule(store, cursor);
     if (!resolved.isFreeDay && resolved.lessons.length > 0) {
       return { date: cursor, resolved };
     }
+    if (!resolved.vacation) ordinary++;
     cursor.setDate(cursor.getDate() + 1);
   }
   return { date: cursor, resolved: { isFreeDay: true, lessons: [], breaks: [] } };
@@ -3113,11 +3280,13 @@ function getDateByNavigationOffset(store, now, offset) {
 function evaluateScheduleState(store, now, targetDate, isViewingToday) {
   const resolved = getResolvedDaySchedule(store, targetDate);
   const { lessons, breaks, isFreeDay } = resolved;
+  const vacation = resolved.vacation || null;
 
   if (!isViewingToday) {
     if (isFreeDay || lessons.length === 0) {
       return {
         mode: "day_off",
+        vacation,
         lesson: null,
         nextLesson: null,
         activeBreak: null,
@@ -3142,6 +3311,7 @@ function evaluateScheduleState(store, now, targetDate, isViewingToday) {
   if (isFreeDay || lessons.length === 0) {
     return {
       mode: "day_off",
+      vacation,
       lesson: null,
       nextLesson: null,
       activeBreak: null,
@@ -3221,6 +3391,17 @@ function shouldUseNightMode(store, now, state, isViewingToday) {
   if (!isViewingToday) return false;
   const hr = now.getHours();
   const morningEnd = store.settings.morningEndHour ?? 7;
+
+  if (state.vacation) {
+    // Holidays: only the last evening previews the first school day.
+    if (hr < morningEnd) return false;
+    const evening = store.settings.nightModeTrigger === "fixed_hour"
+      ? hr >= (store.settings.nightStartHour ?? 21)
+      : hr >= 20;
+    if (!evening) return false;
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    return toISODate(findNextSchoolDate(store, now, false).date) === toISODate(tomorrow);
+  }
 
   if (hr < morningEnd) return true;
 
@@ -3428,7 +3609,7 @@ function shouldShowWeekendRecap(store, now) {
   if (mode === "off") return false;
   if (mode === "always") return true;
   const dow = now.getDay();
-  return dow === 0 || dow === 6;
+  return (dow === 0 || dow === 6) && !vacationOn(store, now);
 }
 
 function computeWeekStats(store, now) {
@@ -4156,7 +4337,7 @@ function getStatusBadgeInfo(state, targetDate, isViewingToday, lang, use12h, C) 
     return {
       hex: C.nightHex,
       color: C.night,
-      text: t(lang, "badgeDayOff"),
+      text: t(lang, state.vacation ? "badgeVacation" : "badgeDayOff"),
       hasTimer: false
     };
   }
@@ -4255,6 +4436,37 @@ function getDisplayContext(store, now, targetDate, state, isNight) {
     dayFull: I18N[lang].weekdaysFull[date.getDay()],
     dayShort: I18N[lang].weekdaysShort[date.getDay()]
   };
+}
+
+function vacationEmoji(vac) {
+  const month = Number(String(vac.from).slice(5, 7));
+  if (month === 12 || month <= 2) return "🎄";
+  if (month <= 5) return "🌷";
+  if (month <= 8) return "☀️";
+  return "🍂";
+}
+
+function vacationTitle(vac, lang) {
+  return `${vacationEmoji(vac)} ${vac.name || t(lang, "vacationDefault")}`;
+}
+
+function freeDayTitleFor(state, lang) {
+  return state && state.vacation ? vacationTitle(state.vacation, lang) : t(lang, "freeDayTitle");
+}
+
+// Days of the holiday left (today included) and the part already behind.
+function vacationProgress(vac, now) {
+  const today = isoDayNumber(toISODate(now));
+  const from = isoDayNumber(vac.from);
+  const to = isoDayNumber(vac.to);
+  const total = Math.max(1, to - from + 1);
+  const left = Math.max(1, Math.min(total, to - today + 1));
+  return { left, total, ratio: (total - left) / total };
+}
+
+function vacationCountdown(vac, now, lang) {
+  const { left } = vacationProgress(vac, now);
+  return left <= 1 ? t(lang, "vacationLastDay") : t(lang, "vacationDaysLeft", left);
 }
 
 function getLessonColor(lesson, C) {
@@ -4495,7 +4707,7 @@ function addTimelineCard(parent, C, lang, lessons, breaks, state, isNight, isVie
   card.addSpacer(visible.length >= 8 ? 2 : (opts.gap || 4));
 
   if (!lessons.length) {
-    const empty = card.addText(t(lang, "freeDayTitle"));
+    const empty = card.addText(freeDayTitleFor(state, lang));
     empty.font = Font.semiboldSystemFont(opts.rowSize || 9);
     empty.textColor = C.textMuted;
     empty.lineLimit = 1;
@@ -4624,9 +4836,13 @@ function addNextDayCard(parent, C, lang, store, fromDate, use12h, opts = {}) {
   head.centerAlignContent();
   addSymbol(head, ["calendar"], opts.headSize || 8.5, C.night, "bold");
   head.addSpacer(3);
-  const title = head.addText(
-    `${I18N[lang].weekdaysShort[info.date.getDay()]}${first ? ` · ${formatTimeDisplay(first.start, use12h)}` : ""}`
-  );
+  // After holidays the next lessons can be weeks away: then the date is shown too.
+  const daysAway = Math.round((new Date(info.date.getFullYear(), info.date.getMonth(), info.date.getDate()) -
+    new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate())) / 86400000);
+  const dayLabel = daysAway > 6
+    ? `${I18N[lang].weekdaysShort[info.date.getDay()]} ${formatDayMonth(toISODate(info.date), lang)}`
+    : I18N[lang].weekdaysShort[info.date.getDay()];
+  const title = head.addText(`${dayLabel}${first ? ` · ${formatTimeDisplay(first.start, use12h)}` : ""}`);
   title.font = Font.boldSystemFont(opts.headSize || 8.5);
   title.textColor = C.night;
   title.lineLimit = 1;
@@ -5364,7 +5580,7 @@ function buildLockScreenData(store, now, state, isNight, settings, lang, use12h)
           : `${formatTimeDisplay(lesson.start, use12h)}–${formatTimeDisplay(lesson.end, use12h)}`));
     nextLesson = `${lesson.subject} · ${timeText}`;
   } else {
-    nextLesson = state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished");
+    nextLesson = state.mode === "day_off" ? freeDayTitleFor(state, lang) : t(lang, "classesFinished");
   }
 
   let timer = "";
@@ -5597,7 +5813,7 @@ function renderLockScreenWidget(store, now, state, isNight, family, C) {
     return w;
   }
 
-  const title = card.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+  const title = card.addText(state.mode === "day_off" ? freeDayTitleFor(state, lang) : t(lang, "classesFinished"));
   title.font = Font.boldSystemFont(14);
   title.textColor = white;
   title.lineLimit = 1;
@@ -5666,12 +5882,12 @@ function addHeroBlock(parent, family, C, ctx) {
     if (!subParts.length) subParts.push(formatShortDate(display.date, lang));
   } else {
     const next = display.lessons[0] || null;
-    subParts.push(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
+    subParts.push(next ? `${display.dayShort} · ${next.subject}` : (state.vacation ? vacationCountdown(state.vacation, now, lang) : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle"))));
   }
   const subText = subParts.join(" · ");
   const subjectText = activeLesson
     ? activeLesson.subject
-    : (state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+    : (state.mode === "day_off" ? freeDayTitleFor(state, lang) : t(lang, "classesFinished"));
 
   if (mode === "minimal_text") {
     const box = parent.addStack();
@@ -5819,14 +6035,14 @@ function addHeroBlock(parent, family, C, ctx) {
     return hero;
   }
 
-  const title = heroInfo.addText(state.mode === "day_off" ? t(lang, "freeDayTitle") : t(lang, "classesFinished"));
+  const title = heroInfo.addText(state.mode === "day_off" ? freeDayTitleFor(state, lang) : t(lang, "classesFinished"));
   title.font = Font.boldSystemFont(hcfg.title);
   title.textColor = C.night;
   title.lineLimit = 1;
   heroInfo.addSpacer(hcfg.gap);
 
   const next = display.lessons[0] || null;
-  const main = heroInfo.addText(next ? `${display.dayShort} · ${next.subject}` : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle")));
+  const main = heroInfo.addText(next ? `${display.dayShort} · ${next.subject}` : (state.vacation ? vacationCountdown(state.vacation, now, lang) : (tasks[0] ? tasks[0].title : t(lang, "freeDaySubtitle"))));
   main.font = Font.boldSystemFont(hcfg.subject);
   main.textColor = C.textPrimary;
   main.lineLimit = family === "small" ? 2 : 1;
@@ -5839,9 +6055,11 @@ function addHeroBlock(parent, family, C, ctx) {
   hint.lineLimit = 1;
 
   hero.addSpacer(hcfg.heroGap);
-  const ring = hero.addImage(drawRing(hcfg.ring, stats.goalRate, C.accent, C.trackBg, {
-    label: `${stats.doneThisWeek.length}`,
-    sublabel: `/${stats.taskGoal}`,
+  // On holidays the ring counts the days left.
+  const vacRing = state.vacation ? vacationProgress(state.vacation, now) : null;
+  const ring = hero.addImage(drawRing(hcfg.ring, vacRing ? vacRing.ratio : stats.goalRate, C.accent, C.trackBg, {
+    label: vacRing ? `${vacRing.left}` : `${stats.doneThisWeek.length}`,
+    sublabel: vacRing ? t(lang, "daysShort") : `/${stats.taskGoal}`,
     labelColor: C.textPrimary,
     subLabelColor: C.textMuted,
     thickness: hcfg.ringThickness,
@@ -7375,6 +7593,121 @@ async function openScheduleSection(store) {
           }
         } else {
           await editDayTimetableModal(store, dow, lang);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(r);
+    }
+
+    if (store.schedule.alternatingWeeks) {
+      const currentWeek = weekParity(store, new Date()) + 1;
+      const weekRow = new UITableRow();
+      weekRow.height = 46;
+      weekRow.dismissOnSelect = false;
+      const wc = weekRow.addText(`🔁 ${t(lang, "currentWeek", currentWeek)}`, t(lang, "currentWeekHint"));
+      wc.titleFont = Font.semiboldSystemFont(14);
+      wc.subtitleFont = Font.regularSystemFont(11.5);
+      wc.subtitleColor = Color.gray();
+      weekRow.onSelect = async () => {
+        const al = new Alert();
+        al.title = t(lang, "currentWeek", currentWeek);
+        al.addAction(t(lang, "weekNumberLabel", 1));
+        al.addAction(t(lang, "weekNumberLabel", 2));
+        al.addCancelAction(t(lang, "cancel"));
+        const choice = await al.presentSheet();
+        if (choice === 0 || choice === 1) {
+          setCurrentWeek(store, new Date(), choice + 1);
+          saveStore(store);
+          render();
+          table.reload();
+        }
+      };
+      table.addRow(weekRow);
+    }
+
+    const vacHeader = new UITableRow();
+    vacHeader.height = 32;
+    vacHeader.backgroundColor = new Color("#1C1C1E");
+    const vhc = vacHeader.addText(`  ${t(lang, "vacationsTitle").toUpperCase()}`);
+    vhc.titleFont = Font.boldSystemFont(11);
+    vhc.titleColor = Color.gray();
+    table.addRow(vacHeader);
+
+    const addVacRow = new UITableRow();
+    addVacRow.height = 46;
+    addVacRow.dismissOnSelect = false;
+    const avc = addVacRow.addText(`+ ${t(lang, "addVacation")}`, t(lang, "vacationsDesc"));
+    avc.titleFont = Font.boldSystemFont(14);
+    avc.titleColor = new Color("#30D158");
+    avc.subtitleFont = Font.regularSystemFont(11);
+    avc.subtitleColor = Color.gray();
+    addVacRow.onSelect = async () => {
+      const vacations = store.schedule.vacations || [];
+      if (vacations.length >= MAX_VACATIONS) {
+        const full = new Alert();
+        full.title = t(lang, "vacationsTitle");
+        full.message = t(lang, "vacationsFull", MAX_VACATIONS);
+        full.addAction("OK");
+        await full.presentAlert();
+        return;
+      }
+      const intro = new Alert();
+      intro.title = t(lang, "addVacation");
+      intro.message = t(lang, "vacationPickHint");
+      intro.addAction(t(lang, "vacationNext"));
+      intro.addCancelAction(t(lang, "cancel"));
+      if ((await intro.presentAlert()) !== 0) return;
+      let first;
+      let last;
+      try {
+        first = await new DatePicker().pickDate();
+        const lastPicker = new DatePicker();
+        lastPicker.initialDate = first;
+        lastPicker.minimumDate = first;
+        last = await lastPicker.pickDate();
+      } catch (e) { return; }
+      if (!first || !last) return;
+      const from = toISODate(first);
+      const to = toISODate(last);
+      const span = isoDayNumber(to) - isoDayNumber(from) + 1;
+      if (!(span >= 1 && span <= MAX_VACATION_DAYS)) {
+        const tooLong = new Alert();
+        tooLong.title = t(lang, "vacationsTitle");
+        tooLong.message = t(lang, "vacationTooLong", MAX_VACATION_DAYS);
+        tooLong.addAction("OK");
+        await tooLong.presentAlert();
+        return;
+      }
+      const name = await promptTextInput(t(lang, "vacationsTitle"),
+        `${formatDayMonth(from, lang)} – ${formatDayMonth(to, lang)} · ${t(lang, "vacationLength", span)}`,
+        t(lang, "vacationNamePlaceholder"), "", lang);
+      if (name === null) return;
+      store.schedule.vacations = sanitizeVacations([...vacations, { from, to, name }]);
+      saveStore(store);
+      render();
+      table.reload();
+    };
+    table.addRow(addVacRow);
+
+    for (const vac of store.schedule.vacations || []) {
+      const r = new UITableRow();
+      r.height = 44;
+      r.dismissOnSelect = false;
+      const length = isoDayNumber(vac.to) - isoDayNumber(vac.from) + 1;
+      const c = r.addText(vacationTitle(vac, lang),
+        `${formatDayMonth(vac.from, lang)} – ${formatDayMonth(vac.to, lang)} · ${t(lang, "vacationLength", length)}`);
+      c.titleFont = Font.semiboldSystemFont(13.5);
+      c.subtitleFont = Font.regularSystemFont(11.5);
+      c.subtitleColor = new Color("#30D158");
+      r.onSelect = async () => {
+        const al = new Alert();
+        al.title = vacationTitle(vac, lang);
+        al.addDestructiveAction(t(lang, "delete"));
+        al.addCancelAction(t(lang, "cancel"));
+        if ((await al.presentSheet()) === 0) {
+          store.schedule.vacations = (store.schedule.vacations || []).filter(item => item !== vac);
+          saveStore(store);
           render();
           table.reload();
         }

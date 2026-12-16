@@ -11,6 +11,7 @@
   <script src="/js/devtools-core.js"></script>
   <!-- Applies saved appearance settings before <body> renders (no flash). -->
   <script src="/js/appearance-core.js"></script>
+  <script src="/js/schoolyear-core.js"></script>
 </head>
 <body>
   <div class="app">
@@ -26,7 +27,7 @@
         <div class="topbar-actions">
           <button class="gear-btn" id="devToolsBtn" type="button" aria-label="Dev tools" hidden>🛠</button>
           <button class="gear-btn" id="appearanceBtn" type="button" aria-label="Appearance">⚙️</button>
-          <div class="lang-switch" id="langSwitch" role="group" aria-label="Language">
+          <div class="lang-switch" id="langSwitch" role="group" aria-label="Language" data-i18n-aria="langLabel">
             <button class="lang-btn" data-lang="uk" type="button" title="Українська">🇺🇦</button>
             <button class="lang-btn" data-lang="ru" type="button" title="Русский">🇷🇺</button>
             <button class="lang-btn" data-lang="en" type="button" title="English">🇬🇧</button>
@@ -37,7 +38,7 @@
       <div class="progress" id="progress">
         <span class="done"></span><span></span><span></span><span></span><span></span>
       </div>
-      <div class="step-pills" id="stepPills" aria-label="Wizard steps"></div>
+      <div class="step-pills" id="stepPills" aria-label="Steps" data-i18n-aria="stepsLabel"></div>
       <div class="platform-picker" id="platformPicker">
         <button class="btn secondary" type="button" data-platform="ios">🍎 iPhone (Scriptable)</button>
         <button class="btn secondary" type="button" data-platform="android">🤖 Android (APK)</button>
@@ -50,6 +51,13 @@
 
     <main id="main">
       <section class="step active" data-step="1">
+        <div class="draft-banner hidden" id="draftBanner" role="status">
+          <p id="draftText"></p>
+          <div class="draft-actions">
+            <button class="btn primary" type="button" id="draftResume"></button>
+            <button class="btn ghost" type="button" id="draftDiscard"></button>
+          </div>
+        </div>
         <h1 data-i18n="step1Title">Let's start with your class</h1>
         <p class="lead" data-i18n="step1Sub">Tell us the group name and which days you study.</p>
 
@@ -100,6 +108,21 @@
             </label>
           </div>
           <p class="hint" id="weekModeHint" data-i18n="weekModeSame"></p>
+          <div class="current-week hidden" id="currentWeekRow">
+            <p class="hint" data-i18n="currentWeekLabel">Which week is it now?</p>
+            <div class="segmented" id="currentWeekPicker"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 data-i18n="vacationsTitle">Holidays (optional)</h2>
+              <p class="hint" data-i18n="vacationsHint">On these days the widget shows no lessons and counts down the days left.</p>
+            </div>
+          </div>
+          <div class="vacation-list" id="vacationList"></div>
+          <button class="btn secondary block" id="addVacationBtn" type="button" data-i18n="addVacation">+ Add holidays</button>
         </div>
       </section>
 

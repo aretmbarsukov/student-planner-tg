@@ -4,6 +4,7 @@ const { MAX_LESSONS_PER_DAY, MAX_EXAMS, MAX_GRADES, LANGS } = require("../config
 const { boundedString } = require("../utils/strings");
 const { detectLang } = require("../i18n");
 const helpers = require("./helpers");
+const { normalizeVacations, normalizeWeekAnchor } = require("./calendar");
 const {
   SUBJECT_COLORS, normalizeWord, registerDay, toDayNumber, parseTime, toMinutes,
   minutesToHHMM, normalizeColor, looksLikeFree, makeSubjectId, createSubjectRegistry,
@@ -272,6 +273,9 @@ function normalizeConfig(raw, lang) {
     hasWeekB
   );
 
+  const vacations = normalizeVacations(pickFirst(scheduleSource.vacations, source.vacations));
+  const weekAnchor = normalizeWeekAnchor(pickFirst(scheduleSource.weekAnchor, source.weekAnchor));
+
   const requestedLang = pickFirst(lang, source.settings && source.settings.language);
   const outputLang = LANGS.includes(requestedLang) ? requestedLang : detectLang(requestedLang);
 
@@ -367,6 +371,8 @@ function normalizeConfig(raw, lang) {
       timetable: weekA,
       timetableB: weekB,
       alternatingWeeks,
+      ...(weekAnchor ? { weekAnchor } : {}),
+      vacations,
       overrides: {}
     },
     tasks: [],

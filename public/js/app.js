@@ -2,6 +2,8 @@
 import { T } from "./i18n.js";
 import { initAppearance } from "./appearance.js";
 import { initDevTools } from "./devtools.js";
+import { createDraftStore } from "./draft.js";
+import { makeDraft, hasContent } from "./draft-core.js";
 import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS, GRADE_SCALES } from "./constants.js";
 import {
   clampInt, escapeHtml, safeColor, toMinutes, toHHMM,
@@ -67,6 +69,10 @@ const state = {
   duration: 45,
   breakMin: 10,
   extraBreaks: [],
+  // Holiday rows as typed: { from, to, name }, checked when leaving step 1.
+  vacations: [],
+  // 1 or 2 once the person picks the current week; 0 keeps the default rhythm.
+  currentWeek: 0,
   subjects: [],
   subjectSeq: 0,
   colorCursor: 0,
@@ -89,6 +95,10 @@ const el = {
   countArea: document.getElementById("countArea"),
   sameWeeks: document.getElementById("sameWeeks"),
   weekModeHint: document.getElementById("weekModeHint"),
+  currentWeekRow: document.getElementById("currentWeekRow"),
+  currentWeekPicker: document.getElementById("currentWeekPicker"),
+  vacationList: document.getElementById("vacationList"),
+  addVacationBtn: document.getElementById("addVacationBtn"),
   startInput: document.getElementById("startInput"),
   durationInput: document.getElementById("durationInput"),
   breakInput: document.getElementById("breakInput"),
@@ -106,8 +116,14 @@ const el = {
   sheetTitle: document.getElementById("sheetTitle"),
   sheetList: document.getElementById("sheetList"),
   sheetCancel: document.getElementById("sheetCancel"),
-  submittingOverlay: document.getElementById("submittingOverlay")
+  submittingOverlay: document.getElementById("submittingOverlay"),
+  draftBanner: document.getElementById("draftBanner"),
+  draftText: document.getElementById("draftText"),
+  draftResume: document.getElementById("draftResume"),
+  draftDiscard: document.getElementById("draftDiscard")
 };
+
+const schoolYear = window.SPSchoolYear;
 
 function tr(key, ...args) {
   const dict = T[state.lang] || T.en;
@@ -165,12 +181,67 @@ function applyTranslations() {
   document.querySelectorAll("[data-i18n-ph]").forEach(node => {
     node.placeholder = tr(node.dataset.i18nPh);
   });
+  document.querySelectorAll("[data-i18n-aria]").forEach(node => {
+    node.setAttribute("aria-label", tr(node.dataset.i18nAria));
+  });
   updateLangSwitch();
   updateWeekModeHint();
 }
 
 function updateWeekModeHint() {
   el.weekModeHint.textContent = state.sameWeeks ? tr("weekModeSame") : tr("weekModeAlt");
+}
+
+function todayISO() {
+  return schoolYear.localISO(new Date());
+}
+
+function currentWeekNumber() {
+  return state.currentWeek === 1 || state.currentWeek === 2
+    ? state.currentWeek
+    : schoolYear.weekNumberOn("", todayISO());
+}
+
+function renderCurrentWeek() {
+  el.currentWeekRow.classList.toggle("hidden", state.sameWeeks);
+  if (state.sameWeeks) return;
+  const week = currentWeekNumber();
+  el.currentWeekPicker.innerHTML = [1, 2].map(n => `
+    <button type="button" data-current-week="${n}" class="${n === week ? "active" : ""}">${escapeHtml(tr(n === 1 ? "week1" : "week2"))}</button>`).join("");
+}
+
+function renderVacations(invalidIndex = -1) {
+  el.addVacationBtn.disabled = state.vacations.length >= schoolYear.MAX_VACATIONS;
+  if (!state.vacations.length) {
+    el.vacationList.innerHTML = `<p class="hint">${escapeHtml(tr("noVacations"))}</p>`;
+    return;
+  }
+  el.vacationList.innerHTML = state.vacations.map((item, index) => `
+    <div class="extra-row${index === invalidIndex ? " invalid" : ""}" data-vacation-index="${index}">
+      <div class="extra-fields">
+        <label>
+          <span>${escapeHtml(tr("vacationFrom"))}</span>
+          <input type="date" min="2000-01-01" max="2100-12-31" value="${escapeHtml(item.from || "")}" data-vacation-field="from">
+        </label>
+        <label>
+          <span>${escapeHtml(tr("vacationTo"))}</span>
+          <input type="date" min="${escapeHtml(item.from || "2000-01-01")}" max="2100-12-31" value="${escapeHtml(item.to || "")}" data-vacation-field="to">
+        </label>
+        <label class="span-2">
+          <span>${escapeHtml(tr("vacationName"))}</span>
+          <input type="text" maxlength="${schoolYear.MAX_VACATION_NAME}" autocomplete="off" placeholder="${escapeHtml(tr("vacationNamePh"))}" value="${escapeHtml(item.name || "")}" data-vacation-field="name">
+        </label>
+      </div>
+      <button class="icon-btn" type="button" data-remove-vacation="${index}" aria-label="${escapeHtml(tr("remove"))}">×</button>
+    </div>`).join("");
+}
+
+function vacationProblem(result) {
+  const row = result.index + 1;
+  if (result.error === "tooMany") return tr("vacationErrTooMany", schoolYear.MAX_VACATIONS);
+  if (result.error === "tooLong") return tr("vacationErrTooLong", row, schoolYear.MAX_VACATION_DAYS);
+  if (result.error === "order") return tr("vacationErrOrder", row);
+  return tr("vacationErrDates", row);
 }
 
 function updateProgress() {
@@ -197,6 +268,7 @@ function navLabel() {
 function updateNav() {
   el.backBtn.style.visibility = state.step === 1 ? "hidden" : "visible";
   el.backBtn.disabled = state.submitting;
+  el.backBtn.textContent = tr("back");
   el.nextBtn.disabled = state.submitting;
   el.nextBtn.textContent = navLabel();
   if (el.submittingOverlay) {
@@ -237,6 +309,7 @@ function advance() {
 function goTo(step) {
   if (step !== state.step) haptics.select();
   state.step = Math.min(5, Math.max(1, step));
+  if (state.step > 1) leaveDraftOffer();
   document.querySelectorAll(".step").forEach(section => {
     section.classList.toggle("active", Number(section.dataset.step) === state.step);
   });
@@ -253,6 +326,8 @@ function renderCurrentStep() {
     renderDayChips();
     renderCountArea();
     updateWeekModeHint();
+    renderCurrentWeek();
+    renderVacations();
   } else if (state.step === 2) {
     renderExtraBreaks();
     renderBellPreview();
@@ -628,7 +703,7 @@ function renderSubjects() {
       </div>
       <div class="subject-sub">
         <input class="input" type="url" autocomplete="url" data-subject-field="url" value="${escapeHtml(subject.url || "")}" placeholder="https://… (Zoom / Classroom)">
-        <input class="input" type="text" autocomplete="off" data-subject-field="note" value="${escapeHtml(subject.note || "")}" placeholder="Room note / quick note">
+        <input class="input" type="text" autocomplete="off" data-subject-field="note" value="${escapeHtml(subject.note || "")}" placeholder="${escapeHtml(tr("notePh"))}">
       </div>
     </div>`).join("");
 }
@@ -831,6 +906,12 @@ function validateStep(step) {
       alertUser(tr("invalidCount"));
       return false;
     }
+    const holidays = schoolYear.checkVacations(state.vacations);
+    if (holidays.error) {
+      renderVacations(holidays.index);
+      alertUser(vacationProblem(holidays));
+      return false;
+    }
     return true;
   }
 
@@ -943,6 +1024,8 @@ function buildConfig() {
       timetable: weekObject(1),
       timetableB: state.sameWeeks ? {} : weekObject(2),
       alternatingWeeks: !state.sameWeeks,
+      ...(state.sameWeeks ? {} : { weekAnchor: schoolYear.anchorFor(todayISO(), currentWeekNumber()) }),
+      vacations: schoolYear.vacationsFromConfig(state.vacations),
       overrides: {}
     },
     tasks: [],
@@ -1041,6 +1124,7 @@ async function generateWidget() {
 
     if (data.delivered) {
       haptics.success();
+      markDraftCreated();
       alertUser(state.platform === "android" && !data.apkDelivered
         ? tr("apkUnavailable")
         : tr("success", state.group || "Student Planner"), closeMiniApp);
@@ -1075,7 +1159,7 @@ async function sharePreset() {
   alertUser(tr("presetCopied"));
 }
 
-function applyPreset(config) {
+function applyPreset(config, { silent = false } = {}) {
   const schedule = config && config.schedule;
   if (!schedule || !Array.isArray(schedule.slots) || !schedule.slots.length) throw new Error("Invalid preset");
   state.group = String(config.profile && config.profile.group || "");
@@ -1087,6 +1171,8 @@ function applyPreset(config) {
   state.globalCount = Math.max(1, schedule.slots.length);
   state.dayCounts = Object.fromEntries(DAY_ORDER.map(day => [day, state.globalCount]));
   state.sameWeeks = !schedule.alternatingWeeks;
+  state.vacations = schoolYear.vacationsFromConfig(schedule.vacations);
+  state.currentWeek = schedule.alternatingWeeks ? schoolYear.weekNumberOn(schedule.weekAnchor || "", todayISO()) : 0;
   state.startTime = schedule.slots[0].start || "08:30";
   state.duration = Math.max(20, toMinutes(schedule.slots[0].end) - toMinutes(schedule.slots[0].start));
   const firstGap = schedule.slots[1] ? toMinutes(schedule.slots[1].start) - toMinutes(schedule.slots[0].end) : 10;
@@ -1139,7 +1225,7 @@ function applyPreset(config) {
   applyTranslations();
   renderCurrentStep();
   updateProgress();
-  alertUser(tr("presetImported"));
+  if (!silent) alertUser(tr("presetImported"));
 }
 
 function importPreset() {
@@ -1210,7 +1296,7 @@ async function sendAdminTest(stateName, platform) {
 const MOCK_KEYS = [
   "group", "defaultRoom", "name", "activeDays", "sameCounts", "globalCount", "dayCounts",
   "sameWeeks", "week", "startTime", "duration", "breakMin", "extraBreaks",
-  "subjects", "subjectSeq", "colorCursor", "timetables"
+  "subjects", "subjectSeq", "colorCursor", "timetables", "vacations", "currentWeek"
 ];
 let mockSnapshot = null;
 
@@ -1260,6 +1346,7 @@ el.langSwitch.addEventListener("click", event => {
   applyTranslations();
   appearance.refreshLabels();
   devTools.refreshLabels();
+  renderDraftBanner();
   renderCurrentStep();
   updateProgress();
   updateNav();
@@ -1468,10 +1555,58 @@ el.sameWeeks.addEventListener("change", () => {
   }
   ensureTimetables();
   updateWeekModeHint();
+  renderCurrentWeek();
   if (state.step === 4) {
     renderWeekTabs();
     renderTimetable();
   }
+});
+
+el.currentWeekPicker.addEventListener("click", event => {
+  const button = event.target.closest("[data-current-week]");
+  if (!button) return;
+  haptics.select();
+  state.currentWeek = Number(button.dataset.currentWeek) === 2 ? 2 : 1;
+  renderCurrentWeek();
+});
+
+el.addVacationBtn.addEventListener("click", () => {
+  if (state.vacations.length >= schoolYear.MAX_VACATIONS) return;
+  haptics.tap();
+  state.vacations.push({ from: "", to: "", name: "" });
+  renderVacations();
+  const rows = el.vacationList.querySelectorAll("[data-vacation-index]");
+  const first = rows[rows.length - 1] && rows[rows.length - 1].querySelector('[data-vacation-field="from"]');
+  if (first) first.focus();
+});
+
+function onVacationInput(event) {
+  const field = event.target.dataset && event.target.dataset.vacationField;
+  const row = event.target.closest("[data-vacation-index]");
+  const item = row && state.vacations[Number(row.dataset.vacationIndex)];
+  if (!field || !item) return;
+  item[field] = event.target.value;
+  row.classList.remove("invalid");
+  if (field !== "from") return;
+  // The last day cannot come before the first one: ask for it again instead.
+  const toInput = row.querySelector('[data-vacation-field="to"]');
+  if (!toInput) return;
+  toInput.min = item.from || "2000-01-01";
+  if (item.from && item.to && item.to < item.from) {
+    item.to = "";
+    toInput.value = "";
+  }
+}
+
+el.vacationList.addEventListener("input", onVacationInput);
+el.vacationList.addEventListener("change", onVacationInput);
+
+el.vacationList.addEventListener("click", event => {
+  const button = event.target.closest("[data-remove-vacation]");
+  if (!button) return;
+  haptics.tap();
+  state.vacations.splice(Number(button.dataset.removeVacation), 1);
+  renderVacations();
 });
 
 el.startInput.addEventListener("input", () => {
@@ -1600,6 +1735,192 @@ el.backBtn.addEventListener("click", () => {
 el.nextBtn.addEventListener("click", advance);
 
 // -----------------------------------------------------------------------
+// Draft: the unfinished timetable is kept on this device and in the
+// person's Telegram cloud, so it can be continued later or on another phone.
+// -----------------------------------------------------------------------
+
+function deviceStorage() {
+  try {
+    return window.localStorage;
+  } catch (error) {
+    return { getItem: () => null, setItem() {}, removeItem() {} };
+  }
+}
+
+function telegramCloud() {
+  try {
+    if (tg && tg.initData && tg.CloudStorage && typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.9")) {
+      return tg.CloudStorage;
+    }
+  } catch (error) {
+    // An old Telegram app: the device copy is enough.
+  }
+  return null;
+}
+
+const draftStore = createDraftStore({ storage: deviceStorage(), cloud: telegramCloud() });
+// Nothing is saved until the stored draft is loaded and, if there is one, the
+// person chose what to do with it: typing first must not replace it.
+let draftPaused = true;
+let draftCreatedAt = 0;
+let draftTimer = null;
+let lastDraftKey = "";
+let offeredDraft = null;
+
+function draftExtras() {
+  return {
+    step: state.step,
+    sameCounts: state.sameCounts,
+    globalCount: state.globalCount,
+    dayCounts: state.dayCounts,
+    gradeEntries: state.gradeEntries
+  };
+}
+
+function persistDraft() {
+  let config;
+  try {
+    config = buildConfig();
+  } catch (error) {
+    return;
+  }
+  if (!hasContent(config)) return;
+  const extras = draftExtras();
+  const key = JSON.stringify([config, extras, draftCreatedAt]);
+  if (key === lastDraftKey) return;
+  lastDraftKey = key;
+  draftStore.save(makeDraft(config, extras, { savedAt: Date.now(), createdAt: draftCreatedAt }));
+}
+
+function saveDraftNow() {
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  if (draftPaused || state.submitting || mockSnapshot) return;
+  persistDraft();
+}
+
+function scheduleDraftSave() {
+  if (draftPaused) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraftNow, 700);
+}
+
+function flushDraft() {
+  if (draftTimer) saveDraftNow();
+  draftStore.flush();
+}
+
+function markDraftCreated() {
+  // A test widget made from the admin sample data is not the person's timetable.
+  if (mockSnapshot) return;
+  draftCreatedAt = Date.now();
+  draftPaused = false;
+  hideDraftBanner();
+  persistDraft();
+  draftStore.flush();
+}
+
+function draftTime(savedAt) {
+  try {
+    return new Intl.DateTimeFormat(state.lang, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .format(new Date(savedAt));
+  } catch (error) {
+    return new Date(savedAt).toLocaleString();
+  }
+}
+
+function renderDraftBanner() {
+  const draft = offeredDraft;
+  if (!draft) return;
+  const group = String(draft.config.profile && draft.config.profile.group || "").trim();
+  const when = draftTime(draft.savedAt);
+  const created = draft.createdAt > 0;
+  el.draftText.textContent = created
+    ? tr("draftCreated", group, when)
+    : tr("draftFound", group, when, draft.extras.step || 1);
+  el.draftResume.textContent = created ? tr("draftEdit") : tr("draftResume");
+  el.draftDiscard.textContent = created ? tr("draftNew") : tr("draftDiscard");
+}
+
+function showDraftBanner(draft) {
+  offeredDraft = draft;
+  renderDraftBanner();
+  el.draftBanner.classList.remove("hidden");
+}
+
+function hideDraftBanner() {
+  offeredDraft = null;
+  el.draftBanner.classList.add("hidden");
+}
+
+// Going on without choosing means a new timetable: from now on it is the one kept.
+function leaveDraftOffer() {
+  if (!offeredDraft) return;
+  hideDraftBanner();
+  draftCreatedAt = 0;
+  draftPaused = false;
+  scheduleDraftSave();
+}
+
+function restoreDraft(draft) {
+  try {
+    applyPreset(draft.config, { silent: true });
+  } catch (error) {
+    return false;
+  }
+  const extras = draft.extras || {};
+  if (typeof extras.sameCounts === "boolean") state.sameCounts = extras.sameCounts;
+  if (extras.globalCount) state.globalCount = extras.globalCount;
+  if (extras.dayCounts) state.dayCounts = { ...state.dayCounts, ...extras.dayCounts };
+  if (typeof extras.gradeEntries === "string") state.gradeEntries = extras.gradeEntries;
+  draftCreatedAt = draft.createdAt || 0;
+  refreshWizardUi();
+  goTo(extras.step || 1);
+  return true;
+}
+
+async function offerDraft() {
+  let draft = null;
+  try {
+    draft = await draftStore.load();
+  } catch (error) {
+    draft = null;
+  }
+  // Someone who already went on to step 2 while the cloud answered is making a new timetable.
+  if (draft && hasContent(draft.config) && state.step === 1) {
+    showDraftBanner(draft);
+  } else {
+    draftPaused = false;
+    // Keeps what was typed while the stored draft was loading.
+    scheduleDraftSave();
+  }
+}
+
+el.draftResume.addEventListener("click", () => {
+  const draft = offeredDraft;
+  hideDraftBanner();
+  haptics.tap();
+  if (draft) restoreDraft(draft);
+  draftPaused = false;
+});
+
+el.draftDiscard.addEventListener("click", () => {
+  hideDraftBanner();
+  haptics.tap();
+  lastDraftKey = "";
+  draftCreatedAt = 0;
+  draftStore.clear().catch(() => {});
+  draftPaused = false;
+});
+
+// Every change in the wizard is saved shortly after the person stops typing.
+for (const type of ["input", "change", "click"]) document.addEventListener(type, scheduleDraftSave, true);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") flushDraft();
+});
+window.addEventListener("pagehide", flushDraft);
+
+// -----------------------------------------------------------------------
 // Init
 // -----------------------------------------------------------------------
 
@@ -1642,6 +1963,7 @@ renderSubjects();
 goTo(1);
 trackMiniAppSession();
 loadAdminTools();
+offerDraft();
 
 const bootSkeleton = document.getElementById("bootSkeleton");
 if (bootSkeleton) bootSkeleton.classList.add("hidden");

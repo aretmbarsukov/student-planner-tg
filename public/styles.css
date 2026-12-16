@@ -153,6 +153,16 @@
 
     h2 { font-size: 15px; letter-spacing: -0.01em; margin: 0; }
     .lead { color: var(--hint); font-size: 14px; margin: 0 0 14px; }
+    .draft-banner {
+      background: color-mix(in srgb, var(--button) 12%, var(--section-bg));
+      border: 1px solid color-mix(in srgb, var(--button) 35%, transparent);
+      border-radius: var(--card-radius);
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .draft-banner p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+    .draft-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .draft-actions .btn { flex: 1 1 auto; }
     .hint { color: var(--hint); font-size: 12.5px; margin: 4px 0 0; }
 
     .card {
@@ -363,6 +373,10 @@
       align-items: flex-end;
     }
     .extra-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; }
+    .extra-fields .span-2 { grid-column: 1 / -1; }
+    .current-week { margin-top: 10px; }
+    .current-week .segmented { margin-bottom: 0; }
+    .vacation-list .extra-row.invalid { outline: 2px solid var(--destructive); outline-offset: 2px; }
     .extra-fields label span {
       display: block;
       font-size: 11px;

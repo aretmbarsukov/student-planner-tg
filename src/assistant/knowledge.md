@@ -21,12 +21,13 @@ Button names are given as uk / ru / en. A section number is cited with every ans
 
 ## 3. Builder, 5 steps {Конструктор, 5 кроків}
 Opens only from the bot button inside Telegram, not in a normal browser. At the end press «Створити віджет» / «Создать виджет», the bot sends the files to the chat.
-1. Основа / Основа / Basics: group or class name, default room (optional), study days, same or different number of lessons per day, same timetable every week or alternating Week 1 and Week 2.
+1. Основа / Basics: group or class name, default room (optional), study days, same or different number of lessons per day, same timetable every week or alternating Week 1 and Week 2 (then: which week is now), holidays (optional).
 2. Дзвінки / Звонки / Bells: time of the first lesson, lesson length 20-180 min, break length 0-120 min, separate long breaks. All bells are calculated automatically.
 3. Предмети / Предметы / Subjects: name, color (tap the circle), teacher and room (optional).
 4. Розклад / Расписание / Timetable: tap a slot and choose a subject or leave it free. There are «copy from previous day» and «clear day». With alternating weeks there are two tabs, Week 1 and Week 2.
 5. Дизайн і віконця / Дизайн и блоки / Style & Layout: 16 themes (light, dark, OLED, aurora, sakura, nord, cyber, matrix, RGB gamer, ocean and others), accent color, background, corners, main card, how many lessons to show, up to 3 number tiles, blocks (timetable, tasks, exams, next day, free windows), rooms, teachers and breaks on or off, grading scale (0-10, 1-12, 1-5 or 0-100) and target average grade, absence limit, name and birthday for a greeting, iPhone lock screen blocks with own text.
-- The builder does NOT keep a draft: after closing it everything starts again. To keep the work press «📤 Поділитися пресетом» / «📤 Поделиться пресетом» in step 5 and save the code; «Імпортувати код» / «Импортировать код» restores it. The same code can be sent to a classmate.
+- A draft is kept by itself for 60 days, also for the same Telegram account on another device: «Продовжити» / «Продолжить» / «Continue» or «Почати заново» / «Начать заново»; after sending, «✏️ Змінити» / «✏️ Изменить» edits the last timetable.
+- For a classmate: «📤 Поділитися пресетом» / «📤 Поделиться пресетом» (step 5); «Імпортувати код» / «Импортировать код» loads the code.
 - The ⚙️ button changes only the look of the builder itself (color, theme, text size, animations).
 - Different lesson lengths inside one day: the builder uses one length; exact bell times can be edited later on the phone.
 
@@ -62,6 +63,7 @@ The bot itself does NOT read photos. Steps:
 Tap StudentPlanner in Scriptable to open the menu: profile and subjects; timetable, bell times, breaks and changes for one date; tasks with a deadline; exams with a grade and average; statistics and weekly goals; reminders; personalization (grading scale 0-10, 1-12, 1-5 or 0-100, language, theme, accent, widget blocks, lock screen, 12/24-hour time, battery, night mode, own background photo, attendance, links such as Zoom or Classroom and notes for subjects); data and backup. Works without internet.
 New term (iPhone): «Дані та резервні копії» / «Данные и резервные копии» / «Data & backups» → «🔄 Нова чверть» / «🔄 Новая четверть» / «🔄 New term». Clears absences, deletes past or graded exams; subjects, timetable, tasks stay. Scripts from 15.12.2026 only.
 - Data section «Дані та резервні копії» / «Данные и резервные копии»: export to the clipboard or a file, import from the clipboard or a file («Відкрити файл конфігурації (.json)» / «Открыть файл конфигурации (.json)», scripts from 15.12.2026), backup and restore, start the setup again, reset everything.
+- Holidays and the current week (scripts from 16.12.2026): «Розклад» / «Расписание» / «Schedule» → «+ Додати канікули» / «+ Добавить каникулы» / «+ Add holidays» and «🔁 Зараз іде: Тиждень 1» / «🔁 Сейчас идёт: Неделя 1». In holidays the widget counts the days left instead of lessons and reminders pause.
 - Widget sizes: small, medium, large, and lock screen. Languages: Ukrainian, Russian, English, Spanish.
 - «🔔 Нагадування» / «🔔 Напоминания» / «🔔 Reminders»: a notification 5, 10 or 15 min before a lesson, 1 hour before a task deadline (19:00 the day before if the task has no time), 19:00 the evening before an exam. Allow notifications for Scriptable. They are planned whenever the widget refreshes, so keep the widget. Scripts from 15.12.2026.
 
@@ -75,15 +77,14 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 
 ## 9. Android problems [android] {Проблеми на Android}
 - «Install the app» / «Встановіть застосунок» / «Установите приложение» appears when opening the import link or the json file: the app itself is not installed yet. Install StudentPlanner.apk first (section 8), then open the link again.
-- A warning about an unknown app: normal for apps outside Google Play. Choose «Докладніше» → «Усе одно встановити» / «Подробнее» → «Всё равно установить» / «More details» → «Install anyway», or allow this source.
+- A warning about an unknown app or Google Play Protect («Blocked by Play Protect», «Unsafe app blocked»): normal for apps outside Google Play. Choose «Докладніше» → «Усе одно встановити» / «Подробнее» → «Всё равно установить» / «More details» → «Install anyway», or allow this source. «App scan recommended»: «Scan app», then «Install».
 - «App not installed» / «Застосунок не встановлено»: check free space and Android version (8.0+), download the APK again in the browser.
 - The link does not work or is expired: links live up to 7 days and may stop earlier after a server restart. Create the widget in the bot again or import StudentPlanner-config.json.
-- The json file does not open: in the app open «Дизайн» / «Дизайн» / «Design» → import from file, or copy the JSON and import from clipboard.
+- The json file does not open: in the app open «Дизайн» / «Design» → import from file, or copy the JSON and import from clipboard.
 - The widget is late: it refreshes about every 15 minutes, battery saving may delay it. Opening the app refreshes it at once. Turning off battery optimization for Student Planner helps.
 - The «📌 Віджет» button does nothing: add the widget through long-press on the home screen → Widgets → Student Planner.
-- Google Play Protect blocks it («Blocked by Play Protect», «Unsafe app blocked»): press «More details» / «Докладніше» / «Подробнее» → «Install anyway» / «Усе одно встановити» / «Всё равно установить». Scanning the app first is also fine.
 - «There was a problem parsing the package» / «Помилка аналізу пакета» / «Ошибка синтаксического анализа пакета»: the APK was downloaded incompletely, or Android is older than 8.0. Download it again in the browser.
-- Some phone makers add their own protection against apps from outside their store, or put apps to sleep so that the widget is late; the steps differ by brand.
+- Phone makers may add own install protection or put apps to sleep (the widget is late); steps differ by brand.
 
 ## 10. What the Android app can do [android] {Що вміє застосунок Android}
 - Timetable tab: days forward and back, the current and the next lesson, «Редагувати розклад» / «Редактировать расписание» / «Edit schedule», «Предмети» / «Предметы» / «Subjects», «Час уроків» / «Время уроков» / «Class times», «Винятки» / «Исключения» / «Exceptions» (changes or a day off for one date), import and share.
@@ -94,6 +95,7 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 - Design tab: widget theme, size profile, how many lessons, accent, background, own photo as background, corners, tiles, blocks, night mode, profile, reminders, goals and grading scale (0-10, 1-12, 1-5 or 0-100), language (Ukrainian, Russian, English, Spanish), 12-hour time, battery, import, export, demo timetable, look of the app, update check.
 - Statistics: swipe left after the Design tab. Week load, done tasks, streak, average grade, attendance.
 - Widget: arrows switch days, tap opens the app. Resize it by long-press; the size profile only changes how much is shown.
+- Design → «📅 Навчальний рік» / «📅 Учебный год» (app 1.4.67+): current week, holidays; in holidays the widget counts days left.
 - Works without internet after the timetable is imported.
 - «🔔 Нагадування» / «🔔 Напоминания» / «🔔 Reminders» in Design: before a lesson (5, 10 or 15 min), task deadlines (1 hour before; 19:00 the day before if no time), exams (19:00 the day before). Allow notifications when Android asks. App 1.4+.
 
@@ -108,6 +110,7 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 
 ## 12. Privacy and safety {Приватність і безпека}
 - The timetable, tasks and grades are stored on the phone. The bot does not see tasks, grades or attendance added on the phone.
+- The builder's draft stays on the phone and in this bot's Telegram cloud storage until «Створити віджет».
 - The bot keeps the Telegram name, username, language, phone type and visit times, and questions and answers for up to 90 days, so that the author can help. An import file for Android stays on the server up to 7 days.
 - These answers are written by AI: the service Groq, or Pollinations.ai (for people aged 16+) when Groq is busy. It receives the text of the questions, the language and the phone type, without the name or username. Do not send passwords or personal data. «💬 Написати автору» works without AI.
 - A question the AI cannot answer goes to the author. The answer comes later in this chat, from the author or from the bot after an update. Questions can be asked again any time.

@@ -47,7 +47,11 @@ test("questions with typos and other words get the fitting ready answer", () => 
     ["Привіт, я поставив віджет на самсунг а він не оновлюється вже два дні, що робити?", "android", /Never sleeping apps/],
     ["у мене redmi note 12 і коли я качаю апк він пише що якась перевірка безпеки і довго думає", "android", /security check/],
     ["Здравствуйте, у моего сына в школе есть числитель и знаменатель, как это настроить в вашем боте?", "ios", /alternate/],
-    ["¿Cómo cambio el idioma del widget a español?", "ios", /Interface language/]
+    ["¿Cómo cambio el idioma del widget a español?", "ios", /Interface language/],
+    ["я закрил конструктор и все стерлось, можно продолжить?", "ios", /Continue/],
+    ["як додати зимові канікули щоб віджет не показував уроки", "android", /Add holidays/],
+    ["после нового года неделя перепуталась, у нас сейчас вторая", "ios", /Which week is it now/],
+    ["play protect пише app scan recommended що робити", "android", /Scan app/]
   ];
   for (const [question, platform, expected] of cases) {
     assert.match(readyPart(prompt(question, platform)), expected, question);
