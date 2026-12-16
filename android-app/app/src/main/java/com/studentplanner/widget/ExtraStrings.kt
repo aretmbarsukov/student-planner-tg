@@ -59,7 +59,26 @@ object ExtraStrings {
         "gradesSubtitle" to "Середній бал, пропуски та іспити",
         "examInDays" to "через %1\$d дн.",
         "tasksAddButton" to "Завдання",
-        "tasksEmptyHint" to "Поки немає завдань.\nНатисни «+ Завдання» знизу, щоб додати перше!"
+        "tasksEmptyHint" to "Поки немає завдань.\nНатисни «+ Завдання» знизу, щоб додати перше!",
+        "vacationBadge" to "КАНІКУЛИ",
+        "vacationDefault" to "Канікули",
+        "vacationDaysLeft" to "ще %1\$s",
+        "vacationLastDay" to "останній день канікул",
+        "daysShort" to "дн.",
+        "schoolYearSection" to "📅 Навчальний рік",
+        "vacationsRow" to "Канікули",
+        "vacationsNone" to "не додано",
+        "vacationsHint" to "У канікули віджет не показує уроки, а рахує, скільки днів лишилось. Урок, доданий на окрему дату, все одно буде видно.",
+        "vacationAdd" to "+ Додати канікули",
+        "vacationPickRange" to "Обери перший і останній день канікул",
+        "vacationName" to "Назва (необов'язково)",
+        "vacationNameHint" to "напр. Зимові канікули",
+        "vacationTooLong" to "Канікули можуть тривати до %1\$d днів.",
+        "vacationsFull" to "Можна додати до %1\$d періодів канікул.",
+        "vacationDeleteAsk" to "Видалити «%1\$s»?",
+        "currentWeekRow" to "Зараз іде",
+        "weekNumber" to "Тиждень %1\$d",
+        "currentWeekHint" to "Якщо «Тиждень 1» і «Тиждень 2» переплутались, просто вибери правильний."
     )
 
     private val ru = mapOf(
@@ -115,7 +134,26 @@ object ExtraStrings {
         "gradesSubtitle" to "Средний балл, пропуски и экзамены",
         "examInDays" to "через %1\$d дн.",
         "tasksAddButton" to "Задание",
-        "tasksEmptyHint" to "Пока нет заданий.\nНажми «+ Задание» внизу, чтобы добавить первое!"
+        "tasksEmptyHint" to "Пока нет заданий.\nНажми «+ Задание» внизу, чтобы добавить первое!",
+        "vacationBadge" to "КАНИКУЛЫ",
+        "vacationDefault" to "Каникулы",
+        "vacationDaysLeft" to "ещё %1\$s",
+        "vacationLastDay" to "последний день каникул",
+        "daysShort" to "дн.",
+        "schoolYearSection" to "📅 Учебный год",
+        "vacationsRow" to "Каникулы",
+        "vacationsNone" to "не добавлены",
+        "vacationsHint" to "В каникулы виджет не показывает уроки, а считает, сколько дней осталось. Урок, добавленный на отдельную дату, всё равно будет виден.",
+        "vacationAdd" to "+ Добавить каникулы",
+        "vacationPickRange" to "Выбери первый и последний день каникул",
+        "vacationName" to "Название (необязательно)",
+        "vacationNameHint" to "напр. Зимние каникулы",
+        "vacationTooLong" to "Каникулы могут длиться до %1\$d дней.",
+        "vacationsFull" to "Можно добавить до %1\$d периодов каникул.",
+        "vacationDeleteAsk" to "Удалить «%1\$s»?",
+        "currentWeekRow" to "Сейчас идёт",
+        "weekNumber" to "Неделя %1\$d",
+        "currentWeekHint" to "Если «Неделя 1» и «Неделя 2» перепутались, просто выбери правильную."
     )
 
     private val en = mapOf(
@@ -171,7 +209,26 @@ object ExtraStrings {
         "gradesSubtitle" to "Average grade, absences and exams",
         "examInDays" to "in %1\$d days",
         "tasksAddButton" to "Task",
-        "tasksEmptyHint" to "No tasks yet.\nTap “+ Task” below to add the first one!"
+        "tasksEmptyHint" to "No tasks yet.\nTap “+ Task” below to add the first one!",
+        "vacationBadge" to "HOLIDAYS",
+        "vacationDefault" to "Holidays",
+        "vacationDaysLeft" to "%1\$s left",
+        "vacationLastDay" to "last day of the holidays",
+        "daysShort" to "d",
+        "schoolYearSection" to "📅 School year",
+        "vacationsRow" to "Holidays",
+        "vacationsNone" to "none yet",
+        "vacationsHint" to "During the holidays the widget shows no lessons and counts the days left. A lesson added for a single date still shows.",
+        "vacationAdd" to "+ Add holidays",
+        "vacationPickRange" to "Pick the first and the last day of the holidays",
+        "vacationName" to "Name (optional)",
+        "vacationNameHint" to "e.g. Winter holidays",
+        "vacationTooLong" to "Holidays can last up to %1\$d days.",
+        "vacationsFull" to "You can add up to %1\$d holiday periods.",
+        "vacationDeleteAsk" to "Delete “%1\$s”?",
+        "currentWeekRow" to "This week is",
+        "weekNumber" to "Week %1\$d",
+        "currentWeekHint" to "If Week 1 and Week 2 got mixed up, just pick the right one."
     )
 
     private val es = mapOf(
@@ -227,7 +284,26 @@ object ExtraStrings {
         "gradesSubtitle" to "Nota media, faltas y exámenes",
         "examInDays" to "en %1\$d días",
         "tasksAddButton" to "Tarea",
-        "tasksEmptyHint" to "Aún no hay tareas.\nToca «+ Tarea» abajo para añadir la primera."
+        "tasksEmptyHint" to "Aún no hay tareas.\nToca «+ Tarea» abajo para añadir la primera.",
+        "vacationBadge" to "VACACIONES",
+        "vacationDefault" to "Vacaciones",
+        "vacationDaysLeft" to "quedan %1\$s",
+        "vacationLastDay" to "último día de vacaciones",
+        "daysShort" to "d",
+        "schoolYearSection" to "📅 Curso escolar",
+        "vacationsRow" to "Vacaciones",
+        "vacationsNone" to "ninguna",
+        "vacationsHint" to "En vacaciones el widget no muestra clases y cuenta los días que quedan. Una clase añadida para una fecha concreta se sigue viendo.",
+        "vacationAdd" to "+ Añadir vacaciones",
+        "vacationPickRange" to "Elige el primer y el último día de vacaciones",
+        "vacationName" to "Nombre (opcional)",
+        "vacationNameHint" to "p. ej. Vacaciones de invierno",
+        "vacationTooLong" to "Las vacaciones pueden durar hasta %1\$d días.",
+        "vacationsFull" to "Puedes añadir hasta %1\$d periodos de vacaciones.",
+        "vacationDeleteAsk" to "¿Eliminar «%1\$s»?",
+        "currentWeekRow" to "Esta semana es",
+        "weekNumber" to "Semana %1\$d",
+        "currentWeekHint" to "Si la Semana 1 y la Semana 2 están cambiadas, elige la correcta."
     )
 
     internal val dictionaries = mapOf("uk" to uk, "ru" to ru, "en" to en, "es" to es)

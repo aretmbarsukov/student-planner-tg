@@ -777,6 +777,30 @@ class ConfigStore(context: Context) {
         return gson.toJson(config)
     }
 
+    // ---------------------------------------------------------------------
+    // School calendar: holidays and the current Week 1 / Week 2
+    // ---------------------------------------------------------------------
+
+    private fun scheduleObject(): JsonObject? = rawConfig?.child("schedule")
+
+    val alternatingWeeks: Boolean
+        get() = scheduleObject()?.primitive("alternatingWeeks")
+            ?.let { runCatching { it.asBoolean }.getOrNull() } == true
+
+    fun vacations(): List<Vacation> = SchoolCalendar.vacations(scheduleObject())
+
+    fun saveVacations(list: List<Vacation>) {
+        mutateConfig { config -> config.child("schedule")?.let { SchoolCalendar.writeVacations(it, list) } }
+    }
+
+    /** 1 or 2: which week of an alternating timetable [today] belongs to. */
+    fun currentWeekNumber(today: LocalDate = LocalDate.now()): Int =
+        SchoolCalendar.weekParity(scheduleObject(), today) + 1
+
+    fun setCurrentWeek(today: LocalDate, weekNumber: Int) {
+        mutateConfig { config -> config.child("schedule")?.let { SchoolCalendar.setCurrentWeek(it, today, weekNumber) } }
+    }
+
     fun profileString(key: String, def: String = ""): String =
         rawConfig?.child("profile")?.primitive(key)?.asString ?: def
 

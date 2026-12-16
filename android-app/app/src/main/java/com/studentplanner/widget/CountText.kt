@@ -49,6 +49,16 @@ object CountText {
 
     fun lessons(lang: String?, count: Int): String = "$count ${word(lang, lessonWords, count.toLong())}"
 
+    private val dayWords = mapOf(
+        "uk" to listOf("день", "дні", "днів"),
+        "ru" to listOf("день", "дня", "дней"),
+        "en" to listOf("day", "days"),
+        "es" to listOf("día", "días")
+    )
+
+    /** 1 день, 3 дні, 14 днів. */
+    fun days(lang: String?, count: Int): String = "$count ${word(lang, dayWords, count.toLong())}"
+
     /** 180 → "3 години", 200 → "3 год 20 хв", 45 → "45 хв". Negative values count as 0. */
     fun duration(lang: String?, minutes: Long): String {
         val total = minutes.coerceAtLeast(0L)

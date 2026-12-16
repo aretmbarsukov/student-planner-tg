@@ -16,6 +16,7 @@ import com.google.gson.JsonObject
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private fun JsonObject.objectOrNull(key: String): JsonObject? =
@@ -380,6 +381,8 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 if (size == WidgetSizeProfile.SQUARE) View.GONE else View.VISIBLE
             )
 
+            // Holidays without a lesson added for the date: the hero counts the days left.
+            val vacation = day.vacation?.takeIf { !day.isSchoolDay }
             val current = if (viewingToday) ScheduleEngine.currentLesson(day, now) else null
             val next = if (viewingToday) ScheduleEngine.nextLesson(day, now) else null
             val activeBreak = if (viewingToday) ScheduleEngine.activeBreak(day, now) else null
@@ -401,7 +404,10 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_hero_card, View.VISIBLE)
                 val hero: String
                 val secondary: String
-                if (!day.isSchoolDay) {
+                if (vacation != null) {
+                    hero = SchoolCalendar.title(vacation, lang)
+                    secondary = SchoolCalendar.countdown(vacation, viewDate, lang)
+                } else if (!day.isSchoolDay) {
                     hero = AppStrings.t(lang, "widgetDayOff")
                     secondary = ""
                 } else if (day.lessons.isEmpty()) {
@@ -434,6 +440,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                         current != null -> "● #${current.slot} · ${AppStrings.time(current.start.hour, current.start.minute, use12h)}"
                         activeBreak != null -> "☕ ${AppStrings.time(activeBreak.start.hour, activeBreak.start.minute, use12h)}–${AppStrings.time(activeBreak.end.hour, activeBreak.end.minute, use12h)}"
                         next != null -> "● #${next.slot} · ${AppStrings.time(next.start.hour, next.start.minute, use12h)}"
+                        vacation != null -> ExtraStrings.t(lang, "vacationBadge")
                         else -> AppStrings.t(lang, "widgetFree").uppercase(AppStrings.locale(lang))
                     }
                 )
@@ -482,9 +489,10 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 if (heroMode == "compact") {
                     views.setViewVisibility(R.id.widget_status_pill, View.GONE)
                     views.setViewVisibility(R.id.widget_timer, View.GONE)
+                    val compactExtra = timerText.ifEmpty { if (vacation != null) secondary else "" }
                     views.setTextViewText(
                         R.id.widget_current,
-                        if (timerText.isNotEmpty()) "$hero  ·  $timerText" else hero
+                        if (compactExtra.isNotEmpty()) "$hero  ·  $compactExtra" else hero
                     )
                     views.setInt(R.id.widget_current, "setMaxLines", 1)
                 }
@@ -514,19 +522,26 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                         else -> null
                     }
                     val weekStats = ScheduleEngine.weekStats(store, today)
+                    val vacationLeft = vacation?.daysLeft(viewDate)
                     val ringProgress = when {
+                        vacation != null && vacationLeft != null ->
+                            (vacation.totalDays - vacationLeft).toFloat() / vacation.totalDays
                         current != null || activeBreak != null ->
                             (elapsedSeconds.toFloat() / totalSeconds).coerceIn(0f, 1f)
                         next != null -> 0f
                         else -> weekStats.goalRate.toFloat()
                     }
-                    val ringLabel = if (targetTime != null) {
+                    val ringLabel = if (vacationLeft != null) {
+                        vacationLeft.toString()
+                    } else if (targetTime != null) {
                         val remaining = Duration.between(now, targetTime).seconds.coerceAtLeast(0)
                         ((remaining + 59) / 60).toString()
                     } else {
                         weekStats.doneThisWeek.toString()
                     }
-                    val ringSub = if (targetTime != null) {
+                    val ringSub = if (vacationLeft != null) {
+                        ExtraStrings.t(lang, "daysShort")
+                    } else if (targetTime != null) {
                         when (lang) {
                             "ru" -> "мин"
                             "en", "es" -> "min"
@@ -823,9 +838,11 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val nextDate = ScheduleEngine.findNextSchoolDate(store, from, 1, requireLessons = true)
             val nextDay = ScheduleEngine.resolve(store, nextDate)
             val first = nextDay.lessons.firstOrNull() ?: return ""
-            val weekday = AppStrings.weekdayShort(lang, nextDate)
+            // After the holidays the next lessons can be weeks away: then the date is shown too.
+            val day = if (ChronoUnit.DAYS.between(from, nextDate) > 6) AppStrings.shortDate(lang, nextDate)
+            else AppStrings.weekdayShort(lang, nextDate)
             val time = AppStrings.time(first.start.hour, first.start.minute, use12h)
-            return "${AppStrings.t(lang, "blockNextDay")}: $weekday $time · ${first.name}"
+            return "${AppStrings.t(lang, "blockNextDay")}: $day $time · ${first.name}"
         }
 
         private fun buildFreeWindowsText(day: DaySchedule, lang: String, use12h: Boolean): String {

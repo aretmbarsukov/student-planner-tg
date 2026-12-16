@@ -34,7 +34,9 @@ data class DaySchedule(
     val isSchoolDay: Boolean,
     val lessons: List<Lesson>,
     val breaks: List<BreakTime>,
-    val cancelled: List<CancelledLesson> = emptyList()
+    val cancelled: List<CancelledLesson> = emptyList(),
+    /** The holidays this date belongs to; lessons can still be added for single dates. */
+    val vacation: Vacation? = null
 ) {
     val isFreeDay: Boolean get() = !isSchoolDay || lessons.isEmpty()
 }
@@ -105,6 +107,10 @@ object ScheduleEngine {
     private fun flag(parent: JsonObject?, key: String): Boolean =
         parent?.get(key)?.let { it.isJsonPrimitive && it.asBoolean } == true
 
+    /** A plain value as text; null when it is missing, null, a list or an object, which asString would throw on. */
+    private fun text(parent: JsonObject?, key: String): String? =
+        parent?.get(key)?.takeIf { it.isJsonPrimitive }?.asString
+
     private fun subjectMap(config: JsonObject?): Map<String, JsonObject> {
         val schedule = obj(config, "schedule") ?: return emptyMap()
         val subjects = array(schedule, "subjects") ?: return emptyMap()
@@ -134,21 +140,30 @@ object ScheduleEngine {
     fun weekNumber(date: LocalDate): Int =
         date.get(WeekFields.ISO.weekOfWeekBasedYear())
 
-    /** True when [date] uses timetableB (even ISO week of an alternating schedule). */
+    /** True when [date] is in a Week 2 of an alternating schedule, which uses timetableB. */
     fun usesWeekB(schedule: JsonObject, date: LocalDate): Boolean =
         flag(schedule, "alternatingWeeks") &&
             obj(schedule, "timetableB") != null &&
-            weekNumber(date) % 2 == 0
+            SchoolCalendar.weekParity(schedule, date) == 1
+
+    /** A lesson set for this one date that is not hidden. */
+    private fun hasDatedLessons(override: JsonObject?): Boolean =
+        obj(override, "slots")?.entrySet()?.any { (_, value) ->
+            value.isJsonObject && value.asJsonObject.let { slot ->
+                (slot.has("subject") || slot.has("subjectId")) && !LessonCancellation.isCancelled(slot)
+            }
+        } == true
 
     fun slotNumber(slots: JsonArray, index: Int): Int =
         slots[index].takeIf { it.isJsonObject }?.asJsonObject
-            ?.get("slot")?.takeIf { it.isJsonPrimitive }?.asInt ?: (index + 1)
+            ?.get("slot")?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asInt }.getOrNull() } ?: (index + 1)
 
     fun isSchoolDay(config: JsonObject?, date: LocalDate): Boolean {
         val schedule = obj(config, "schedule") ?: return false
         val overrides = obj(schedule, "overrides")
         val override = overrides?.let { if (it.has(date.toString())) obj(it, date.toString()) else null }
         if (flag(override, "isDayOff")) return false
+        if (SchoolCalendar.vacationOn(schedule, date) != null) return hasDatedLessons(override)
         val dow = date.dayOfWeek.value % 7
         val baseActive = activeDays(config).contains(dow)
         val overrideSlots = obj(override, "slots")
@@ -160,13 +175,15 @@ object ScheduleEngine {
 
     fun resolve(config: JsonObject?, date: LocalDate): DaySchedule {
         val schedule = obj(config, "schedule")
+        val vacation = SchoolCalendar.vacationOn(schedule, date)
         if (schedule == null || !isSchoolDay(config, date)) {
-            return DaySchedule(date, false, emptyList(), emptyList())
+            return DaySchedule(date, false, emptyList(), emptyList(), vacation = vacation)
         }
 
         val timetable = if (usesWeekB(schedule, date)) obj(schedule, "timetableB") else obj(schedule, "timetable")
         val dayKey = (date.dayOfWeek.value % 7).toString()
-        val dayPlan = array(timetable, dayKey)
+        // During the holidays only lessons added for the date itself take place.
+        val dayPlan = if (vacation != null) null else array(timetable, dayKey)
         val slots = array(schedule, "slots") ?: JsonArray()
         val subjects = subjectMap(config)
         val defaultRoom = config?.let { obj(it, "profile") }
@@ -180,27 +197,26 @@ object ScheduleEngine {
         for (index in 0 until slots.size()) {
             val slot = slots[index].takeIf { it.isJsonObject }?.asJsonObject ?: continue
             val slotNumber = slotNumber(slots, index)
-            val start = parseTime(slot.get("start")?.takeIf { it.isJsonPrimitive }?.asString) ?: continue
-            val end = parseTime(slot.get("end")?.takeIf { it.isJsonPrimitive }?.asString) ?: continue
+            val start = parseTime(text(slot, "start")) ?: continue
+            val end = parseTime(text(slot, "end")) ?: continue
             val subjectId = dayPlan?.let { plan ->
                 if (index < plan.size()) plan[index] else null
             }?.takeIf { it.isJsonPrimitive && !it.isJsonNull }?.asString
             val subject = subjectId?.let { subjects[it] }
             val override = slotOverrides?.let { if (it.has(slotNumber.toString())) obj(it, slotNumber.toString()) else null }
             val lesson = if (override != null && (override.has("subject") || override.has("subjectId"))) {
-                val overrideSubjectId = override.get("subjectId")?.takeIf { it.isJsonPrimitive }?.asString
+                val overrideSubjectId = text(override, "subjectId")
                 val overrideSubject = overrideSubjectId?.let { subjects[it] }
-                val overrideName = override.get("subject")?.takeIf { it.isJsonPrimitive }?.asString
+                val overrideName = text(override, "subject")
                 Lesson(
                     slot = slotNumber,
-                    start = parseTime(override.get("start")?.takeIf { it.isJsonPrimitive }?.asString) ?: start,
-                    end = parseTime(override.get("end")?.takeIf { it.isJsonPrimitive }?.asString) ?: end,
+                    start = parseTime(text(override, "start")) ?: start,
+                    end = parseTime(text(override, "end")) ?: end,
                     subjectId = overrideSubjectId ?: subjectId,
-                    name = overrideName ?: overrideSubject?.get("name")?.asString ?: subject?.get("name")?.asString ?: "—",
-                    room = override.get("room")?.takeIf { it.isJsonPrimitive }?.asString
+                    name = overrideName ?: text(overrideSubject, "name") ?: text(subject, "name") ?: "—",
+                    room = text(override, "room")
                         ?: defaultRoom,
-                    teacher = override.get("teacher")?.takeIf { it.isJsonPrimitive }?.asString
-                        ?: overrideSubject?.get("teacher")?.asString ?: "",
+                    teacher = text(override, "teacher") ?: text(overrideSubject, "teacher") ?: "",
                     color = "#FF375F",
                     isOverride = true
                 )
@@ -210,10 +226,10 @@ object ScheduleEngine {
                     start = start,
                     end = end,
                     subjectId = subjectId,
-                    name = subject.get("name")?.asString ?: "—",
-                    room = subject.get("room")?.asString?.takeIf { it.isNotBlank() } ?: defaultRoom,
-                    teacher = subject.get("teacher")?.asString ?: "",
-                    color = subject.get("color")?.asString ?: "#38BDF8",
+                    name = text(subject, "name") ?: "—",
+                    room = text(subject, "room")?.takeIf { it.isNotBlank() } ?: defaultRoom,
+                    teacher = text(subject, "teacher").orEmpty(),
+                    color = text(subject, "color") ?: "#38BDF8",
                     isOverride = false
                 )
             } else {
@@ -230,19 +246,23 @@ object ScheduleEngine {
         val breaks = array(schedule, "breaks")?.mapNotNull { element ->
             if (!element.isJsonObject) return@mapNotNull null
             val brk = element.asJsonObject
-            val start = parseTime(brk.get("start")?.takeIf { it.isJsonPrimitive }?.asString)
-            val end = parseTime(brk.get("end")?.takeIf { it.isJsonPrimitive }?.asString)
+            val start = parseTime(text(brk, "start"))
+            val end = parseTime(text(brk, "end"))
             if (start != null && end != null) BreakTime(start, end) else null
         }.orEmpty()
 
-        return DaySchedule(date, true, lessons, breaks, cancelled)
+        return DaySchedule(date, true, lessons, breaks, cancelled, vacation)
     }
 
-    fun findNextSchoolDate(store: ConfigStore, from: LocalDate, direction: Int, requireLessons: Boolean = true): LocalDate {
+    fun findNextSchoolDate(store: ConfigStore, from: LocalDate, direction: Int, requireLessons: Boolean = true): LocalDate =
+        findNextSchoolDate(store.rawConfig, from, direction, requireLessons)
+
+    /** Looks up to 400 days ahead (or back), so summer holidays are crossed too. */
+    fun findNextSchoolDate(config: JsonObject?, from: LocalDate, direction: Int, requireLessons: Boolean = true): LocalDate {
         var cursor = from
         repeat(400) {
             cursor = cursor.plusDays(if (direction >= 0) 1 else -1)
-            val day = resolve(store, cursor)
+            val day = resolve(config, cursor)
             if (day.isSchoolDay && (!requireLessons || day.lessons.isNotEmpty())) return cursor
         }
         return cursor
@@ -299,11 +319,11 @@ object ScheduleEngine {
                 runCatching { LocalDate.parse(it) }.getOrNull()
             }
             ExamEntry(
-                id = exam.get("id")?.asString ?: "",
-                subject = exam.get("subject")?.asString ?: "—",
+                id = text(exam, "id").orEmpty(),
+                subject = text(exam, "subject") ?: "—",
                 date = date,
-                topic = exam.get("topic")?.asString ?: "",
-                grade = exam.get("grade")?.asString?.replace(",", ".")?.toDoubleOrNull()
+                topic = text(exam, "topic").orEmpty(),
+                grade = text(exam, "grade")?.replace(",", ".")?.toDoubleOrNull()
             )
         }
     }
@@ -421,12 +441,15 @@ object ScheduleEngine {
         )
     }
 
-    fun shouldShowWeekendRecap(store: ConfigStore, now: LocalDate = LocalDate.now()): Boolean {
-        return when (store.weekendStats) {
-            "off" -> false
-            "always" -> true
-            else -> now.dayOfWeek == DayOfWeek.SATURDAY || now.dayOfWeek == DayOfWeek.SUNDAY
-        }
+    fun shouldShowWeekendRecap(store: ConfigStore, now: LocalDate = LocalDate.now()): Boolean =
+        shouldShowWeekendRecap(store.weekendStats, store.rawConfig, now)
+
+    /** The automatic mode skips weekends in the holidays: there is no school week to sum up. */
+    fun shouldShowWeekendRecap(mode: String, config: JsonObject?, now: LocalDate): Boolean = when (mode) {
+        "off" -> false
+        "always" -> true
+        else -> (now.dayOfWeek == DayOfWeek.SATURDAY || now.dayOfWeek == DayOfWeek.SUNDAY) &&
+            SchoolCalendar.vacationOn(obj(config, "schedule"), now) == null
     }
 
     fun isNight(store: ConfigStore, time: LocalTime, today: DaySchedule): Boolean {

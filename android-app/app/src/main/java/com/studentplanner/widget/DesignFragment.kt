@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.widget.Toast
 import android.os.SystemClock
+import android.text.InputFilter
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -39,16 +40,21 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 class DesignFragment : Fragment(), Refreshable {
 
     private companion object {
         const val VERSION_TAPS = 5
+        const val VACATION_PICKER = "vacation_range"
         const val VERSION_TAP_WINDOW_MS = 600L
     }
 
@@ -92,6 +98,10 @@ class DesignFragment : Fragment(), Refreshable {
             (activity as? MainActivity)?.loadDemoSchedule()
         }
         refresh()
+        // A range picker that was open before the screen was rotated comes back without its listener.
+        @Suppress("UNCHECKED_CAST")
+        (childFragmentManager.findFragmentByTag(VACATION_PICKER) as? MaterialDatePicker<androidx.core.util.Pair<Long, Long>>)
+            ?.addOnPositiveButtonClickListener(::onVacationRangePicked)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 AppUpdater.state.collect { state ->
@@ -559,6 +569,7 @@ class DesignFragment : Fragment(), Refreshable {
             editText(store, "defaultRoom", AppStrings.t(lang, "profileDefaultRoom"), store.profileString("defaultRoom"))
         }
 
+        schoolYearBlock(store, container, lang)
         remindersBlock(container, lang)
 
         section(container, AppStrings.t(lang, "goals"))
@@ -639,6 +650,129 @@ class DesignFragment : Fragment(), Refreshable {
         container.addView(hint(
             if (store.rawConfig != null) AppStrings.t(lang, "loaded") else AppStrings.t(lang, "noData")))
         container.addView(updateBlock(lang), matchWrap(0))
+    }
+
+    // ------------------------------------------------------------------
+    // School year: the current Week 1 / Week 2 and holidays
+    // ------------------------------------------------------------------
+
+    private fun schoolYearBlock(store: ConfigStore, container: LinearLayout, lang: String) {
+        if (store.rawConfig == null) return
+        section(container, ExtraStrings.t(lang, "schoolYearSection"))
+        if (store.alternatingWeeks) {
+            spinnerRow(
+                container,
+                ExtraStrings.t(lang, "currentWeekRow"),
+                listOf(1, 2).map { it.toString() to ExtraStrings.t(lang, "weekNumber", it) },
+                store.currentWeekNumber().toString()
+            ) { value ->
+                store.setCurrentWeek(LocalDate.now(), value.toIntOrNull() ?: 1)
+                onSettingChanged(store, false)
+            }
+            container.addView(hint(ExtraStrings.t(lang, "currentWeekHint")))
+        }
+        val vacations = store.vacations()
+        row(
+            container,
+            ExtraStrings.t(lang, "vacationsRow"),
+            if (vacations.isEmpty()) ExtraStrings.t(lang, "vacationsNone") else vacations.size.toString()
+        ) { showVacations(store, lang) }
+        container.addView(hint(ExtraStrings.t(lang, "vacationsHint")))
+    }
+
+    private fun vacationDates(lang: String, from: LocalDate, to: LocalDate): String =
+        "${AppStrings.shortDate(lang, from)} – ${AppStrings.shortDate(lang, to)} · " +
+            CountText.days(lang, (ChronoUnit.DAYS.between(from, to) + 1).toInt())
+
+    private fun showVacations(store: ConfigStore, lang: String) {
+        if (!isAdded) return
+        val vacations = store.vacations()
+        val builder = AlertDialog.Builder(requireContext())
+            .setTitle(ExtraStrings.t(lang, "vacationsRow"))
+            .setPositiveButton(ExtraStrings.t(lang, "vacationAdd")) { _, _ -> addVacation(store, lang) }
+            .setNegativeButton(AppStrings.t(lang, "close"), null)
+        if (vacations.isEmpty()) {
+            builder.setMessage(ExtraStrings.t(lang, "vacationsHint"))
+        } else {
+            builder.setItems(vacations.map {
+                "${SchoolCalendar.title(it, lang)}\n${vacationDates(lang, it.from, it.to)}"
+            }.toTypedArray()) { _, which ->
+                vacations.getOrNull(which)?.let { confirmDeleteVacation(store, lang, it) }
+            }
+        }
+        builder.show()
+    }
+
+    private fun confirmDeleteVacation(store: ConfigStore, lang: String, vacation: Vacation) {
+        if (!isAdded) return
+        AlertDialog.Builder(requireContext())
+            .setTitle(ExtraStrings.t(lang, "vacationDeleteAsk", SchoolCalendar.title(vacation, lang)))
+            .setMessage(vacationDates(lang, vacation.from, vacation.to))
+            .setPositiveButton(AppStrings.t(lang, "delete")) { _, _ ->
+                store.saveVacations(store.vacations().filterNot { it == vacation })
+                onSettingChanged(store, rebuild = true)
+            }
+            .setNegativeButton(AppStrings.t(lang, "cancel"), null)
+            .show()
+    }
+
+    private fun addVacation(store: ConfigStore, lang: String) {
+        if (!isAdded) return
+        if (store.vacations().size >= SchoolCalendar.MAX_VACATIONS) {
+            showMessage(ExtraStrings.t(lang, "vacationsFull", SchoolCalendar.MAX_VACATIONS))
+            return
+        }
+        if (childFragmentManager.findFragmentByTag(VACATION_PICKER) != null) return
+        val picker = MaterialDatePicker.Builder.dateRangePicker()
+            .setTitleText(ExtraStrings.t(lang, "vacationPickRange"))
+            .build()
+        picker.addOnPositiveButtonClickListener(::onVacationRangePicked)
+        picker.show(childFragmentManager, VACATION_PICKER)
+    }
+
+    /** The picker gives the chosen days as midnight UTC. */
+    private fun onVacationRangePicked(selection: androidx.core.util.Pair<Long, Long>?) {
+        val store = (activity as? MainActivity)?.store ?: return
+        val lang = store.language
+        val first = selection?.first ?: return
+        val last = selection.second ?: first
+        val from = Instant.ofEpochMilli(first).atZone(ZoneOffset.UTC).toLocalDate()
+        val to = Instant.ofEpochMilli(last).atZone(ZoneOffset.UTC).toLocalDate()
+        if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) + 1 > SchoolCalendar.MAX_VACATION_DAYS) {
+            showMessage(ExtraStrings.t(lang, "vacationTooLong", SchoolCalendar.MAX_VACATION_DAYS))
+            return
+        }
+        askVacationName(store, lang, from, to)
+    }
+
+    private fun askVacationName(store: ConfigStore, lang: String, from: LocalDate, to: LocalDate) {
+        if (!isAdded) return
+        val input = TextInputEditText(requireContext()).apply {
+            hint = ExtraStrings.t(lang, "vacationNameHint")
+            filters = arrayOf(InputFilter.LengthFilter(SchoolCalendar.MAX_NAME))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            isSingleLine = true
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(ExtraStrings.t(lang, "vacationName"))
+            .setMessage(vacationDates(lang, from, to))
+            .setView(input)
+            .setPositiveButton(AppStrings.t(lang, "save")) { _, _ ->
+                val latest = store.vacations()
+                if (latest.size >= SchoolCalendar.MAX_VACATIONS) {
+                    showMessage(ExtraStrings.t(lang, "vacationsFull", SchoolCalendar.MAX_VACATIONS))
+                } else {
+                    store.saveVacations(latest + Vacation(from, to, SchoolCalendar.cleanName(input.text?.toString())))
+                    onSettingChanged(store, rebuild = true)
+                }
+            }
+            .setNegativeButton(AppStrings.t(lang, "cancel"), null)
+            .show()
+    }
+
+    private fun showMessage(text: String) {
+        if (!isAdded) return
+        AlertDialog.Builder(requireContext()).setMessage(text).setPositiveButton("OK", null).show()
     }
 
     // ------------------------------------------------------------------
