@@ -1,6 +1,12 @@
 package com.studentplanner.widget
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Rect
+import android.os.Build
+import android.provider.Settings
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -20,7 +26,10 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
 import androidx.core.graphics.ColorUtils
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -51,6 +60,12 @@ class DesignFragment : Fragment(), Refreshable {
 
     /** Continues after the user returns from the "install unknown apps" screen. */
     private var afterInstallPermission: (() -> Unit)? = null
+
+    /** Android 13+: reminders need the notification permission. */
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val context = context ?: return@registerForActivityResult
+        if (granted) Reminders.reschedule(context, showDue = false) else showNotificationsOff()
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_design, container, false)
@@ -93,6 +108,145 @@ class DesignFragment : Fragment(), Refreshable {
         afterInstallPermission = null
         if (next != null && AppUpdater.canInstall(requireContext())) next()
         openInstallerIfReady()
+        handleUpdateTap()
+    }
+
+    /** From the update banner or the update notice: shows the card and takes the next step. */
+    fun handleUpdateTap() {
+        if (!isResumed) return
+        if ((activity as? MainActivity)?.takeUpdateTap() != true) return
+        scrollToUpdateCard()
+        val app = requireContext().applicationContext
+        when (val state = AppUpdater.state.value) {
+            is UpdateState.Available -> withInstallPermission { AppUpdater.download(app, state.release) }
+            is UpdateState.ReadyToInstall -> withInstallPermission { context?.let(AppUpdater::install) }
+            else -> Unit
+        }
+    }
+
+    private fun scrollToUpdateCard() {
+        val scroll = view as? NestedScrollView ?: return
+        val card = updateCard ?: return
+        scroll.post {
+            val rect = Rect()
+            card.getDrawingRect(rect)
+            scroll.offsetDescendantRectToMyCoords(card, rect)
+            scroll.smoothScrollTo(0, rect.top)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Reminders
+    // ------------------------------------------------------------------
+
+    private fun remindersBlock(container: LinearLayout, lang: String) {
+        val context = requireContext()
+        val settings = Reminders.settings(context)
+        section(container, ExtraStrings.t(lang, "remTitle"))
+        container.addView(hint(ExtraStrings.t(lang, "remLead")))
+        spinnerRow(
+            container,
+            ExtraStrings.t(lang, "remLessons"),
+            ReminderSettings.LESSON_OPTIONS.map { minutes ->
+                minutes.toString() to
+                    if (minutes == 0) ExtraStrings.t(lang, "remOff") else ExtraStrings.t(lang, "remMinutes", minutes)
+            },
+            settings.lessonMinutes.toString()
+        ) { value ->
+            changeReminders { it.copy(lessonMinutes = value.toIntOrNull() ?: 0) }
+        }
+        switchRow(container, ExtraStrings.t(lang, "remTasks"), settings.tasks) { on ->
+            changeReminders { it.copy(tasks = on) }
+        }
+        container.addView(hint(ExtraStrings.t(lang, "remTasksHint")))
+        switchRow(container, ExtraStrings.t(lang, "remExams"), settings.exams) { on ->
+            changeReminders { it.copy(exams = on) }
+        }
+        container.addView(hint(ExtraStrings.t(lang, "remExamsHint")))
+    }
+
+    private fun changeReminders(change: (ReminderSettings) -> ReminderSettings) {
+        val context = context ?: return
+        val previous = Reminders.settings(context)
+        val next = change(previous).let { ReminderSettings.of(it.lessonMinutes, it.tasks, it.exams) }
+        if (next == previous) return
+        Reminders.save(context, next)
+        if (!next.enabled || Reminders.canNotify(context)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            showNotificationsOff()
+        }
+    }
+
+    /** Notifications were refused or turned off: explains where to turn them on. */
+    private fun showNotificationsOff() {
+        val context = context ?: return
+        val lang = (activity as? MainActivity)?.store?.language
+        AlertDialog.Builder(context)
+            .setTitle(ExtraStrings.t(lang, "remTitle"))
+            .setMessage(ExtraStrings.t(lang, "remDenied"))
+            .setNegativeButton(AppStrings.t(lang, "cancel"), null)
+            .setPositiveButton(ExtraStrings.t(lang, "remOpenSettings")) { _, _ ->
+                runCatching {
+                    startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                }
+            }
+            .show()
+    }
+
+    // ------------------------------------------------------------------
+    // Grading scale
+    // ------------------------------------------------------------------
+
+    private fun changeGradeScale(store: ConfigStore, scale: Int) {
+        val from = store.gradeScale
+        val to = GradeScale.of(scale)
+        if (from == to) return
+        val apply = { convert: Boolean ->
+            if (convert) convertGrades(store, from, to)
+            store.gradeScale = to
+            store.gpaTarget = if (convert) GradeScale.convert(store.gpaTarget, from, to) else store.gpaTarget
+            onSettingChanged(store, true)
+        }
+        val graded = store.gpaTarget > 0 || store.getSubjectExtras().values.any { it.grades.isNotEmpty() } ||
+            ScheduleEngine.examEntries(store).any { it.grade != null }
+        if (!graded) {
+            apply(false)
+            return
+        }
+        val lang = store.language
+        AlertDialog.Builder(requireContext())
+            .setTitle(ExtraStrings.t(lang, "gradeScale"))
+            .setMessage(ExtraStrings.t(lang, "gradeScaleConvert"))
+            .setPositiveButton(ExtraStrings.t(lang, "gradeScaleConvertYes")) { _, _ -> apply(true) }
+            .setNegativeButton(ExtraStrings.t(lang, "gradeScaleConvertNo")) { _, _ -> apply(false) }
+            .setOnCancelListener { refresh() }
+            .show()
+    }
+
+    /** Moves every stored grade to the new scale in proportion. */
+    private fun convertGrades(store: ConfigStore, from: Int, to: Int) {
+        val extras = store.getSubjectExtras()
+        extras.values.forEach { extra ->
+            extra.grades = extra.grades.map { GradeScale.convert(it, from, to) }.toMutableList()
+        }
+        store.saveSubjectExtras(extras)
+        val config = store.rawConfig ?: return
+        config.getAsJsonArray("exams")?.forEach { element ->
+            if (!element.isJsonObject) return@forEach
+            val exam = element.asJsonObject
+            val grade = exam.get("grade")?.takeIf { it.isJsonPrimitive }?.asString?.replace(",", ".")?.toDoubleOrNull()
+                ?: return@forEach
+            exam.addProperty("grade", GradeScale.convert(grade, from, to).toString())
+        }
+        store.rawConfig = config
     }
 
     override fun onDestroyView() {
@@ -105,6 +259,7 @@ class DesignFragment : Fragment(), Refreshable {
         val store = activity.store
         val lang = store.language
         title?.text = AppStrings.t(lang, "tabDesign")
+        localizeStaticTexts(lang)
         val palette = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId), store.accent)
         view?.findViewById<TextView>(R.id.preview_group)?.apply {
             text = store.profileString("group", "Student Planner")
@@ -124,9 +279,32 @@ class DesignFragment : Fragment(), Refreshable {
             }
         }
         view?.findViewById<TextView>(R.id.import_status)?.text =
-            if (store.rawConfig == null) AppStrings.t(lang, "noConfig") else "Конфігурація активна"
+            if (store.rawConfig == null) AppStrings.t(lang, "noConfig") else ExtraStrings.t(lang, "configActive")
         renderThemes(store)
         buildSettings(store, lang)
+    }
+
+    /** Texts the layout only holds in Ukrainian: set here so every language gets them. */
+    private fun localizeStaticTexts(lang: String) {
+        val root = view ?: return
+        fun set(id: Int, text: String) {
+            root.findViewById<TextView>(id)?.text = text
+        }
+        set(R.id.design_subtitle, ExtraStrings.t(lang, "designSubtitle"))
+        set(R.id.preview_badge, ExtraStrings.t(lang, "designPreviewBadge"))
+        set(R.id.preview_subject, ExtraStrings.t(lang, "designPreviewSubject"))
+        set(R.id.preview_next, ExtraStrings.t(lang, "designPreviewNext"))
+        set(R.id.preview_kpi_1, "2\n" + AppStrings.t(lang, "statTasks"))
+        set(R.id.preview_kpi_2, "1\n" + AppStrings.t(lang, "statExams"))
+        set(R.id.preview_kpi_3, "5\n" + ExtraStrings.t(lang, "designPreviewLessons"))
+        set(R.id.btn_pin_widget, ExtraStrings.t(lang, "designPinWidget"))
+        set(R.id.design_theme_title, ExtraStrings.t(lang, "designThemeTitle"))
+        set(R.id.design_blocks_title, AppStrings.t(lang, "layoutBlocks"))
+        set(R.id.design_import_title, ExtraStrings.t(lang, "designImportTitle"))
+        set(R.id.btn_import_file, ExtraStrings.t(lang, "designImportFile"))
+        set(R.id.btn_import_clipboard, ExtraStrings.t(lang, "designImportClipboard"))
+        set(R.id.btn_share_preset, ExtraStrings.t(lang, "designSharePreset"))
+        set(R.id.btn_load_demo, ExtraStrings.t(lang, "designLoadDemo"))
     }
 
     // ------------------------------------------------------------------
@@ -381,6 +559,8 @@ class DesignFragment : Fragment(), Refreshable {
             editText(store, "defaultRoom", AppStrings.t(lang, "profileDefaultRoom"), store.profileString("defaultRoom"))
         }
 
+        remindersBlock(container, lang)
+
         section(container, AppStrings.t(lang, "goals"))
         numberRow(container, AppStrings.t(lang, "weeklyTaskGoal"), store.weeklyTaskGoal.toString()) {
             store.weeklyTaskGoal = it; onSettingChanged(store, false)
@@ -388,6 +568,12 @@ class DesignFragment : Fragment(), Refreshable {
         numberRow(container, AppStrings.t(lang, "weeklyStudyGoal"), store.weeklyStudyGoalHours.toString()) {
             store.weeklyStudyGoalHours = it; onSettingChanged(store, false)
         }
+        spinnerRow(
+            container,
+            ExtraStrings.t(lang, "gradeScale"),
+            GradeScale.SCALES.map { it.toString() to GradeScale.label(it) },
+            store.gradeScale.toString()
+        ) { value -> changeGradeScale(store, value.toIntOrNull() ?: GradeScale.DEFAULT) }
         decimalRow(container, AppStrings.t(lang, "gpaTarget"),
             if (store.gpaTarget > 0) "%.2f".format(store.gpaTarget) else "") {
             store.gpaTarget = it; onSettingChanged(store, false)
@@ -616,7 +802,7 @@ class DesignFragment : Fragment(), Refreshable {
             if (right.isNotEmpty()) append("${AppStrings.t(lang, "rightColumn")}: $right\n", palette.secondaryText, false, 0.85f)
         }
         if (size.showsFooter && layout.showFooter) {
-            append("${AppStrings.shortDate(lang, date)} · ${day.lessons.size} ${AppStrings.t(lang, "statsLessons").lowercase(Locale.getDefault())}",
+            append("${AppStrings.shortDate(lang, date)} · ${CountText.lessons(lang, day.lessons.size)}",
                 palette.secondaryText, false, 0.85f)
         }
         view.text = builder
@@ -769,11 +955,16 @@ class DesignFragment : Fragment(), Refreshable {
             options.map { it.second }
         ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         spinner.setSelection(options.indexOfFirst { it.first == selected }.coerceAtLeast(0))
+        // Compared with the last choice, not the first: going back to the starting value
+        // is a change too. The spinner also reports its first selection, which is not one.
+        var current = selected
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val value = options.getOrNull(position)?.first ?: return
-                if (value != selected) onChange(value)
+                if (value == current) return
+                current = value
+                onChange(value)
             }
         }
         container.addView(spinner, matchWrap(0))

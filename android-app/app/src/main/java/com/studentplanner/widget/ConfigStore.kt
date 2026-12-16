@@ -218,13 +218,22 @@ class ConfigStore(context: Context) {
             mutateSettings { it.addProperty("cardRadius", value) }
         }
 
+    /** Highest grade: 10, 12, 5 or 100 (see GradeScale). */
+    var gradeScale: Int
+        get() = GradeScale.of(readSettingInt("gradeScale", GradeScale.DEFAULT))
+        set(value) {
+            val scale = GradeScale.of(value)
+            prefs.edit().putInt("setting_gradeScale", scale).apply()
+            mutateSettings { it.addProperty("gradeScale", scale) }
+        }
+
     var gpaTarget: Double
         get() {
             val fromConfig = settingsObject()?.doubleOrNull("gpaTarget")
             return fromConfig ?: typedPref(0.0) { prefs.getFloat("gpa_target", 0f).toDouble() }
         }
         set(value) {
-            val clamped = value.coerceIn(0.0, 10.0)
+            val clamped = value.coerceIn(0.0, gradeScale.toDouble())
             prefs.edit().putFloat("gpa_target", clamped.toFloat()).apply()
             mutateSettings { it.addProperty("gpaTarget", clamped) }
         }
@@ -547,7 +556,7 @@ class ConfigStore(context: Context) {
                 val id = subject.primitive("id")?.asString ?: subject.primitive("name")?.asString ?: return@forEach
                 val grades = subject.get("grades")?.takeIf { it.isJsonArray }?.asJsonArray
                     ?.mapNotNull { runCatching { it.asDouble }.getOrNull() }
-                    ?.filter { it in 0.0..10.0 }?.toMutableList() ?: mutableListOf()
+                    ?.filter(GradeScale::storable)?.toMutableList() ?: mutableListOf()
                 extras[id] = SubjectExtra(
                     url = subject.primitive("url")?.asString,
                     notes = subject.primitive("note")?.asString,
@@ -657,10 +666,11 @@ class ConfigStore(context: Context) {
                 settings.primitive("accent")?.asString?.let { accent = it }
                 settings.primitive("bgStyle")?.asString?.let { bgStyle = it }
                 settings.primitive("cardRadius")?.asString?.let { cardRadius = it }
-                settings.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it.coerceIn(0.0, 10.0) }
+                settings.primitive("gradeScale")?.let { runCatching { it.asInt }.getOrNull() }?.let { gradeScale = it }
+                settings.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it }
                 settings.primitive("attendanceLimit")?.asInt?.let { attendanceLimit = it.coerceIn(0, 100) }
             }
-            obj.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it.coerceIn(0.0, 10.0) }
+            obj.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it }
             val extras = getSubjectExtras()
             obj.child("schedule")?.let { schedule ->
                 if (schedule.has("subjects") && schedule.get("subjects").isJsonArray) {
@@ -677,7 +687,7 @@ class ConfigStore(context: Context) {
                                 .mapNotNull { grade ->
                                     grade.takeIf { it.isJsonPrimitive && !it.isJsonNull }?.asString?.toDoubleOrNull()
                                 }
-                                .filter { it in 0.0..10.0 }
+                                .filter(GradeScale::storable)
                                 .toMutableList()
                         }
                         extras[id] = extra

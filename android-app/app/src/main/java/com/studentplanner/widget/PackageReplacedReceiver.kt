@@ -42,6 +42,8 @@ class PackageReplacedReceiver : BroadcastReceiver() {
                 WidgetRefreshWorker.schedule(context, ExistingPeriodicWorkPolicy.UPDATE)
             }
         }
+        step("reminders") { Reminders.reschedule(context) }
+        step("update check") { UpdateCheckWorker.schedule(context, ExistingPeriodicWorkPolicy.UPDATE) }
         DevTools.info(
             "App updated to ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}): " +
                 "widgets ${ids?.size ?: "?"}, config ${config ?: "?"}, theme ${theme ?: "?"}"

@@ -24,7 +24,9 @@ import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import com.studentplanner.widget.databinding.ActivityMainBinding
@@ -33,6 +35,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.time.LocalDate
+import kotlin.concurrent.thread
 
 class MainActivity : ThemedActivity() {
 
@@ -92,6 +95,7 @@ class MainActivity : ThemedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // ThemedActivity applies the base theme and the user's appearance overlays.
         super.onCreate(savedInstanceState)
+        bannerHiddenFor = savedInstanceState?.getString(STATE_BANNER_HIDDEN)
         binding = ActivityMainBinding.inflate(layoutInflater)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(binding.root)
@@ -115,6 +119,7 @@ class MainActivity : ThemedActivity() {
                 if (binding.bottomNav.selectedItemId != targetId) {
                     binding.bottomNav.selectedItemId = targetId
                 }
+                renderUpdateBanner()
             }
         })
         binding.bottomNav.setOnItemSelectedListener { item ->
@@ -125,7 +130,8 @@ class MainActivity : ThemedActivity() {
             index >= 0
         }
         rebuildTabs()
-        AppUpdater.onAppStart(this)
+        setUpUpdateBanner()
+        UpdateCheckWorker.schedule(this)
 
         handleIntent(intent)
         handleWidgetDate(intent)
@@ -150,6 +156,66 @@ class MainActivity : ThemedActivity() {
         super.onResume()
         refreshTabsExcept(null)
         StudentPlannerWidgetProvider.requestUpdate(this)
+        // Here and not only in onCreate: the app may stay in memory for days.
+        AppUpdater.onAppStart(this)
+        renderUpdateBanner()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Turning the screen recreates the activity: a closed strip stays closed.
+        outState.putString(STATE_BANNER_HIDDEN, bannerHiddenFor)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Tasks, exams or the timetable may have changed while the app was open.
+        val app = applicationContext
+        thread(name = "reminders") { Reminders.reschedule(app) }
+    }
+
+    // ---- Update banner ---------------------------------------------------------
+
+    /** A version the person hid with the cross; it stays hidden until the app is opened anew. */
+    private var bannerHiddenFor: String? = null
+    private var updateTapPending = false
+
+    /** True once after the banner or the update notice was tapped (see DesignFragment.handleUpdateTap). */
+    fun takeUpdateTap(): Boolean = updateTapPending.also { updateTapPending = false }
+
+    private fun setUpUpdateBanner() {
+        binding.updateBanner.setOnClickListener { openUpdate() }
+        binding.updateBannerClose.setOnClickListener {
+            bannerHiddenFor = UpdateBanner.releaseOf(AppUpdater.state.value)?.version
+            binding.updateBanner.visibility = View.GONE
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                AppUpdater.state.collect { renderUpdateBanner() }
+            }
+        }
+    }
+
+    private fun renderUpdateBanner() {
+        if (!::store.isInitialized) return
+        val lang = store.language
+        val text = UpdateBanner.text(AppUpdater.state.value, lang, bannerHiddenFor)
+        val onDesignTab = binding.viewPager.currentItem == DESIGN_TAB
+        binding.updateBanner.visibility = if (text == null || onDesignTab) View.GONE else View.VISIBLE
+        // A hidden banner is not laid out again, so its layout listener does not fire.
+        binding.root.post { updateNavOverlap() }
+        binding.updateBannerText.text = text
+        binding.updateBanner.contentDescription = text
+        binding.updateBannerClose.contentDescription = ExtraStrings.t(lang, "updBannerHide")
+    }
+
+    /** Opens the update card on the Design tab and starts the next step there. */
+    private fun openUpdate() {
+        updateTapPending = true
+        navigateToTab(DESIGN_TAB)
+        binding.viewPager.post {
+            (supportFragmentManager.findFragmentByTag("f$DESIGN_TAB") as? DesignFragment)?.handleUpdateTap()
+        }
     }
 
     private fun tabTitle(position: Int): String {
@@ -196,6 +262,11 @@ class MainActivity : ThemedActivity() {
         val tab = intent.getIntExtra(EXTRA_TAB, -1)
         if (tab in 0..3) {
             navigateToTab(tab)
+        }
+        if (intent.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE, false)) {
+            intent.removeExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE)
+            openUpdate()
+            return
         }
 
         if (intent.action == Intent.ACTION_SEND) {
@@ -377,6 +448,9 @@ class MainActivity : ThemedActivity() {
     fun onLanguageChanged() {
         rebuildTabs()
         refreshTabsExcept(null)
+        renderUpdateBanner()
+        // Reminder texts follow the language.
+        Reminders.reschedule(this, showDue = false)
     }
 
     private var navOverlap = 0
@@ -417,15 +491,8 @@ class MainActivity : ThemedActivity() {
             binding.bottomNav.updatePadding(bottom = if (imeVisible) 0 else bars.bottom)
             WindowInsetsCompat.CONSUMED
         }
-        binding.bottomNav.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-            val height = bottom - top
-            if (height != navOverlap) {
-                navOverlap = height
-                binding.root.post {
-                    supportFragmentManager.fragments.forEach { fragment -> fragment.view?.let(::applyNavOverlap) }
-                }
-            }
-        }
+        binding.bottomNav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> binding.root.post { updateNavOverlap() } }
+        binding.updateBanner.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> binding.root.post { updateNavOverlap() } }
         supportFragmentManager.registerFragmentLifecycleCallbacks(
             object : FragmentManager.FragmentLifecycleCallbacks() {
                 override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
@@ -434,6 +501,18 @@ class MainActivity : ThemedActivity() {
             },
             false
         )
+    }
+
+    /** The tab bar, plus the update banner while it shows, covers the bottom of every page. */
+    private fun updateNavOverlap() {
+        val banner = binding.updateBanner
+        val bannerSpace = if (banner.visibility == View.VISIBLE) {
+            banner.height + (banner.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+        } else 0
+        val overlap = binding.bottomNav.height + bannerSpace
+        if (overlap == navOverlap) return
+        navOverlap = overlap
+        supportFragmentManager.fragments.forEach { fragment -> fragment.view?.let(::applyNavOverlap) }
     }
 
     private fun applyNavOverlap(root: View) {
@@ -471,7 +550,9 @@ class MainActivity : ThemedActivity() {
     }
 
     companion object {
+        private const val STATE_BANNER_HIDDEN = "update_banner_hidden"
         const val EXTRA_TAB = "extra_tab"
+        private const val DESIGN_TAB = 3
         private const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
     }
 }

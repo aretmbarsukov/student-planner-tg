@@ -639,12 +639,10 @@ class ScheduleFragment : Fragment(), Refreshable {
         todayButton.alpha = if (isToday) 0.5f else 1f
 
         val minutes = day.lessons.sumOf { Duration.between(it.start, it.end).toMinutes() }
-        val hours = String.format(AppStrings.locale(lang), "%.1f", minutes / 60.0)
         summary.text = if (day.lessons.isEmpty()) {
             AppStrings.t(lang, if (day.isSchoolDay) "noLessonsDay" else "dayOff")
         } else {
-            "${day.lessons.size} ${AppStrings.t(lang, "statsLessons").lowercase(AppStrings.locale(lang))} · " +
-                "$hours ${AppStrings.t(lang, "statsHours").lowercase(AppStrings.locale(lang))}"
+            CountText.lessonsAndDuration(lang, day.lessons.size, minutes)
         }
 
         if (!isToday) {

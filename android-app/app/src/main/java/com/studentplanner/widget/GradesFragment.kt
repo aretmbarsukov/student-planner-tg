@@ -66,7 +66,7 @@ class GradesFragment : Fragment(), Refreshable {
             if (!hasFocus) {
                 val store = (activity as? MainActivity)?.store ?: return@setOnFocusChangeListener
                 val value = inputTarget?.text?.toString()?.replace(",", ".")?.toDoubleOrNull()
-                if (value != null && value in 0.0..10.0) {
+                if (value != null && GradeScale.inRange(value, store.gradeScale)) {
                     store.gpaTarget = value
                     refresh()
                     StudentPlannerWidgetProvider.requestUpdate(requireContext())
@@ -92,7 +92,9 @@ class GradesFragment : Fragment(), Refreshable {
         val lang = store.language
         val view = view ?: return
         view.findViewById<TextView>(R.id.grades_title).text = AppStrings.t(lang, "tabGrades")
-        view.findViewById<TextView>(R.id.attendance_title).text = AppStrings.t(lang, "attendance")
+        view.findViewById<TextView>(R.id.grades_subtitle).text = ExtraStrings.t(lang, "gradesSubtitle")
+        view.findViewById<TextView>(R.id.grades_average_label).text = AppStrings.t(lang, "gradesGpa")
+        view.findViewById<TextView>(R.id.attendance_title).text = AppStrings.t(lang, "statAttendance")
         view.findViewById<TextView>(R.id.exams_title).text = AppStrings.t(lang, "examUpcoming")
         view.findViewById<TextView>(R.id.subjects_title).text = AppStrings.t(lang, "subjectsTitle")
         view.findViewById<MaterialButton>(R.id.btn_present).text = "+ ${AppStrings.t(lang, "present")}"
@@ -107,14 +109,14 @@ class GradesFragment : Fragment(), Refreshable {
         val extras = store.getSubjectExtras()
         val allGrades = ScheduleEngine.allGrades(store)
         val average = allGrades.takeIf { it.isNotEmpty() }?.average()
-        gpaValue?.text = "${AppStrings.t(lang, "gradesGpa")}: " +
-            (average?.let { String.format(Locale.US, "%.2f", it) } ?: "—")
+        // The card title already says what the number is.
+        gpaValue?.text = average?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
 
         val target = store.gpaTarget
         val needed = if (target > 0) (target * (allGrades.size + 1) - allGrades.sum()).coerceAtLeast(0.0) else 0.0
         gpaTargetLabel?.text = when {
             target <= 0 -> AppStrings.t(lang, "gradesTargetNone")
-            needed > 10 -> AppStrings.t(lang, "gradesTarget", String.format(Locale.US, "%.2f", target))
+            needed > store.gradeScale -> AppStrings.t(lang, "gradesTarget", String.format(Locale.US, "%.2f", target))
             else -> AppStrings.t(lang, "gradesTarget", String.format(Locale.US, "%.2f", target)) +
                 " · " + AppStrings.t(lang, "gradesNext", String.format(Locale.US, "%.2f", needed))
         }
@@ -123,8 +125,11 @@ class GradesFragment : Fragment(), Refreshable {
         if (inputAttendanceLimit?.hasFocus() != true) inputAttendanceLimit?.setText(limit.toString())
 
         val (present, absent) = ScheduleEngine.attendanceTotals(store)
-        attendanceValue?.text = AppStrings.t(lang, "gradesAttendance", present, absent) +
-            (ScheduleEngine.attendancePercent(store)?.let { " · $it%" } ?: "")
+        // Big number on the card, the counts and the limit in the line below it.
+        attendanceValue?.text = ScheduleEngine.attendancePercent(store)?.let { "$it%" } ?: "—"
+        view.findViewById<TextView>(R.id.attendance_limit_label).text =
+            AppStrings.t(lang, "gradesAttendance", present, absent) + "\n" +
+                "${AppStrings.t(lang, "attendanceLimit")}: $limit"
 
         renderExams(store, lang)
         renderSubjects(store, lang, extras)
@@ -156,7 +161,7 @@ class GradesFragment : Fragment(), Refreshable {
             val suffix = when {
                 days == 0L -> " · ${AppStrings.t(lang, "today")}"
                 days == 1L -> " · ${AppStrings.t(lang, "tomorrow")}"
-                days != null && days > 1 -> " · $days"
+                days != null && days > 1 -> " · ${ExtraStrings.t(lang, "examInDays", days)}"
                 else -> ""
             }
             val details = listOfNotNull(dateText.takeIf { it.isNotBlank() }, exam.topic.takeIf { it.isNotBlank() })
@@ -207,7 +212,7 @@ class GradesFragment : Fragment(), Refreshable {
             setPadding(UiKit.dp(context, 14), UiKit.dp(context, 12), UiKit.dp(context, 14), UiKit.dp(context, 10))
             background = UiStyle.cardBackground(context)
         }
-        val average = extra.grades.takeIf { it.isNotEmpty() }?.average()
+        val average = extra.grades.filter { GradeScale.inRange(it, store.gradeScale) }.takeIf { it.isNotEmpty() }?.average()
         row.addView(UiKit.label(
             context,
             if (average == null) subjectName else "$subjectName · ${String.format(Locale.US, "%.2f", average)}",
@@ -272,8 +277,9 @@ class GradesFragment : Fragment(), Refreshable {
     private fun addGrade(subjectId: String) {
         val store = (activity as? MainActivity)?.store ?: return
         val lang = store.language
+        val scale = store.gradeScale
         val input = TextInputEditText(requireContext()).apply {
-            hint = "0–10"
+            hint = ExtraStrings.t(lang, "gradeHintScale", scale)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         }
         AlertDialog.Builder(requireContext())
@@ -281,8 +287,8 @@ class GradesFragment : Fragment(), Refreshable {
             .setView(input)
             .setPositiveButton(AppStrings.t(lang, "save")) { _, _ ->
                 val grade = input.text?.toString()?.replace(",", ".")?.toDoubleOrNull()
-                if (grade == null || grade !in 0.0..10.0) {
-                    Toast.makeText(requireContext(), AppStrings.t(lang, "gradesInvalid"), Toast.LENGTH_SHORT).show()
+                if (grade == null || !GradeScale.inRange(grade, scale)) {
+                    Toast.makeText(requireContext(), ExtraStrings.t(lang, "gradesInvalidScale", scale), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 val extras = store.getSubjectExtras()
@@ -363,8 +369,9 @@ class GradesFragment : Fragment(), Refreshable {
 
     private fun editExamExam(store: ConfigStore, exam: ExamEntry) {
         val lang = store.language
+        val scale = store.gradeScale
         val input = TextInputEditText(requireContext()).apply {
-            hint = "0–10"
+            hint = ExtraStrings.t(lang, "gradeHintScale", scale)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText(exam.grade?.toString().orEmpty())
         }
@@ -373,8 +380,8 @@ class GradesFragment : Fragment(), Refreshable {
             .setView(input)
             .setPositiveButton(AppStrings.t(lang, "save")) { _, _ ->
                 val value = input.text?.toString()?.replace(",", ".")?.toDoubleOrNull()
-                if (value == null || value !in 0.0..10.0) {
-                    Toast.makeText(requireContext(), AppStrings.t(lang, "gradesInvalid"), Toast.LENGTH_SHORT).show()
+                if (value == null || !GradeScale.inRange(value, scale)) {
+                    Toast.makeText(requireContext(), ExtraStrings.t(lang, "gradesInvalidScale", scale), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 updateExam(store, exam.id) { it.addProperty("grade", value.toString()) }

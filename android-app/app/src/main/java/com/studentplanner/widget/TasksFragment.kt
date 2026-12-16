@@ -55,6 +55,8 @@ class TasksFragment : Fragment(), Refreshable {
             )
         )
         header?.text = AppStrings.t(lang, "tabTasks")
+        emptyView?.text = ExtraStrings.t(lang, "tasksEmptyHint")
+        view?.findViewById<ExtendedFloatingActionButton>(R.id.fab_add_task)?.text = ExtraStrings.t(lang, "tasksAddButton")
         val stats = ScheduleEngine.weekStats(store)
         summary?.text = "${AppStrings.t(lang, "statsTasksDone")}: ${stats.doneThisWeek}/${stats.taskGoal} · " +
             "${AppStrings.t(lang, "taskDeleteHint")}"

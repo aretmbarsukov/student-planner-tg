@@ -311,7 +311,7 @@ object ScheduleEngine {
     fun allGrades(store: ConfigStore): List<Double> {
         val extras = store.getSubjectExtras().values.flatMap { it.grades }
         val imported = examEntries(store).mapNotNull { it.grade }
-        return (extras + imported).filter { it in 0.0..10.0 }
+        return (extras + imported).filter { GradeScale.inRange(it, store.gradeScale) }
     }
 
     fun averageGrade(store: ConfigStore): Double? =

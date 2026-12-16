@@ -57,8 +57,7 @@ class StatsFragment : Fragment(), Refreshable {
         hero.addView(UiKit.label(context, AppStrings.t(lang, "statsLoad"), 12f, UiKit.secondary(context)))
         hero.addView(UiKit.label(
             context,
-            "${stats.lessonsTotal} ${AppStrings.t(lang, "statsLessons").lowercase(AppStrings.locale(lang))} · " +
-                "${String.format(Locale.US, "%.1f", stats.minutesTotal / 60.0)} ${AppStrings.t(lang, "statsHours").lowercase(AppStrings.locale(lang))}",
+            CountText.lessonsAndDuration(lang, stats.lessonsTotal, stats.minutesTotal.toLong()),
             13f,
             UiKit.onSurface(context)
         ))

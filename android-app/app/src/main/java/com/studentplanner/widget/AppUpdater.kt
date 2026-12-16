@@ -53,7 +53,7 @@ sealed interface UpdateState {
 /** Pure update rules: no Android classes, covered by AppUpdaterTest. */
 object UpdateRules {
     const val REPO = "aretmbarsukov/student-planner-tg"
-    const val CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000
+    const val CHECK_INTERVAL_MS = 3L * 60 * 60 * 1000
     const val MAX_APK_BYTES = 100L * 1024 * 1024
     private const val MAX_NOTES_CHARS = 600
     private const val MAX_NOTES_LINES = 12
@@ -201,6 +201,14 @@ object AppUpdater {
     private fun isBusyWithFile(): Boolean =
         state.value.let { it is UpdateState.Downloading || it is UpdateState.ReadyToInstall }
 
+    /**
+     * Nothing offered and nothing in progress, so a silent check may run and show what it
+     * finds. "Up to date" and a failed check count: the app may stay open for days.
+     */
+    private fun isSettled(): Boolean = state.value.let {
+        it == UpdateState.Idle || it == UpdateState.UpToDate || (it is UpdateState.Failed && it.release == null)
+    }
+
     // ---- Start-up -------------------------------------------------------------
 
     /** Deletes leftovers of earlier updates, then runs the silent check when it is due. */
@@ -210,7 +218,7 @@ object AppUpdater {
             files.withLock {
                 if (!isBusyWithFile()) withContext(Dispatchers.IO) { deleteOldApks(app) }
             }
-            if (job?.isActive == true || state.value != UpdateState.Idle) return@launch
+            if (job?.isActive == true || !isSettled()) return@launch
             restoreKnownRelease(app)
             if (UpdateRules.isCheckDue(System.currentTimeMillis(), prefs(app).getLong(KEY_LAST_CHECK, 0L))) {
                 job = scope.launch { runCheck(app) }
@@ -222,6 +230,14 @@ object AppUpdater {
         updatesDir(context).listFiles()
             ?.filter { it.isFile && it.name.endsWith(".apk") }
             ?.forEach { it.delete() }
+    }
+
+    /** A newer version found earlier, for the widget; null when there is none. Only reads. */
+    fun availableVersion(context: Context): String? {
+        val json = prefs(context.applicationContext).getString(KEY_RELEASE, null) ?: return null
+        val release = UpdateRules.parseRelease(json) ?: return null
+        if (release.apk == null || !UpdateRules.isNewer(release.version, BuildConfig.VERSION_NAME)) return null
+        return release.version
     }
 
     /** Shows an update found earlier without a new request; forgets it once installed. */
@@ -271,6 +287,24 @@ object AppUpdater {
                 mutableState.value = UpdateState.Available(release)
             }
         }
+    }
+
+    /**
+     * For the background check: a newer release with a trusted APK, or null.
+     * Remembers it, so the app shows it at once when it opens.
+     */
+    suspend fun checkInBackground(context: Context): ReleaseInfo? {
+        val app = context.applicationContext
+        val result = fetchLatest(app)
+        if (result.code > 0) prefs(app).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+        val release = (if (result.ok) UpdateRules.parseRelease(result.body) else null)
+            ?.takeIf { it.apk != null && UpdateRules.isNewer(it.version, BuildConfig.VERSION_NAME) }
+            ?: return null
+        prefs(app).edit().putString(KEY_RELEASE, result.body).apply()
+        withContext(Dispatchers.Main) {
+            if (isSettled()) mutableState.value = UpdateState.Available(release)
+        }
+        return release
     }
 
     private suspend fun fetchLatest(context: Context): DevTools.HttpResult {
@@ -454,7 +488,9 @@ object AppUpdater {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            // The file is always update.apk: without CLEAR_TASK an installer screen left open from
+            // an earlier update ("App installed") comes back instead of installing this one.
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         if (start(context, intent)) {
             DevTools.info("Update ${ready.release.version}: installer opened")
         } else {

@@ -21,6 +21,7 @@
             style="?attr/spTextH1Style" />
 
         <TextView
+            android:id="@+id/grades_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -162,15 +163,6 @@
                     android:text="+ Додати"
                     android:textSize="12sp" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/exams_summary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Немає запланованих іспитів"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="14sp" />
         </LinearLayout>
 
         <LinearLayout

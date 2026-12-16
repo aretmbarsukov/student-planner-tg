@@ -86,6 +86,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
         private const val EXTRA_DIR = "day_direction"
         private const val EXTRA_TARGET_DATE = "target_date"
         private const val TAG = "StudentPlannerWidget"
+        private const val UPDATE_HINT_REQUEST = 0x3000_0002
 
         private val lessonViewIds = intArrayOf(
             R.id.widget_lesson_1, R.id.widget_lesson_2, R.id.widget_lesson_3, R.id.widget_lesson_4,
@@ -160,6 +161,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
                     views.setOnClickPendingIntent(R.id.widget_root, datedPending)
+                    showUpdateHint(context, views, lang)
                 } catch (error: Exception) {
                     DevTools.error(TAG, "Failed to render widget", error)
                     views.setTextViewText(R.id.widget_current, AppStrings.t(lang, "widgetError"))
@@ -184,6 +186,19 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_next, navigationPending(context, appWidgetId, 1))
             views.setOnClickPendingIntent(R.id.widget_today, navigationPending(context, appWidgetId, 0))
             manager.updateAppWidget(appWidgetId, views)
+        }
+
+        /**
+         * While a newer version waits, the title says so and a tap on it opens the update.
+         * The rest of the widget opens the timetable as usual.
+         */
+        private fun showUpdateHint(context: Context, views: RemoteViews, lang: String) {
+            AppUpdater.availableVersion(context) ?: return
+            views.setTextViewText(R.id.widget_title, ExtraStrings.t(lang, "updWidget"))
+            views.setOnClickPendingIntent(
+                R.id.widget_title,
+                Reminders.openAppIntent(context, UPDATE_HINT_REQUEST) { putExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE, true) }
+            )
         }
 
         private fun navigationPending(context: Context, appWidgetId: Int, direction: Int): PendingIntent {
@@ -696,7 +711,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 val stats = ScheduleEngine.weekStats(store, today)
                 contentLines.add(
                     "${AppStrings.t(lang, "statsWeek", stats.weekNumber)} · " +
-                        "${stats.lessonsTotal} ${AppStrings.t(lang, "statsLessons").lowercase(AppStrings.locale(lang))} · " +
+                        "${CountText.lessons(lang, stats.lessonsTotal)} · " +
                         "${stats.doneThisWeek}/${stats.taskGoal}"
                 )
             }
@@ -705,7 +720,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 contentLines.add(
                     0,
                     "${AppStrings.t(lang, "statsWeek", stats.weekNumber)} · " +
-                        "${stats.lessonsTotal} ${AppStrings.t(lang, "statsLessons").lowercase(AppStrings.locale(lang))} · " +
+                        "${CountText.lessons(lang, stats.lessonsTotal)} · " +
                         "${AppStrings.t(lang, "statsLoad")} ${stats.loadPercent}%"
                 )
             }

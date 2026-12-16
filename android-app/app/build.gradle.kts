@@ -7,6 +7,12 @@ val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 
+// Raise by hand for a big release. CI adds the commit count as the build number
+// (-PappBuild, see build-apk.yml), so every Android change is a new version that
+// installed apps offer as an update.
+val versionBase = "1.4"
+val appBuild = (findProperty("appBuild") as String?)?.toIntOrNull()?.takeIf { it in 1..2_000_000_000 }
+
 android {
     namespace = "com.studentplanner.widget"
     compileSdk = 34
@@ -15,8 +21,9 @@ android {
         applicationId = "com.studentplanner.widget"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.3.0"
+        // Above 6, the last version numbered by hand (1.3.0).
+        versionCode = appBuild ?: 7
+        versionName = "$versionBase.${appBuild ?: 0}"
     }
 
     signingConfigs {

@@ -19,6 +19,8 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Worker(c
             manager,
             manager.getAppWidgetIds(provider)
         )
+        // Tasks marked done on the widget change what is due next.
+        Reminders.reschedule(applicationContext)
         return Result.success()
     }
 
