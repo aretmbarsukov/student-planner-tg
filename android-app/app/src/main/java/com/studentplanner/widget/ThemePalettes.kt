@@ -25,7 +25,9 @@ data class ThemePalette(
     val night: String,
     val glow: String,
     val isDark: Boolean,
-    val isMinimal: Boolean = false
+    val isMinimal: Boolean = false,
+    /** Set for the 12 catalog styles: the widget then uses CatalogWidget. */
+    val catalog: ThemeEngine.Theme? = null
 )
 
 object ThemePalettes {
@@ -148,7 +150,45 @@ object ThemePalettes {
         )
     )
 
-    fun byId(id: String, systemDark: Boolean = false): ThemePalette {
+    /** A catalog style as a palette, so every screen that reads palettes can show it. */
+    fun fromCatalog(theme: ThemeEngine.Theme): ThemePalette {
+        val p = theme.palette
+        fun hex(key: String) = ThemeEngine.argb(p.getValue(key))
+        val card = p.getValue("innerCard")
+        val glow = if (theme.frame.style == "none") p.getValue("accent").c else theme.frame.colors[0]
+        return ThemePalette(
+            id = theme.id,
+            name = theme.name("en"),
+            background = theme.bgColors.first(),
+            bg2 = theme.bgColors.last(),
+            card = ThemeEngine.argb(card),
+            cardAlt = ThemeEngine.argb(ThemeEngine.TColor(card.c, ThemeEngine.round2(card.a * 0.75))),
+            cardStrong = ThemeEngine.argb(ThemeEngine.TColor(card.c, ThemeEngine.round2(minOf(1.0, card.a * 1.3)))),
+            pill = hex("iconTile"),
+            border = hex("border"),
+            glassLine = ThemeEngine.argb(theme.highlight),
+            primaryText = hex("textPrimary"),
+            secondaryText = hex("textSecondary"),
+            textMuted = hex("textMuted"),
+            trackBg = hex("indicatorInactive"),
+            accent = p.getValue("accent").c,
+            success = theme.success.c,
+            warning = theme.warning.c,
+            danger = theme.danger.c,
+            night = p.getValue("label").c,
+            glow = glow,
+            isDark = !theme.isLight,
+            isMinimal = true,
+            catalog = theme
+        )
+    }
+
+    /** The catalog styles in the pack's order, with [tweaks] applied. */
+    fun catalog(tweaks: com.google.gson.JsonElement? = null): List<ThemePalette> =
+        ThemePack.ids().mapNotNull { id -> ThemePack.resolve(id, tweaks)?.let(::fromCatalog) }
+
+    fun byId(id: String, systemDark: Boolean = false, tweaks: com.google.gson.JsonElement? = null): ThemePalette {
+        ThemePack.resolve(id, tweaks)?.let { return fromCatalog(it) }
         val resolved = when (id) {
             "system" -> if (systemDark) "minimal_dark" else "minimal_light"
             "light" -> "minimal_light"
@@ -169,8 +209,9 @@ object ThemePalettes {
         else -> "Синій"
     }
 
+    // A catalog style takes its accent from its own tweaks (ThemeEngine.resolve).
     fun withAccent(palette: ThemePalette, accentId: String): ThemePalette =
-        palette.copy(accent = accentColor(accentId))
+        if (palette.catalog != null) palette else palette.copy(accent = accentColor(accentId))
 
     fun isDark(hex: String): Boolean = try {
         ColorUtils.calculateLuminance(Color.parseColor(hex)) < 0.42

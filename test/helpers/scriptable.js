@@ -10,7 +10,8 @@
 
 const fs = require("fs");
 const vm = require("vm");
-const { TEMPLATE_PATH, CONFIG_MARKER, BUILD_MARKER, ORIGIN_MARKER } = require("../../src/config");
+const { TEMPLATE_PATH, CONFIG_MARKER, BUILD_MARKER, ORIGIN_MARKER, THEME_PACK_MARKER } = require("../../src/config");
+const { loadThemePack } = require("../../src/schedule/themes");
 
 // Installed into the vm context as source text: it must not use anything from
 // this module's scope.
@@ -766,7 +767,8 @@ function compiledTemplate() {
   const code = template
     .replace(CONFIG_MARKER, () => "JSON.parse(globalThis.__PRESET_JSON__)")
     .replace(BUILD_MARKER, () => "globalThis.__SCRIPT_BUILD__")
-    .replace(ORIGIN_MARKER, () => "globalThis.__UPDATE_ORIGIN__");
+    .replace(ORIGIN_MARKER, () => "globalThis.__UPDATE_ORIGIN__")
+    .replace(THEME_PACK_MARKER, () => "(globalThis.__THEME_PACK_JSON__ ? JSON.parse(globalThis.__THEME_PACK_JSON__) : null)");
   compiled = compile(code);
   return compiled;
 }
@@ -795,13 +797,16 @@ async function runScript({
   origin = "",
   code = null,
   notifications = [],
-  notificationsBroken = false
+  notificationsBroken = false,
+  // false runs the script as a dev build without the catalog styles.
+  themePack = true
 } = {}) {
   // `code` runs a script as the phone saved it (markers already filled in).
   const context = vm.createContext({
     __PRESET_JSON__: JSON.stringify(preset),
     __SCRIPT_BUILD__: build,
-    __UPDATE_ORIGIN__: origin
+    __UPDATE_ORIGIN__: origin,
+    __THEME_PACK_JSON__: themePack ? loadThemePack().json : ""
   });
   const opts = {
     now: typeof now === "number" ? now : now.getTime(),

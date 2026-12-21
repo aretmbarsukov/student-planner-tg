@@ -183,6 +183,19 @@ object WidgetBackground {
         return bitmap
     }
 
+    /** The last decoded photo, by uri and sample size. One entry: a widget shows one photo. */
+    @Volatile
+    private var photoCache: Pair<String, Bitmap>? = null
+
+    /** The person's photo decoded for [widthPx] x [heightPx], shared with drawPhoto's cache. */
+    fun cachedPhoto(context: Context, imageUri: String, widthPx: Int, heightPx: Int): Bitmap? = try {
+        val cacheKey = "$imageUri#${widthPx}x$heightPx"
+        photoCache?.takeIf { it.first == cacheKey }?.second
+            ?: decodePhoto(context, Uri.parse(imageUri), widthPx, heightPx)?.also { photoCache = cacheKey to it }
+    } catch (_: Exception) {
+        null
+    }
+
     private fun drawPhoto(
         context: Context,
         canvas: Canvas,
@@ -193,22 +206,13 @@ object WidgetBackground {
     ): Boolean {
         return try {
             val uri = Uri.parse(imageUri)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
-
             val targetWidth = destination.width().toInt().coerceAtLeast(1)
             val targetHeight = destination.height().toInt().coerceAtLeast(1)
-            val sampleSize = maxOf(
-                1,
-                minOf(bounds.outWidth / targetWidth, bounds.outHeight / targetHeight)
-            )
-            val bitmap = context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                })
-            } ?: return false
+            val cacheKey = "$imageUri#${targetWidth}x$targetHeight"
+            // Every redraw (each lesson change, each app start) used to decode the photo twice.
+            val bitmap = photoCache?.takeIf { it.first == cacheKey }?.second
+                ?: decodePhoto(context, uri, targetWidth, targetHeight)?.also { photoCache = cacheKey to it }
+                ?: return false
 
             canvas.save()
             try {
@@ -231,12 +235,24 @@ object WidgetBackground {
                 canvas.drawPath(clipPath, tint)
             } finally {
                 canvas.restore()
-                bitmap.recycle()
             }
             true
         } catch (error: Exception) {
             DevTools.warn("WidgetBackground", "Unable to load custom background image", error)
             false
+        }
+    }
+
+    private fun decodePhoto(context: Context, uri: Uri, targetWidth: Int, targetHeight: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sampleSize = maxOf(1, minOf(bounds.outWidth / targetWidth, bounds.outHeight / targetHeight))
+        return context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })
         }
     }
 

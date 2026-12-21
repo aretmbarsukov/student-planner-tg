@@ -88,3 +88,11 @@ test("fetchWithRetry retries transient failures with bounded attempts", async ()
   assert.equal(result.status, 404);
   assert.equal(calls, 1);
 });
+
+test("a 429 from Telegram is waited out, capped", () => {
+  const { retryAfterMs } = require("../src/utils/http");
+  assert.equal(retryAfterMs({ error_code: 429, parameters: { retry_after: 7 } }), 7000);
+  assert.equal(retryAfterMs({ error_code: 429, parameters: { retry_after: 3600 } }), 60000);
+  assert.equal(retryAfterMs({ error_code: 500 }), 0);
+  assert.equal(retryAfterMs(null), 0);
+});

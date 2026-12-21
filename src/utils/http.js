@@ -29,4 +29,11 @@ async function fetchWithRetry(url, options = {}, {
   throw lastError || new Error("Request failed");
 }
 
-module.exports = { fetchWithRetry, RETRYABLE_STATUS };
+// How long Telegram asked to wait after a 429 ("Too Many Requests"), in ms;
+// 0 when it did not ask. Capped so one answer cannot stall a retry for hours.
+function retryAfterMs(error, maxMs = 60000) {
+  const seconds = Number(error && error.parameters && error.parameters.retry_after);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, maxMs) : 0;
+}
+
+module.exports = { fetchWithRetry, retryAfterMs, RETRYABLE_STATUS };

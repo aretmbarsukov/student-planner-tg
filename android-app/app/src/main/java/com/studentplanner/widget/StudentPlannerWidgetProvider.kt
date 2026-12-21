@@ -39,10 +39,12 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
         super.onDisabled(context)
         androidx.work.WorkManager.getInstance(context)
             .cancelUniqueWork(WidgetRefreshWorker.WORK_NAME)
+        WidgetClock.cancel(context)
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
+        if (appWidgetIds.isNotEmpty()) WidgetClock.schedule(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -64,7 +66,17 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_UPDATE -> {
-                updateAll(context)
+                // Drawing the backgrounds takes long enough to stutter the app it is sent from:
+                // render off the main thread, one redraw at a time.
+                val pending = goAsync()
+                val app = context.applicationContext
+                renderer.execute {
+                    try {
+                        updateAll(app)
+                    } finally {
+                        pending.finish()
+                    }
+                }
                 return
             }
             ACTION_NAV -> {
@@ -88,6 +100,8 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
         private const val EXTRA_TARGET_DATE = "target_date"
         private const val TAG = "StudentPlannerWidget"
         private const val UPDATE_HINT_REQUEST = 0x3000_0002
+        private const val DATED_OPEN_REQUEST = 0x2000_0000
+        private val renderer = java.util.concurrent.Executors.newSingleThreadExecutor()
 
         private val lessonViewIds = intArrayOf(
             R.id.widget_lesson_1, R.id.widget_lesson_2, R.id.widget_lesson_3, R.id.widget_lesson_4,
@@ -113,6 +127,8 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                     DevTools.error(TAG, "Failed to update widget", error)
                 }
             }
+            // The next lesson start or end, or midnight: not just every 15 minutes.
+            if (manager.getAppWidgetIds(provider).isNotEmpty()) WidgetClock.schedule(context)
         }
 
         private fun handleNavigation(context: Context, intent: Intent, direction: Int) {
@@ -136,9 +152,18 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val layout = store.layoutSnapshot()
             val options = runCatching { manager.getAppWidgetOptions(appWidgetId) }.getOrNull()
             val size = WidgetSizing.detect(options, layout.widgetSize)
+            val palette = resolvePalette(context, store)
+            palette.catalog?.let { theme ->
+                try {
+                    renderCatalog(context, manager, appWidgetId, store, theme, options, size)
+                    return
+                } catch (error: Exception) {
+                    // A broken pack or picture must not leave an empty widget: the classic one is drawn.
+                    DevTools.error(TAG, "Failed to render catalog style", error)
+                }
+            }
             val views = RemoteViews(context.packageName, R.layout.widget_student_planner)
             val config = store.rawConfig
-            val palette = resolvePalette(context, store)
 
             drawSurface(context, views, options, size, palette, store)
 
@@ -158,7 +183,8 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                         putExtra(EXTRA_TARGET_DATE, viewDate.toString())
                     }
                     val datedPending = PendingIntent.getActivity(
-                        context, 200, datedIntent,
+                        // One per widget: a shared code made every widget open the date of the last one drawn.
+                        context, DATED_OPEN_REQUEST + appWidgetId, datedIntent,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
                     views.setOnClickPendingIntent(R.id.widget_root, datedPending)
@@ -229,7 +255,7 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val systemDark =
                 (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                     Configuration.UI_MODE_NIGHT_YES
-            return ThemePalettes.withAccent(ThemePalettes.byId(store.themeId, systemDark), store.accent)
+            return ThemePalettes.withAccent(ThemePalettes.byId(store.themeId, systemDark, store.styleTweaksJson), store.accent)
         }
 
         private fun drawSurface(
@@ -328,34 +354,8 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ): LocalDate {
             val today = LocalDate.now()
-            val realNow = LocalTime.now()
             val debug = store.debugState
-            var nowDate = today
-            var now = realNow
-            var viewDate = store.widgetDate(appWidgetId) ?: today
-
-            if (debug == "in_lesson" || debug == "big_break" || debug == "exam_tomorrow") {
-                val active = ScheduleEngine.activeDays(store).minOrNull() ?: 1
-                val todayDow = today.dayOfWeek.value % 7
-                val diff = ((active - todayDow) + 7) % 7
-                nowDate = today.plusDays(diff.toLong())
-                viewDate = nowDate
-                val simulatedDay = ScheduleEngine.resolve(store, nowDate)
-                when (debug) {
-                    "in_lesson" -> simulatedDay.lessons.firstOrNull()?.let { lesson ->
-                        val minutes = Duration.between(lesson.start, lesson.end).toMinutes()
-                        now = lesson.start.plusMinutes(minutes / 2)
-                    }
-                    "big_break" -> simulatedDay.breaks.firstOrNull()?.let { brk ->
-                        val minutes = Duration.between(brk.start, brk.end).toMinutes()
-                        now = brk.start.plusMinutes(minutes / 2)
-                    }
-                    else -> now = LocalTime.of(12, 0)
-                }
-            } else if (debug == "weekend_recap") {
-                now = LocalTime.of(23, 0)
-                viewDate = nowDate
-            }
+            val (nowDate, now, viewDate) = renderClock(store, appWidgetId)
 
             val viewingToday = viewDate == nowDate
             val day = ScheduleEngine.resolve(store, viewDate)
@@ -778,6 +778,137 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
                 Color.parseColor(if (store.widgetDate(appWidgetId) != null) palette.accent else palette.secondaryText)
             )
             return viewDate
+        }
+
+        /** Today, the time and the day shown; the dev tools can simulate a lesson or a break. */
+        private fun renderClock(store: ConfigStore, appWidgetId: Int): Triple<LocalDate, LocalTime, LocalDate> {
+            val today = LocalDate.now()
+            val debug = store.debugState
+            var nowDate = today
+            var now = LocalTime.now()
+            var viewDate = store.widgetDate(appWidgetId) ?: today
+
+            if (debug == "in_lesson" || debug == "big_break" || debug == "exam_tomorrow") {
+                val active = ScheduleEngine.activeDays(store).minOrNull() ?: 1
+                val todayDow = today.dayOfWeek.value % 7
+                val diff = ((active - todayDow) + 7) % 7
+                nowDate = today.plusDays(diff.toLong())
+                viewDate = nowDate
+                val simulatedDay = ScheduleEngine.resolve(store, nowDate)
+                when (debug) {
+                    "in_lesson" -> simulatedDay.lessons.firstOrNull()?.let { lesson ->
+                        val minutes = Duration.between(lesson.start, lesson.end).toMinutes()
+                        now = lesson.start.plusMinutes(minutes / 2)
+                    }
+                    "big_break" -> simulatedDay.breaks.firstOrNull()?.let { brk ->
+                        val minutes = Duration.between(brk.start, brk.end).toMinutes()
+                        now = brk.start.plusMinutes(minutes / 2)
+                    }
+                    else -> now = LocalTime.of(12, 0)
+                }
+            } else if (debug == "weekend_recap") {
+                now = LocalTime.of(23, 0)
+                viewDate = nowDate
+            }
+            return Triple(nowDate, now, viewDate)
+        }
+
+        /** Real widget size in dp, or the size profile's own when the launcher gives none. */
+        private fun widgetSizeDp(options: Bundle?, size: WidgetSizeProfile): Pair<Double, Double> {
+            val width = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+            val height = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+            return if (width > 40 && height > 40) {
+                width.coerceAtMost(600).toDouble() to height.coerceAtMost(900).toDouble()
+            } else {
+                size.dimensionsDp.first.toDouble() to size.dimensionsDp.second.toDouble()
+            }
+        }
+
+        /**
+         * A catalog style: the whole widget is drawn by CatalogWidget, as the iPhone
+         * draws it. Returns the day shown, or null when there is no timetable yet.
+         */
+        private fun renderCatalog(
+            context: Context,
+            manager: AppWidgetManager,
+            appWidgetId: Int,
+            store: ConfigStore,
+            theme: ThemeEngine.Theme,
+            options: Bundle?,
+            size: WidgetSizeProfile
+        ) {
+            val pack = ThemePack.get()
+            val lang = store.language
+            val config = store.rawConfig
+            val layout = store.layoutSnapshot()
+            val family = CatalogWidget.family(size)
+            val (widthDp, heightDp) = widgetSizeDp(options, size)
+            val (nowDate, now, viewDate) = renderClock(store, appWidgetId)
+            val inputs = CatalogWidget.Inputs(lang, store.use12Hour, layout.showRooms, layout.showTeachers)
+            val model = if (config == null) {
+                CatalogWidget.Model(
+                    label = "", labelAccent = false, icon = "📘", subject = AppStrings.t(lang, "widgetNoData"),
+                    time = "", sub = "", timer = null, dots = emptyList(), cardHeader = ThemeEngine.text(pack, lang, "later"),
+                    cardRows = emptyList(), cardEmpty = "", listHeader = "", list = emptyList(), listActive = -1,
+                    dayDate = viewDate, dayLessons = emptyList()
+                )
+            } else {
+                CatalogWidget.model(pack, config, inputs, family, nowDate, now, viewDate)
+            }
+            val debug = store.debugState
+            val tasks = if (config != null) activeTaskTitles(store, config) else emptyList()
+            val exams = ScheduleEngine.examEntries(store).toMutableList()
+            if (debug == "exam_tomorrow" && exams.none { it.date == nowDate.plusDays(1) }) {
+                exams.add(ExamEntry("debug", "Test exam", nowDate.plusDays(1), "", null))
+            }
+            val upcomingExams = exams.filter { it.grade == null && it.date != null && it.date >= nowDate }.sortedBy { it.date }
+            val weekLine = if (debug == "weekend_recap" || (debug.isEmpty() && ScheduleEngine.shouldShowWeekendRecap(store, nowDate))) {
+                val stats = ScheduleEngine.weekStats(store, nowDate)
+                mapOf<String, Any>("n" to stats.weekNumber, "l" to stats.lessonsTotal, "d" to stats.doneThisWeek, "g" to stats.taskGoal)
+            } else null
+            val tileIds = layout.statTiles.take(3)
+            val extras = CatalogWidget.Extras(
+                tileValues = CatalogWidget.tileValues(
+                    tasks.size, upcomingExams.size, ScheduleEngine.streak(store, nowDate),
+                    ScheduleEngine.averageGrade(store), ScheduleEngine.attendancePercent(store), model, nowDate, now
+                ),
+                tileIds = tileIds,
+                blockLines = if (family == "large" && config != null) {
+                    CatalogWidget.blockLines(
+                        pack, config, lang, store.use12Hour, layout.leftBlocks + layout.rightBlocks,
+                        tasks, upcomingExams.firstOrNull(), model, weekLine
+                    )
+                } else emptyList(),
+                title = config?.objectOrNull("profile")?.stringOrNull("group")?.takeIf { it.isNotBlank() }
+                    ?: AppStrings.t(lang, "appName"),
+                footer = CatalogWidget.footer(pack, lang, model, if (store.showBattery) batteryLevel(context) else null, tasks.size),
+                showTiles = layout.showStatsRow,
+                showFooter = layout.showFooter,
+                viewingToday = viewDate == nowDate,
+                viewDate = viewDate,
+                today = nowDate
+            )
+            val views = CatalogWidget.views(
+                context, pack, theme, model, extras, lang, family, widthDp, heightDp,
+                store.backgroundImageUri, nowDate, now
+            )
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                if (config != null) putExtra(EXTRA_TARGET_DATE, viewDate.toString())
+            }
+            views.setOnClickPendingIntent(
+                R.id.catalog_root,
+                PendingIntent.getActivity(
+                    context, DATED_OPEN_REQUEST + appWidgetId, openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            views.setContentDescription(R.id.catalog_prev, AppStrings.t(lang, "prevDay"))
+            views.setContentDescription(R.id.catalog_next, AppStrings.t(lang, "nextDay"))
+            views.setContentDescription(R.id.catalog_today, AppStrings.t(lang, "today"))
+            views.setOnClickPendingIntent(R.id.catalog_prev, navigationPending(context, appWidgetId, -1))
+            views.setOnClickPendingIntent(R.id.catalog_next, navigationPending(context, appWidgetId, 1))
+            views.setOnClickPendingIntent(R.id.catalog_today, navigationPending(context, appWidgetId, 0))
+            manager.updateAppWidget(appWidgetId, views)
         }
 
         private fun buildLessonDisplay(

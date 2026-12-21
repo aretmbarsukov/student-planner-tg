@@ -1,10 +1,11 @@
-﻿"use strict";
+"use strict";
 
 const { MAX_LESSONS_PER_DAY, MAX_EXAMS, MAX_GRADES, LANGS } = require("../config");
 const { boundedString } = require("../utils/strings");
-const { detectLang } = require("../i18n");
+const { detectLang, tr } = require("../i18n");
 const helpers = require("./helpers");
-const { normalizeVacations, normalizeWeekAnchor } = require("./calendar");
+const { dayNumber, normalizeVacations, normalizeWeekAnchor } = require("./calendar");
+const { catalogThemeIds, sanitizeStyleTweaks } = require("./themes");
 const {
   SUBJECT_COLORS, normalizeWord, registerDay, toDayNumber, parseTime, toMinutes,
   minutesToHHMM, normalizeColor, looksLikeFree, makeSubjectId, createSubjectRegistry,
@@ -19,6 +20,27 @@ const MAX_CUSTOM_TEXT = 120;
 const GRADE_SCALES = [10, 12, 5, 100];
 const LOCK_SCREEN_BLOCK_IDS = ["next_lesson", "timer", "day_schedule", "custom_text", "date"];
 const LOCK_SCREEN_DEFAULT_BLOCKS = ["next_lesson", "timer", "day_schedule"];
+
+// A grade typed by a person or an AI: a number, or a string that is only a number.
+// "" and null are not grades (Number("") is 0, which once gave everyone a 0).
+function gradeValue(value) {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && /^\s*\d+(\.\d+)?\s*$/.test(value)) return Number(value);
+  return NaN;
+}
+
+// true / false, also as the strings "true" / "false"; anything else is "not said".
+function strictBoolean(value) {
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  return undefined;
+}
+
+// A room is a short text: numbers are fine, objects and arrays are not.
+function roomText(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return typeof value === "string" ? boundedString(value.trim(), 120) : "";
+}
 
 function daysInMonth(year, month) {
   return new Date(year, month, 0).getDate();
@@ -94,6 +116,14 @@ function normalizeLockScreen(value) {
   };
 }
 
+// Today where the students are, not on the server's UTC clock: after midnight in
+// Kyiv the UTC date is still yesterday. Spanish timetables use Madrid time.
+const SCHOOL_TIME_ZONES = { es: "Europe/Madrid" };
+function schoolTodayISO(lang, nowMs = Date.now()) {
+  const timeZone = SCHOOL_TIME_ZONES[lang] || "Europe/Kyiv";
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(nowMs);
+}
+
 function normalizeConfig(raw, lang) {
   let source = raw;
   if (source && typeof source === "object" && source.config && typeof source.config === "object" &&
@@ -105,12 +135,12 @@ function normalizeConfig(raw, lang) {
   const profileSource = source.profile && typeof source.profile === "object" ? source.profile : source;
   const scheduleSource = source.schedule && typeof source.schedule === "object" ? source.schedule : source;
 
-  const defaultRoom = String(pickFirst(
+  const defaultRoom = roomText(pickFirst(
     profileSource.defaultRoom,
     profileSource.room,
     source.defaultRoom,
     ""
-  ) || "");
+  ));
 
   const group = boundedString(pickFirst(
     profileSource.group,
@@ -267,9 +297,9 @@ function normalizeConfig(raw, lang) {
   );
 
   const hasWeekB = Object.keys(weekB).some(day => (weekB[day] || []).some(Boolean));
-  const alternatingWeeks = Boolean(
-    scheduleSource.alternatingWeeks ??
-    source.alternatingWeeks ??
+  const alternatingWeeks = pickFirst(
+    strictBoolean(scheduleSource.alternatingWeeks),
+    strictBoolean(source.alternatingWeeks),
     hasWeekB
   );
 
@@ -284,7 +314,9 @@ function normalizeConfig(raw, lang) {
   const allowedThemes = [
     "system", "minimal_light", "minimal_dark", "oled", "aurora", "sunset",
     "mint", "paper", "nord", "cyber", "latte", "swiss_grid", "sakura",
-    "matrix", "rgb_gamer", "ocean", "solaris", "light", "dark", "graphite"
+    "matrix", "rgb_gamer", "ocean", "solaris", "light", "dark", "graphite",
+    // The 12 catalog styles (shared/widget-themes.json).
+    ...catalogThemeIds()
   ];
   const allowedAccents = ["blue", "indigo", "emerald", "amber", "rose", "teal"];
   const blockIds = ["timeline", "tasks", "exams", "next_day", "free_windows"];
@@ -326,9 +358,9 @@ function normalizeConfig(raw, lang) {
       ? layoutSource.widgetSize
       : "auto"
   };
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = schoolTodayISO(outputLang);
   const gradeValues = Array.isArray(source.grades)
-    ? source.grades.slice(0, MAX_GRADES).map(Number)
+    ? source.grades.slice(0, MAX_GRADES).map(gradeValue)
       .filter(grade => Number.isFinite(grade) && grade >= 0 && grade <= gradeScale)
     : [];
   const exams = [
@@ -337,13 +369,13 @@ function normalizeConfig(raw, lang) {
       .map((exam, index) => ({
         id: boundedString(exam.id || `exam_${index + 1}`, 64),
         subject: boundedString(exam.subject || "Exam", 120),
-        dateISO: /^\d{4}-\d{2}-\d{2}$/.test(exam.dateISO) ? exam.dateISO : todayISO,
+        dateISO: dayNumber(exam.dateISO) !== null ? exam.dateISO : todayISO,
         topic: boundedString(exam.topic || "", 500),
         grade: exam.grade !== undefined && exam.grade !== null ? boundedString(exam.grade, 32) : ""
       })) : []),
     ...gradeValues.map((grade, index) => ({
       id: `grade_${index + 1}`,
-      subject: "Previous grade",
+      subject: tr(outputLang, "previousGrade"),
       dateISO: todayISO,
       topic: "",
       grade: String(grade)
@@ -379,12 +411,16 @@ function normalizeConfig(raw, lang) {
     exams,
     attendance: normalizeAttendance(source.attendance),
     calendar: {
-      anchorDate: new Date().toISOString().slice(0, 10),
+      anchorDate: todayISO,
       offset: 0
     },
     settings: {
       language: outputLang,
       theme: allowedThemes.includes(settingsSource.theme) ? settingsSource.theme : "aurora",
+      // Only when given: a phone keeps its own tweaks when a timetable without them arrives.
+      ...(settingsSource.styleTweaks && typeof settingsSource.styleTweaks === "object"
+        ? { styleTweaks: sanitizeStyleTweaks(settingsSource.styleTweaks) }
+        : {}),
       accent: allowedAccents.includes(settingsSource.accent) ? settingsSource.accent : "blue",
       bgStyle: settingsSource.bgStyle === "clean" ? "clean" : "glow",
       cardRadius: ["sharp", "rounded", "pill"].includes(settingsSource.cardRadius)
@@ -429,5 +465,5 @@ function normalizeConfig(raw, lang) {
   };
 }
 
-module.exports = { normalizeConfig };
+module.exports = { normalizeConfig, schoolTodayISO };
 

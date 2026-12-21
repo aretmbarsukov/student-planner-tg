@@ -2,6 +2,52 @@
 
 import { PALETTE } from "./constants.js";
 
+/**
+ * An AbortSignal that fires after `ms`. AbortSignal.timeout is missing in older
+ * WebViews (iOS 15, old Android System WebView), so fall back to a controller.
+ * The fallback aborts with a "TimeoutError" like the native one.
+ */
+export function timeoutSignal(ms) {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.timeout(ms);
+  }
+  const controller = new AbortController();
+  setTimeout(() => {
+    let reason;
+    try {
+      reason = new DOMException("The operation timed out.", "TimeoutError");
+    } catch (_error) {
+      reason = Object.assign(new Error("The operation timed out."), { name: "TimeoutError" });
+    }
+    controller.abort(reason);
+  }, ms);
+  return controller.signal;
+}
+
+/**
+ * Grades typed as "8, 9.5, 7" on the chosen scale. Empty parts are skipped:
+ * Number("") is 0, which used to turn an empty field into a grade of 0.
+ */
+export function parseGradeList(text, scale) {
+  const max = Number(scale) > 0 ? Number(scale) : 10;
+  return String(text == null ? "" : text)
+    .split(/[,;]/)
+    .map(part => part.trim())
+    .filter(part => /^\d+(\.\d+)?$/.test(part))
+    .map(Number)
+    .filter(value => Number.isFinite(value) && value >= 0 && value <= max);
+}
+
+/** The highest N among `subj_N` ids, so the next new subject never repeats one. */
+export function nextSubjectSeq(subjects) {
+  let max = 0;
+  for (const subject of Array.isArray(subjects) ? subjects : []) {
+    const match = /^subj_(\d{1,9})$/.exec(String(subject && subject.id));
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return max;
+}
+
 export function clampInt(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;

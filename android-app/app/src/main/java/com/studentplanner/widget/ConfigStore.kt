@@ -97,7 +97,8 @@ class ConfigStore(context: Context) {
             }
             if (s == cachedJson) return cachedConfig
             val parsed = try {
-                JsonParser.parseString(s).asJsonObject
+                // Repairs wrong types saved by older versions instead of crashing a tab.
+                ConfigSchema.sanitize(JsonParser.parseString(s).asJsonObject)
             } catch (_: Exception) {
                 null
             }
@@ -189,6 +190,25 @@ class ConfigStore(context: Context) {
             prefs.edit().putString("theme_id", value).putString("setting_theme", value).apply()
             mutateSettings { it.addProperty("theme", value) }
         }
+
+    /**
+     * Tweaks on top of a catalog style (accent, glass, compact, frame, texture). Kept in
+     * their own pref too, so a new timetable without tweaks leaves them as they were.
+     */
+    var styleTweaks: ThemeEngine.Tweaks
+        get() {
+            val fromConfig = settingsObject()?.get("styleTweaks")?.takeIf { it.isJsonObject }
+            val raw = fromConfig ?: typedPref<String?>(null) { prefs.getString(STYLE_TWEAKS_KEY, null) }
+                ?.let { runCatching { JsonParser.parseString(it) }.getOrNull() }
+            return ThemeEngine.sanitizeTweaks(raw, ThemePack.get())
+        }
+        set(value) {
+            val clean = ThemeEngine.sanitizeTweaks(value.toJson(), ThemePack.get())
+            prefs.edit().putString(STYLE_TWEAKS_KEY, clean.toJson().toString()).apply()
+            mutateSettings { it.add("styleTweaks", clean.toJson()) }
+        }
+
+    val styleTweaksJson: JsonObject get() = styleTweaks.toJson()
 
     var accent: String
         get() = readSettingString("accent", "blue").let { if (ThemePalettes.ACCENTS.containsKey(it)) it else "blue" }
@@ -519,9 +539,8 @@ class ConfigStore(context: Context) {
             saveTasks(imported)
             return imported
         }
-        val type = object : TypeToken<MutableList<TaskItem>>() {}.type
         return try {
-            gson.fromJson(s, type) ?: mutableListOf()
+            parseTasks(s)
         } catch (_: Exception) {
             mutableListOf()
         }
@@ -566,9 +585,10 @@ class ConfigStore(context: Context) {
             saveSubjectExtras(extras)
             return extras
         }
-        val type = object : TypeToken<MutableMap<String, SubjectExtra>>() {}.type
+        val type = object : TypeToken<MutableMap<String, SubjectExtra?>>() {}.type
         return try {
-            gson.fromJson(s, type) ?: mutableMapOf()
+            val parsed: Map<String, SubjectExtra?> = gson.fromJson(s, type) ?: emptyMap()
+            parsed.entries.mapNotNull { (key, value) -> value?.let { key to it } }.toMap().toMutableMap()
         } catch (_: Exception) {
             mutableMapOf()
         }
@@ -609,9 +629,10 @@ class ConfigStore(context: Context) {
             saveSubjectAttendance(values)
             return values
         }
-        val type = object : TypeToken<MutableMap<String, Attendance>>() {}.type
+        val type = object : TypeToken<MutableMap<String, Attendance?>>() {}.type
         return try {
-            gson.fromJson(s, type) ?: mutableMapOf()
+            val parsed: Map<String, Attendance?> = gson.fromJson(s, type) ?: emptyMap()
+            parsed.entries.mapNotNull { (key, value) -> value?.let { key to it } }.toMap().toMutableMap()
         } catch (_: Exception) {
             mutableMapOf()
         }
@@ -637,40 +658,112 @@ class ConfigStore(context: Context) {
     // Import / export
     // ---------------------------------------------------------------------
 
-    fun importAny(input: String): Boolean {
-        if (input.length > 2_000_000) return false
+    /** Imports JSON or an `SP1:` code. */
+    fun importAny(input: String): Boolean = importFromJson(input)
+
+    /**
+     * A config that would be imported, already checked, or null when it is not one.
+     * Nothing is saved: used to show what an import link brings before asking.
+     */
+    fun parseImport(input: String): JsonObject? {
+        if (input.length > MAX_IMPORT_CHARS) return null
         val trimmed = input.trim()
-        if (trimmed.isEmpty()) return false
-        if (trimmed.startsWith("SP1:", ignoreCase = true)) {
-            return try {
-                val payload = trimmed.substring(4).trim()
-                val decoded = String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
-                importFromJson(decoded)
+        if (trimmed.isEmpty()) return null
+        val json = if (trimmed.startsWith("SP1:", ignoreCase = true)) {
+            try {
+                String(Base64.decode(trimmed.substring(4).trim(), Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
             } catch (_: Exception) {
-                false
+                return null
             }
+        } else {
+            trimmed
         }
-        return importFromJson(trimmed)
+        if (json.length > MAX_IMPORT_CHARS) return null
+        return try {
+            val root = JsonParser.parseString(json)
+            if (root.isJsonObject) ConfigSchema.sanitizeForImport(root.asJsonObject) else null
+        } catch (_: Exception) {
+            null
+        }
     }
 
+    /** Everything stored before the last import in this store, for "Undo". */
+    private var undoSnapshot: Map<String, Any?>? = null
+
+    val canUndoImport: Boolean get() = undoSnapshot != null
+
+    /** Puts back the timetable, tasks and settings from before the last import. */
+    fun undoLastImport(): Boolean {
+        val snapshot = undoSnapshot ?: return false
+        restorePrefs(snapshot)
+        undoSnapshot = null
+        return true
+    }
+
+    private fun restorePrefs(snapshot: Map<String, Any?>) {
+        val editor = prefs.edit().clear()
+        snapshot.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            }
+        }
+        editor.commit()
+        cachedJson = null
+        cachedConfig = null
+    }
+
+    /**
+     * Replaces the timetable, settings, tasks, grades and attendance with [json].
+     * All or nothing: if any part fails, everything stored before is put back.
+     */
     fun importFromJson(json: String): Boolean {
-        if (json.length > 2_000_000) return false
+        val obj = parseImport(json) ?: return false
+        return importConfig(obj)
+    }
+
+    /** Imports a config from [parseImport]; see [importFromJson]. */
+    fun importConfig(parsed: JsonObject): Boolean {
+        val obj = ConfigSchema.sanitizeForImport(parsed) ?: return false
+        val before: Map<String, Any?> = HashMap(prefs.all)
         return try {
-            val obj = JsonParser.parseString(json).asJsonObject
-            if (!obj.has("schedule")) return false
+            applyImport(obj)
+            undoSnapshot = before
+            true
+        } catch (_: Exception) {
+            restorePrefs(before)
+            false
+        }
+    }
+
+    private fun applyImport(obj: JsonObject) {
+        run {
+            // Same class: tasks, absences, phone-made exams and date changes stay.
+            val keepOwn = ConfigSchema.keepPersonalData(obj, rawConfig)
+            val previousTweaks = styleTweaks
             rawConfig = obj
             val settings = obj.child("settings")
+            // A timetable without tweaks keeps the ones chosen before.
+            if (settings?.get("styleTweaks")?.isJsonObject == true) {
+                styleTweaks = ThemeEngine.sanitizeTweaks(settings.get("styleTweaks"), ThemePack.get())
+            } else {
+                styleTweaks = previousTweaks
+            }
             if (settings != null) {
                 settings.primitive("theme")?.asString?.let { themeId = it }
                 settings.primitive("language")?.asString?.let { language = it }
                 settings.primitive("accent")?.asString?.let { accent = it }
                 settings.primitive("bgStyle")?.asString?.let { bgStyle = it }
                 settings.primitive("cardRadius")?.asString?.let { cardRadius = it }
-                settings.primitive("gradeScale")?.let { runCatching { it.asInt }.getOrNull() }?.let { gradeScale = it }
-                settings.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it }
-                settings.primitive("attendanceLimit")?.asInt?.let { attendanceLimit = it.coerceIn(0, 100) }
+                settings.intOrNull("gradeScale")?.let { gradeScale = it }
+                settings.doubleOrNull("gpaTarget")?.let { gpaTarget = it }
+                settings.intOrNull("attendanceLimit")?.let { attendanceLimit = it.coerceIn(0, 100) }
             }
-            obj.primitive("gpaTarget")?.asDouble?.let { gpaTarget = it }
+            obj.doubleOrNull("gpaTarget")?.let { gpaTarget = it }
             val extras = getSubjectExtras()
             obj.child("schedule")?.let { schedule ->
                 if (schedule.has("subjects") && schedule.get("subjects").isJsonArray) {
@@ -695,20 +788,20 @@ class ConfigStore(context: Context) {
                 }
             }
             saveSubjectExtras(extras)
-            obj.getAsJsonObject("attendance")?.let { attendanceJson ->
+            obj.child("attendance")?.takeUnless { keepOwn && it.size() == 0 }?.let { attendanceJson ->
                 val attendance = mutableMapOf<String, Attendance>()
                 attendanceJson.entrySet().forEach { (id, value) ->
                     if (value.isJsonObject) {
                         val entry = value.asJsonObject
                         attendance[id] = Attendance(
-                            present = entry.primitive("present")?.asInt?.coerceAtLeast(0) ?: 0,
-                            absent = entry.primitive("absent")?.asInt?.coerceAtLeast(0) ?: 0
+                            present = entry.intOrNull("present")?.coerceAtLeast(0) ?: 0,
+                            absent = entry.intOrNull("absent")?.coerceAtLeast(0) ?: 0
                         )
                     }
                 }
                 saveSubjectAttendance(attendance)
             }
-            val importedTasks = obj.getAsJsonArray("tasks")?.mapNotNull { value ->
+            val importedTasks = obj.get("tasks")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { value ->
                 if (!value.isJsonObject) return@mapNotNull null
                 val task = value.asJsonObject
                 val title = task.primitive("title")?.asString?.trim().orEmpty()
@@ -723,10 +816,7 @@ class ConfigStore(context: Context) {
                     doneDate = task.primitive("doneAt")?.asString
                 )
             }
-            if (importedTasks != null) saveTasks(importedTasks)
-            true
-        } catch (_: Exception) {
-            false
+            if (importedTasks != null && !(keepOwn && importedTasks.isEmpty())) saveTasks(importedTasks)
         }
     }
 
@@ -812,8 +902,33 @@ class ConfigStore(context: Context) {
     }
 
     companion object {
+        /**
+         * Gson fills fields with null even where Kotlin says they cannot be null, so an
+         * old or hand-edited list would crash later. Missing ids get a stable one.
+         */
+        internal fun parseTasks(json: String): MutableList<TaskItem> {
+            val array = JsonParser.parseString(json).takeIf { it.isJsonArray }?.asJsonArray ?: return mutableListOf()
+            fun JsonObject.str(key: String): String? =
+                get(key)?.takeIf { it.isJsonPrimitive }?.asString
+            return array.mapIndexedNotNull { index, element ->
+                val task = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
+                TaskItem(
+                    id = task.str("id")?.takeIf { it.isNotBlank() } ?: "task_restored_$index",
+                    title = task.str("title").orEmpty(),
+                    subject = task.str("subject"),
+                    due = task.str("due"),
+                    dueTime = task.str("dueTime"),
+                    done = task.get("done")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: false,
+                    doneDate = task.str("doneDate"),
+                    createdAt = task.get("createdAt")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asLong ?: 0L
+                )
+            }.toMutableList()
+        }
+
         const val PREFERENCES_NAME = "student_planner"
         const val APP_STYLE_KEY = "app_style"
+        const val STYLE_TWEAKS_KEY = "style_tweaks"
+        const val MAX_IMPORT_CHARS = 2_000_000
 
         fun buildDemoConfigJson(): String = """
         {

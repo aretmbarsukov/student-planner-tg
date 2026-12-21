@@ -6,6 +6,7 @@ const { readUsers, updateUsers } = require("../data/users");
 const { tr } = require("../i18n");
 const { escapeHtml } = require("../utils/strings");
 const { localAsUtc } = require("../utils/reportZone");
+const { retryAfterMs } = require("../utils/http");
 
 const MINUTE = 60 * 1000;
 const ASK_AFTER_START_MS = 60 * MINUTE;
@@ -193,7 +194,7 @@ async function sendWithRetries(api, chatId, html, options = {}) {
     } catch (error) {
       const permanent = error.error_code >= 400 && error.error_code < 500 && error.error_code !== 429;
       if (permanent || attempt >= RETRY_DELAYS_MS.length) throw error;
-      await delay(RETRY_DELAYS_MS[attempt]);
+      await delay(Math.max(RETRY_DELAYS_MS[attempt], retryAfterMs(error)));
     }
   }
 }

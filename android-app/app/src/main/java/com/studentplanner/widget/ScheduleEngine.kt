@@ -251,7 +251,10 @@ object ScheduleEngine {
             if (start != null && end != null) BreakTime(start, end) else null
         }.orEmpty()
 
-        return DaySchedule(date, true, lessons, breaks, cancelled, vacation)
+        // A changed lesson time can move a lesson before an earlier slot: "next lesson"
+        // and the countdown look for the first one in time order.
+        val ordered = lessons.sortedWith(compareBy<Lesson>({ it.start }, { it.slot }))
+        return DaySchedule(date, true, ordered, breaks.sortedBy { it.start }, cancelled, vacation)
     }
 
     fun findNextSchoolDate(store: ConfigStore, from: LocalDate, direction: Int, requireLessons: Boolean = true): LocalDate =

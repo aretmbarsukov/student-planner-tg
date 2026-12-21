@@ -4,6 +4,7 @@
 
 import { tg, inTelegram, haptics, initTelegramChrome, showAlert, confirmAction } from "./telegram.js";
 import { textForClaude } from "./inbox-copy.js";
+import { timeoutSignal } from "./util.js";
 
 const REQUEST_TIMEOUT_MS = 20000;
 const MAX_REPLY_LENGTH = 3000;
@@ -15,9 +16,12 @@ const EMPTY_TEXTS = {
 };
 const REPLY_ERRORS = {
   blocked: "Не вдалося надіслати: людина заблокувала бота.",
-  busy: "Ця відповідь уже надсилається."
+  busy: "Ця відповідь уже надсилається.",
+  invalid: "Відповідь порожня або задовга.",
+  loading: "Сервер щойно прокинувся й ще завантажує дані. Спробуй за хвилину."
 };
 const AI_ERRORS = {
+  loading: REPLY_ERRORS.loading,
   full: "Відповідей уже максимум. Видали старі, щоб додати нову.",
   invalid: "Заповни і питання, і відповідь.",
   not_found: "Цієї відповіді вже немає. Онови список."
@@ -65,7 +69,7 @@ function formatWhen(value) {
 }
 
 async function request(path, options) {
-  const response = await fetch(path, { ...options, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  const response = await fetch(path, { ...options, signal: timeoutSignal(REQUEST_TIMEOUT_MS) });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) throw Object.assign(new Error("Request failed"), { status: response.status, code: data.error });
   return data;

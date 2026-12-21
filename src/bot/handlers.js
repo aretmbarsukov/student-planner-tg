@@ -7,7 +7,6 @@ const { trackUser, userLanguages, userPlatforms } = require("../data/users");
 const { isAdmin } = require("../security/admin");
 const { replyWithUsersCsv, replyWithUsersXlsx } = require("../export/replies");
 const { extractJson } = require("../schedule/generator");
-const { fetchWithRetry } = require("../utils/http");
 const {
   clearBotMenuMessages,
   replaceBotMenu,
@@ -24,10 +23,14 @@ const { registerFeedbackHandlers } = require("./feedback");
 const { createQuestionDesk } = require("./assistant");
 const { waitForRestore } = require("../data/restore");
 const { createAssistant } = require("../assistant/model");
-const { handleConfig, sendAppUpdate, isApkUpdateRunning } = require("./actions");
+const { startConfigDelivery, sendAppUpdate, isApkUpdateRunning, errorSummary } = require("./actions");
 const { createJsonParts } = require("./jsonParts");
+const { BoundedMap } = require("../utils/boundedMap");
+const { registerStyleBroadcast } = require("./broadcastStyles");
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
+// Telegram retries an update for at most a few hours; this covers far more than that.
+const MAX_SEEN_UPDATES = 5000;
 
 async function downloadDocumentText(api, document) {
   if (!document) return null;
@@ -53,6 +56,18 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
       bot.api.sendMessage(chatId, tr(lang, "jsonIncomplete"), { parse_mode: "HTML" })
         .catch(error => console.error("JSON hint failed:", error.description || error.message));
     }
+  });
+
+  // Telegram sends an update again when the webhook did not answer in time. Each
+  // update_id is handled once, so a repeat never sends files or messages twice.
+  const seenUpdates = new BoundedMap(MAX_SEEN_UPDATES);
+  bot.use(async (ctx, next) => {
+    const id = ctx.update && ctx.update.update_id;
+    if (Number.isInteger(id)) {
+      if (seenUpdates.has(id)) return;
+      seenUpdates.set(id, true);
+    }
+    await next();
   });
 
   // The message that wakes a sleeping server needs the saved language and questions.
@@ -81,8 +96,11 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     });
   });
 
+  // People's names and usernames are sent only to an admin's private chat, never to a group.
+  const canSeeUsers = ctx => isAdmin(ctx) && ctx.chat?.type === "private";
+
   bot.command("admin", async ctx => {
-    if (!isAdmin(ctx)) {
+    if (!canSeeUsers(ctx)) {
       await replaceBotMenu(ctx, tr(langForContext(ctx), "accessDenied"), {
         reply_markup: mainKeyboard(langForContext(ctx), ctx)
       });
@@ -91,8 +109,11 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     await replyAdminDashboard(ctx);
   });
 
+  // Only on an admin's confirmation, never on start or deploy.
+  registerStyleBroadcast(bot);
+
   bot.command("export_users", async ctx => {
-    if (!isAdmin(ctx)) {
+    if (!canSeeUsers(ctx)) {
       await replaceBotMenu(ctx, tr(langForContext(ctx), "accessDenied"), {
         reply_markup: mainKeyboard(langForContext(ctx), ctx)
       });
@@ -103,7 +124,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
   });
 
   bot.command("export_csv", async ctx => {
-    if (!isAdmin(ctx)) {
+    if (!canSeeUsers(ctx)) {
       await replaceBotMenu(ctx, tr(langForContext(ctx), "accessDenied"), {
         reply_markup: mainKeyboard(langForContext(ctx), ctx)
       });
@@ -114,7 +135,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
   });
 
   bot.command("export_excel", async ctx => {
-    if (!isAdmin(ctx)) {
+    if (!canSeeUsers(ctx)) {
       await replaceBotMenu(ctx, tr(langForContext(ctx), "accessDenied"), {
         reply_markup: mainKeyboard(langForContext(ctx), ctx)
       });
@@ -181,7 +202,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
   });
 
   bot.callbackQuery(/^admin:(home|export|export_csv|export_xlsx|test)$/, async ctx => {
-    if (!isAdmin(ctx)) {
+    if (!canSeeUsers(ctx)) {
       await ctx.answerCallbackQuery({ text: tr(langForContext(ctx), "accessDenied"), show_alert: true });
       return;
     }
@@ -213,7 +234,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     await replaceBotMenu(ctx, tr(lang, "generating"), {
       reply_markup: testKeyboard(lang)
     });
-    await handleConfig(ctx.api, ctx.chat.id, makeTestConfig(state), lang, ctx.from);
+    startConfigDelivery(ctx.api, ctx.chat.id, makeTestConfig(state), lang, ctx.from);
   });
 
   bot.callbackQuery(/^admin:deliver:(ios|android)$/, async ctx => {
@@ -228,7 +249,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
     await replaceBotMenu(ctx, tr(lang, "generating"), {
       reply_markup: testKeyboard(lang)
     });
-    await handleConfig(ctx.api, ctx.chat.id, makeTestConfig("in_lesson"), lang, ctx.from);
+    startConfigDelivery(ctx.api, ctx.chat.id, makeTestConfig("in_lesson"), lang, ctx.from);
   });
 
   bot.callbackQuery(langCallback("prompt"), async ctx => {
@@ -267,7 +288,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
       return;
     }
     await clearBotMenuMessages(ctx.api, ctx.chat.id);
-    await handleConfig(ctx.api, ctx.chat.id, config, lang, ctx.from);
+    startConfigDelivery(ctx.api, ctx.chat.id, config, lang, ctx.from);
   });
 
   bot.on("message:document", async ctx => {
@@ -293,7 +314,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
       }
       const config = extractJson(text);
       await clearBotMenuMessages(ctx.api, ctx.chat.id);
-      await handleConfig(ctx.api, ctx.chat.id, config, lang, ctx.from);
+      startConfigDelivery(ctx.api, ctx.chat.id, config, lang, ctx.from);
     } catch (error) {
       console.error("Document config failed:", error.message);
       await replaceBotMenu(ctx, tr(lang, "invalidJson"), {
@@ -304,7 +325,8 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
   });
 
   bot.catch(error => {
-    console.error("Bot error:", error.error || error);
+    // Never the whole error: a GrammyError holds the payload with chat ids and texts.
+    console.error("Bot error:", errorSummary(error.error || error));
   });
 
   bot.api

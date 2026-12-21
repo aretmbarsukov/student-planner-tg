@@ -107,10 +107,11 @@ object DevTools {
 
     fun isAllowedOrigin(origin: String): Boolean {
         if (origin.startsWith("https://")) return origin.length > "https://".length
-        // Cleartext is only allowed for local development hosts.
-        return origin.startsWith("http://127.0.0.1") ||
-            origin.startsWith("http://localhost") ||
-            origin.startsWith("http://10.0.2.2")
+        // Cleartext is only allowed for local development hosts, compared exactly:
+        // a prefix check let "http://localhost.example.com" through.
+        if (!origin.startsWith("http://")) return false
+        val host = runCatching { java.net.URI(origin).host }.getOrNull()?.lowercase() ?: return false
+        return host == "127.0.0.1" || host == "localhost" || host == "10.0.2.2"
     }
 
     fun backendOrigin(context: Context): String = prefs(context).getString(KEY_ORIGIN, "").orEmpty()

@@ -14,7 +14,15 @@ process.env.RAILWAY_PUBLIC_DOMAIN = "";
 
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const test = require("node:test");
+
+// Users, counters and share links go to a throwaway folder, never the repo's data/.
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "planner-admin-test-"));
+process.env.DATA_DIR = tempDir;
+test.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
 const { createApp } = require("../src/app");
 
 function signedInitData(user) {

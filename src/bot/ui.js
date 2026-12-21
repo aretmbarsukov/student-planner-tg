@@ -1,7 +1,7 @@
 "use strict";
 
 const { InlineKeyboard } = require("grammy");
-const { WEBAPP_URL, OWNER_ID } = require("../config");
+const { WEBAPP_URL, OWNER_ID, LANGS } = require("../config");
 const { tr, detectLang } = require("../i18n");
 const { escapeHtml } = require("../utils/strings");
 const { readUsers, userMetrics, visitCount, userLanguages, userPlatforms } = require("../data/users");
@@ -9,10 +9,12 @@ const { isAdmin, isOwner } = require("../security/admin");
 const { buildAiPrompt } = require("../schedule/prompt");
 const { apkDownloadKeyboard } = require("../services/apk");
 const { inboxKeyboard } = require("../services/feedback");
+const { BoundedMap } = require("../utils/boundedMap");
 
 // Message ids of the currently visible bot menu, per chat. Navigation edits the
 // existing menu message instead of flooding the chat with new ones.
-const botMenuMessages = new Map();
+// Capped: one entry per chat that ever opened the menu would grow forever.
+const botMenuMessages = new BoundedMap(5000);
 
 function rememberBotMenuMessage(chatId, messageId) {
   const ids = botMenuMessages.get(chatId) || new Set();
@@ -84,9 +86,18 @@ async function replaceBotMenu(ctx, text, options = {}) {
   return sendBotMenuMessage(ctx.api, ctx.chat.id, text, options);
 }
 
+// The language the person uses with the bot. After a restart the memory is empty,
+// so the saved one wins over the Telegram app language (it may have been chosen).
 function langForContext(ctx) {
-  if (ctx && ctx.from && userLanguages.has(ctx.from.id)) return userLanguages.get(ctx.from.id);
-  return detectLang(ctx && ctx.from ? ctx.from.language_code : "en");
+  if (!ctx || !ctx.from) return detectLang("en");
+  const id = ctx.from.id;
+  if (userLanguages.has(id)) return userLanguages.get(id);
+  const record = readUsers().find(item => String(item.id) === String(id));
+  if (record && LANGS.includes(record.lang)) {
+    userLanguages.set(id, record.lang);
+    return record.lang;
+  }
+  return detectLang(ctx.from.language_code);
 }
 
 function platformForUser(userId) {
@@ -220,6 +231,8 @@ function adminKeyboard(lang = "uk") {
     .text("📄 CSV", "admin:export_csv").row()
     .text("🗂 JSON", "admin:export")
     .text("🧪 Тест-режим", "admin:test").row()
+    // Opens a preview and asks to confirm; nothing is sent from this button alone.
+    .text("📣 Розсилка: 12 нових стилів", "admin:broadcast_styles").row()
     .text(tr(lang, "backToMenu"), `menu:${lang}`);
 }
 

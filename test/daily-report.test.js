@@ -80,6 +80,14 @@ test("the report counts each person of the last day once, without the owner", ()
   assert.match(text, /Усього в списку: 4/);
 });
 
+test("a report sent late leaves visits after its 22:00 to the next report", () => {
+  const since = at("2026-12-13T21:00:00Z");
+  const due = at("2026-12-14T21:00:00Z");
+  const users = [person(1, "2026-12-14T12:00:00Z"), person(2, "2026-12-14T21:30:00Z")];
+  assert.match(reportText(users, since, OWNER_ID, due), /За добу: 1 людина/);
+  assert.match(reportText(users, due, OWNER_ID, due + 24 * HOUR), /За добу: 1 людина/);
+});
+
 test("a day without visitors says so", () => {
   assert.match(reportText([], 0, OWNER_ID), /За добу ніхто не заходив/);
 });

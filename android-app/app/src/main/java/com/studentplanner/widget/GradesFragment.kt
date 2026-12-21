@@ -28,6 +28,19 @@ class GradesFragment : Fragment(), Refreshable {
     private var subjectsContainer: LinearLayout? = null
     private var examsContainer: LinearLayout? = null
 
+    // The fragment outlives its views on the back stack: drop them so a late refresh
+    // does not touch a dead layout or keep it in memory.
+    override fun onDestroyView() {
+        gpaValue = null
+        gpaTargetLabel = null
+        attendanceValue = null
+        inputTarget = null
+        inputAttendanceLimit = null
+        subjectsContainer = null
+        examsContainer = null
+        super.onDestroyView()
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_grades, container, false)
 
@@ -184,14 +197,15 @@ class GradesFragment : Fragment(), Refreshable {
     private fun renderSubjects(store: ConfigStore, lang: String, extras: MutableMap<String, SubjectExtra>) {
         val container = subjectsContainer ?: return
         container.removeAllViews()
-        val subjects = store.rawConfig?.getAsJsonObject("schedule")
-            ?.getAsJsonArray("subjects") ?: return
+        val schedule = store.rawConfig?.get("schedule")?.takeIf { it.isJsonObject }?.asJsonObject
+        val subjects = schedule?.get("subjects")?.takeIf { it.isJsonArray }?.asJsonArray ?: return
         val attendance = store.getSubjectAttendance()
         subjects.forEach { element ->
             if (!element.isJsonObject) return@forEach
             val subject = element.asJsonObject
-            val id = subject.get("id")?.asString ?: subject.get("name")?.asString ?: return@forEach
-            val name = subject.get("name")?.asString ?: id
+            val text = { key: String -> subject.get(key)?.takeIf { it.isJsonPrimitive }?.asString }
+            val id = text("id") ?: text("name") ?: return@forEach
+            val name = text("name") ?: id
             val extra = extras[id] ?: SubjectExtra()
             val counts = attendance[id] ?: Attendance()
             container.addView(subjectRow(store, lang, id, name, extra, counts))

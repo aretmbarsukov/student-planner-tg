@@ -390,7 +390,8 @@
       border-radius: 9px;
       border: 1px solid var(--separator);
       background: var(--section-bg);
-      font-size: 15px;
+      /* 16px: smaller text makes iPhones zoom in on focus. */
+      font-size: 16px;
       outline: none;
     }
 
@@ -982,3 +983,21 @@ html[data-sp-dev-flags]::after {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
   white-space: nowrap;
 }
+
+/* Keyboard focus stays visible where fields drop the default outline. */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--button);
+  outline-offset: 2px;
+}
+
+    /* Catalog styles: previews drawn by the same engine as the phone widgets. */
+    .preview-widget.catalog-wrap { background: none; box-shadow: none; padding: 0; min-height: 0; overflow: visible; }
+    .catalog-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 10px; }
+    .catalog-sizes .choice-card { text-align: center; padding: 8px; }
+    .catalog-preview { display: block; width: 100%; max-width: 364px; margin: 0 auto; border-radius: 22px; box-shadow: 0 14px 36px rgba(0,0,0,.2); }
+    .catalog-preview.catalog-small { max-width: 190px; }
+    .theme-tabs { margin-bottom: 10px; }
+    .theme-tabs .choice-card { text-align: center; font-weight: 700; }
+    .theme-card.catalog-card { padding: 6px; }
+    .theme-card.catalog-card canvas { display: block; width: 100%; aspect-ratio: 160 / 84; border-radius: 12px; margin-bottom: 6px; }
+    .accent-swatch.theme-accent { background: conic-gradient(#ff9f0a, #ff375f, #5e5ce6, #64d2ff, #30d158, #ff9f0a); }

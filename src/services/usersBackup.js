@@ -11,13 +11,17 @@ const {
 } = require("../data/users");
 const { readInbox, restoreInbox, onInboxChanged } = require("../data/inbox");
 const { readAnswers, restoreAnswers, onAnswersChanged } = require("../data/answers");
+const { retryAfterMs } = require("../utils/http");
 
 // Free hosting wipes the disk on every sleep, restart and deploy. The user list,
 // the inbox and the owner's answers for the AI are therefore mirrored into ONE
 // pinned message in the owner's private chat with the bot and merged back by ID
 // after each start.
 const BACKUP_FILE_NAME = "student-planner-users.json";
-const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+// The most a bot can download back (getFile). Above it the copy could not be restored.
+const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
+// Warn the owner's log well before that.
+const BACKUP_WARN_BYTES = Math.floor(MAX_BACKUP_BYTES * 0.7);
 const REQUEST_TIMEOUT_MS = 15000;
 const UPLOAD_TIMEOUT_MS = 60000;
 const MAX_UPLOAD_RETRY_MS = 10 * 60 * 1000;
@@ -28,6 +32,9 @@ const CAPTION =
   "звідси бот відновлює дані після перезапуску сервера.";
 
 class InvalidBackupError extends Error {}
+// Another message is pinned over the backup: Telegram shows only the latest pin,
+// so the saved list cannot be read until that one is unpinned.
+class ForeignPinError extends InvalidBackupError {}
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const requestSignal = () => AbortSignal.timeout(REQUEST_TIMEOUT_MS);
@@ -90,7 +97,7 @@ function createUsersBackup({
     }
     const message = chat && chat.pinned_message;
     if (isOwnBackup(message)) return message;
-    if (message) logger.warn("Users backup: the latest pinned message is not a backup.");
+    if (message) throw new ForeignPinError("the latest pinned message is not a backup");
     return null;
   }
 
@@ -135,7 +142,14 @@ function createUsersBackup({
   // During a deploy the old server may save people after this one has started.
   // Take them in before writing, so that an upload never drops anyone.
   async function syncWithSaved() {
-    const message = await findBackupMessage();
+    let message;
+    try {
+      message = await findBackupMessage();
+    } catch (error) {
+      // Everything saved was merged at start, so a new pinned copy loses nothing.
+      if (!(error instanceof ForeignPinError)) throw error;
+      message = null;
+    }
     if (message) {
       if (message.document.file_unique_id !== knownFileId) await mergeFrom(message);
     } else if (pinned) {
@@ -159,6 +173,11 @@ function createUsersBackup({
         }, settleMs).unref();
         return result;
       } catch (error) {
+        if (error instanceof ForeignPinError) {
+          logger.error("Users backup: another message is pinned in the owner chat, so the saved list is hidden. Saving is off until it is unpinned.");
+          setTimeout(() => restoreWithRetries([]), backgroundRetryMs).unref();
+          return "invalid";
+        }
         if (error instanceof InvalidBackupError) {
           logger.error(`Users backup: ${error.message}. It is left untouched and saving is off; unpin it to start a new list.`);
           return "invalid";
@@ -196,10 +215,19 @@ function createUsersBackup({
     }
   }
 
+  let sizeWarned = false;
+
   async function upload() {
     await syncWithSaved();
     const snapshot = { users: readUsers(), lastReportAt: getLastReportAt(), inbox: readInbox(), answers: readAnswers() };
-    const json = `${JSON.stringify(snapshot, null, 2)}\n`;
+    // Compact: indentation took about a third of the size.
+    const json = `${JSON.stringify(snapshot)}\n`;
+    const bytes = Buffer.byteLength(json, "utf8");
+    if (bytes > MAX_BACKUP_BYTES) throw new Error(`backup is ${bytes} bytes, more than can be restored`);
+    if (bytes > BACKUP_WARN_BYTES && !sizeWarned) {
+      sizeWarned = true;
+      logger.warn(`Users backup: ${Math.round(bytes / 1048576)} MB, close to the ${MAX_BACKUP_BYTES / 1048576} MB limit`);
+    }
     const createFile = () => new InputFile(Buffer.from(json, "utf8"), BACKUP_FILE_NAME);
 
     if (messageId === null || !(await editBackupMessage(createFile()))) {
@@ -244,7 +272,9 @@ function createUsersBackup({
         dirty = true;
         failedUploads += 1;
         logger.error("Users backup: upload failed, will retry:", errorReason(error));
-        scheduleUpload(Math.min(backgroundRetryMs * 2 ** (failedUploads - 1), MAX_UPLOAD_RETRY_MS));
+        const backoff = Math.min(backgroundRetryMs * 2 ** (failedUploads - 1), MAX_UPLOAD_RETRY_MS);
+        // A 429 says how long to wait; retrying sooner only extends the ban.
+        scheduleUpload(Math.max(backoff, retryAfterMs(error, MAX_UPLOAD_RETRY_MS)));
         return false;
       }
     });

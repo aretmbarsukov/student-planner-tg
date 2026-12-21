@@ -1,16 +1,11 @@
 package com.studentplanner.widget
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Intent
 import android.app.DatePickerDialog
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,9 +14,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.doOnLayout
-import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import com.google.gson.JsonArray
@@ -29,6 +22,25 @@ import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import com.studentplanner.widget.ui.schedule.EmptyKind
+import com.studentplanner.widget.ui.schedule.EmptyStateUi
+import com.studentplanner.widget.ui.schedule.LessonCardLabels
+import com.studentplanner.widget.ui.schedule.LessonCardStyle
+import com.studentplanner.widget.ui.schedule.LessonCardUi
+import com.studentplanner.widget.ui.schedule.LessonStatus
+import com.studentplanner.widget.ui.schedule.ScheduleItem
+import com.studentplanner.widget.ui.schedule.ScheduleList
+import com.studentplanner.widget.ui.schedule.ScheduleListUi
+import com.studentplanner.widget.ui.theme.ColorSource
+import com.studentplanner.widget.ui.theme.Dimens
+import com.studentplanner.widget.ui.theme.StudentPlannerTheme
+import com.studentplanner.widget.ui.theme.isDynamicColorAvailable
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -72,6 +84,7 @@ class ScheduleFragment : Fragment(), Refreshable {
         view.findViewById<MaterialButton>(R.id.btn_onboard_demo).setOnClickListener {
             (activity as? MainActivity)?.loadDemoSchedule()
         }
+        attachLessonList(view.findViewById(R.id.lessons_container))
         refresh()
     }
 
@@ -486,7 +499,7 @@ class ScheduleFragment : Fragment(), Refreshable {
                     .setTitle(labels[index])
                     .setItems(choices) pick@{ _, choice ->
                         if (choice == options.size) {
-                            cancelLesson(store, LocalDate.parse(iso), slotNumber, CancelLessonSheet.Action.DAY, null)
+                            cancelLesson(store, LocalDate.parse(iso), slotNumber, CancelLessonSheet.Action.DAY)
                             return@pick
                         }
                         val updated = existing?.deepCopy() ?: JsonObject()
@@ -523,8 +536,8 @@ class ScheduleFragment : Fragment(), Refreshable {
 
     // ---- Cancelling and restoring lessons -------------------------------------
 
-    /** [row] is the lesson card to collapse; null when the action starts outside the list. */
-    private fun cancelLesson(store: ConfigStore, date: LocalDate, slot: Int, action: CancelLessonSheet.Action, row: View?) {
+    /** The Compose list animates the card away itself (animateContentSize), so this only saves and refreshes. */
+    private fun cancelLesson(store: ConfigStore, date: LocalDate, slot: Int, action: CancelLessonSheet.Action) {
         val config = store.rawConfig ?: return showNoConfig()
         val groupId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
@@ -538,9 +551,9 @@ class ScheduleFragment : Fragment(), Refreshable {
             refresh()
             return
         }
-        // Saved and sent to the widget first; the card animation only follows.
+        // Saved and sent to the widget first; the list re-renders without the card.
         publishSchedule(store, config)
-        if (row == null) refresh() else collapse(row) { refresh() }
+        refresh()
     }
 
     private fun restoreLessons(store: ConfigStore, date: LocalDate, lessons: List<CancelledLesson>) {
@@ -554,27 +567,6 @@ class ScheduleFragment : Fragment(), Refreshable {
         store.rawConfig = config
         StudentPlannerWidgetProvider.requestUpdate(requireContext())
         (activity as? MainActivity)?.refreshTabsExcept(this)
-    }
-
-    private fun collapse(row: View, onEnd: () -> Unit) {
-        if (!row.isAttachedToWindow || row.height == 0 || !AppearancePrefs(row.context).animations) return onEnd()
-        val height = row.height
-        val margin = (row.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
-        ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = 220
-            addUpdateListener { animator ->
-                val value = animator.animatedValue as Float
-                row.alpha = value
-                row.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    this.height = (height * value).toInt()
-                    bottomMargin = (margin * value).toInt()
-                }
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) = onEnd()
-            })
-            start()
-        }
     }
 
     private fun renderCancelledBar(root: View, store: ConfigStore, day: DaySchedule) {
@@ -620,7 +612,6 @@ class ScheduleFragment : Fragment(), Refreshable {
         val summary = view.findViewById<TextView>(R.id.day_summary)
         val currentView = view.findViewById<TextView>(R.id.current_lesson)
         val nextView = view.findViewById<TextView>(R.id.next_lesson)
-        val container = view.findViewById<LinearLayout>(R.id.lessons_container)
         val todayButton = view.findViewById<MaterialButton>(R.id.btn_today)
 
         val group = store.profileString("group")
@@ -679,46 +670,7 @@ class ScheduleFragment : Fragment(), Refreshable {
         }
 
         renderCancelledBar(view, store, day)
-        container.removeAllViews()
-        if (day.lessons.isEmpty()) {
-            container.addView(placeholderRow(AppStrings.t(lang, if (day.isSchoolDay) "noLessonsDay" else "dayOff")))
-        } else {
-            val now = LocalTime.now()
-            day.lessons.forEachIndexed { index, lesson ->
-                val isCurrent = isToday && !now.isBefore(lesson.start) && now.isBefore(lesson.end)
-                container.addView(
-                    lessonRow(lesson, isCurrent, store, onCancel = { row ->
-                        CancelLessonSheet.show(requireContext(), store, lesson, selected, isToday) { action ->
-                            cancelLesson(store, selected, lesson.slot, action, row)
-                        }
-                    }) {
-                        val subject = lesson.subjectId?.let { ScheduleEngine.subjects(store)[it] }
-                        if (subject != null) {
-                            editSubjectLink(
-                                lesson.subjectId,
-                                lesson.name,
-                                store.getSubjectExtras()[lesson.subjectId],
-                                subject
-                            )
-                        }
-                    }
-                )
-                if (index < day.lessons.size - 1) {
-                    val nextLesson = day.lessons[index + 1]
-                    val brk = day.breaks.firstOrNull {
-                        !it.start.isBefore(lesson.end) && !it.end.isAfter(nextLesson.start)
-                    }
-                    if (brk != null) {
-                        val label = AppStrings.t(
-                            lang, "widgetBreak",
-                            AppStrings.time(brk.start.hour, brk.start.minute, store.use12Hour),
-                            AppStrings.time(brk.end.hour, brk.end.minute, store.use12Hour)
-                        )
-                        container.addView(breakRow(label))
-                    }
-                }
-            }
-        }
+        lessonsUi.value = buildLessonList(store, day, isToday)
 
         renderSubjectLinks(store, lang, view.findViewById(R.id.subject_links))
         StudentPlannerWidgetProvider.requestUpdate(requireContext())
@@ -732,120 +684,139 @@ class ScheduleFragment : Fragment(), Refreshable {
         return "${lesson.name}$suffix"
     }
 
-    private fun lessonRow(
-        lesson: Lesson,
-        isCurrent: Boolean,
-        store: ConfigStore,
-        onCancel: (View) -> Unit,
-        onClick: () -> Unit
-    ): View {
+    // ---- Lesson list (Jetpack Compose, Material 3) ----------------------------------
+
+    /** Hoisted state of the Compose lesson list; refresh() replaces it, the UI only draws it. */
+    private val lessonsUi = mutableStateOf(ScheduleListUi())
+    private var shownLessons: Map<String, Lesson> = emptyMap()
+    private var shownDate: LocalDate = LocalDate.now()
+    private var shownIsToday: Boolean = true
+
+    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
+    private fun attachLessonList(container: LinearLayout) {
         val context = requireContext()
-        val accent = accentColor()
-        val surface = surfaceColor()
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = if (UiStyle.isApple(context)) {
-                // Mini App .card, with the current lesson tinted by the accent.
-                val section = UiStyle.surfaceColor(context)
-                UiStyle.cardBackground(
-                    context,
-                    if (isCurrent) ColorUtils.blendARGB(section, accent, 0.12f) else section
-                )
+        val prefs = AppearancePrefs(context)
+        val apple = UiStyle.isApple(context)
+        val colorSource = if (prefs.dynamicColor && isDynamicColorAvailable()) ColorSource.Dynamic else ColorSource.ViewTheme
+        val radius = if (apple) prefs.radiusDp.dp else Dimens.RadiusL
+        val oled = prefs.theme == "oled"
+        val compose = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                StudentPlannerTheme(colorSource = colorSource, cardRadius = radius, oled = oled) {
+                    val widthClass = calculateWindowSizeClass(requireActivity()).widthSizeClass
+                    ScheduleList(
+                        state = lessonsUi.value,
+                        widthSizeClass = widthClass,
+                        onLessonClick = ::onLessonClick,
+                        onLessonCancel = ::onLessonCancel
+                    )
+                }
+            }
+        }
+        container.removeAllViews()
+        container.addView(compose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Turns the resolved day into display-ready card data (formatting, statuses, labels). */
+    private fun buildLessonList(store: ConfigStore, day: DaySchedule, isToday: Boolean): ScheduleListUi {
+        val context = requireContext()
+        val lang = store.language
+        val prefs = AppearancePrefs(context)
+        val now = LocalTime.now()
+        val subjects = ScheduleEngine.subjects(store)
+        shownDate = day.date
+        shownIsToday = isToday
+        shownLessons = day.lessons.associateBy { it.slot.toString() }
+
+        val items = mutableListOf<ScheduleItem>()
+        day.lessons.forEachIndexed { index, lesson ->
+            val isCurrent = isToday && !now.isBefore(lesson.start) && now.isBefore(lesson.end)
+            val status = when {
+                isCurrent -> LessonStatus.Current
+                lesson.isOverride -> LessonStatus.Changed
+                else -> LessonStatus.Normal
+            }
+            items += ScheduleItem.LessonItem(
+                LessonCardUi(
+                    key = lesson.slot.toString(),
+                    number = lesson.slot,
+                    startTime = AppStrings.time(lesson.start.hour, lesson.start.minute, store.use12Hour),
+                    endTime = AppStrings.time(lesson.end.hour, lesson.end.minute, store.use12Hour),
+                    subject = lesson.name,
+                    room = lesson.room.takeIf { store.showRooms && it.isNotBlank() },
+                    teacher = lesson.teacher.takeIf { store.showTeachers && it.isNotBlank() },
+                    status = status,
+                    showTime = prefs.showLessonTimes
+                ),
+                clickable = lesson.subjectId != null && subjects.containsKey(lesson.subjectId)
+            )
+            if (index < day.lessons.size - 1) {
+                val nextLesson = day.lessons[index + 1]
+                val brk = day.breaks.firstOrNull {
+                    !it.start.isBefore(lesson.end) && !it.end.isAfter(nextLesson.start)
+                }
+                if (brk != null) {
+                    items += ScheduleItem.BreakItem(
+                        "break-${lesson.slot}",
+                        AppStrings.t(
+                            lang, "widgetBreak",
+                            AppStrings.time(brk.start.hour, brk.start.minute, store.use12Hour),
+                            AppStrings.time(brk.end.hour, brk.end.minute, store.use12Hour)
+                        )
+                    )
+                }
+            }
+        }
+        val empty = if (day.lessons.isEmpty()) {
+            if (day.isSchoolDay) {
+                EmptyStateUi(EmptyKind.NoLessons, AppStrings.t(lang, "lcEmptyTitle"), AppStrings.t(lang, "lcEmptyHint"))
             } else {
-                WidgetBackground.cardDrawable(
-                    ThemePalettes.toHex(if (isCurrent) ColorUtils.blendARGB(surface, accent, 0.14f) else surface),
-                    WidgetBackground.radiusDp(store.cardRadius)
-                )
+                EmptyStateUi(EmptyKind.DayOff, AppStrings.t(lang, "lcDayOffTitle"), AppStrings.t(lang, "lcDayOffHint"))
             }
-            UiStyle.pressable(this)
+        } else null
+        val cardStyle = when {
+            !UiStyle.isApple(context) -> LessonCardStyle.Filled
+            prefs.cardStyle == "shadow" -> LessonCardStyle.Elevated
+            prefs.cardStyle == "flat" -> LessonCardStyle.Filled
+            else -> LessonCardStyle.Outlined
         }
-        val bar = View(context).apply {
-            background = UiStyle.roundedBox(context, accent, radiusDp = 2f)
-        }
-        row.addView(bar, LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-            marginEnd = dp(10)
-        })
-        val timeColumn = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val start = AppStrings.time(lesson.start.hour, lesson.start.minute, store.use12Hour)
-        val end = AppStrings.time(lesson.end.hour, lesson.end.minute, store.use12Hour)
-        timeColumn.addView(TextView(context).apply {
-            text = start
-            textSize = 15f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(if (isCurrent) accent else onSurfaceColor())
-        })
-        timeColumn.addView(TextView(context).apply {
-            text = end
-            textSize = 11f
-            setTextColor(secondaryColor())
-        })
-        if (AppearancePrefs(context).showLessonTimes) {
-            row.addView(timeColumn, LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(10)
-            })
-        }
-
-        val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        info.addView(TextView(context).apply {
-            text = lesson.name
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(if (isCurrent) accent else onSurfaceColor())
-        })
-        val details = mutableListOf<String>()
-        if (store.showRooms && lesson.room.isNotBlank()) details.add(lesson.room)
-        if (store.showTeachers && lesson.teacher.isNotBlank()) details.add(lesson.teacher)
-        if (lesson.isOverride) details.add("!")
-        if (details.isNotEmpty()) {
-            info.addView(TextView(context).apply {
-                text = details.joinToString(" · ")
-                textSize = 12f
-                setTextColor(secondaryColor())
-            })
-        }
-        row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-
-        if (isCurrent) {
-            row.addView(TextView(context).apply {
-                text = "▶"
-                textSize = 14f
-                setTextColor(accent)
-            })
-        }
-        // The 48dp touch target reaches into the card padding, so the ✕ sits in the corner.
-        row.clipToPadding = false
-        row.addView(
-            CancelLessonSheet.closeButton(context, AppStrings.t(store.language, "hideLesson", lesson.name)) { onCancel(row) },
-            LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                gravity = Gravity.TOP
-                topMargin = -dp(10)
-                bottomMargin = -dp(10)
-                marginEnd = -dp(10)
-            }
+        return ScheduleListUi(
+            dayKey = day.date.toString(),
+            items = items,
+            empty = empty,
+            labels = LessonCardLabels(
+                lessonNumber = AppStrings.t(lang, "lcLessonNumber"),
+                now = AppStrings.t(lang, "lcNow"),
+                changed = AppStrings.t(lang, "lcChanged"),
+                cancelled = AppStrings.t(lang, "lcCancelled"),
+                room = AppStrings.t(lang, "lcRoom"),
+                teacher = AppStrings.t(lang, "lcTeacher"),
+                expand = AppStrings.t(lang, "lcExpand"),
+                collapse = AppStrings.t(lang, "lcCollapse"),
+                cancelAction = AppStrings.t(lang, "hideLesson"),
+                currentState = AppStrings.t(lang, "lcCurrentState")
+            ),
+            cardStyle = cardStyle,
+            animate = prefs.animations
         )
-        row.setOnClickListener { onClick() }
-        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        params.bottomMargin = dp(8)
-        row.layoutParams = params
-        return row
     }
 
-    private fun placeholderRow(text: String): View = TextView(requireContext()).apply {
-        this.text = text
-        textSize = 14f
-        setTextColor(secondaryColor())
-        setPadding(dp(4), dp(12), dp(4), dp(12))
+    private fun onLessonClick(key: String) {
+        val lesson = shownLessons[key] ?: return
+        val store = (activity as? MainActivity)?.store ?: return
+        val subjectId = lesson.subjectId ?: return
+        val subject = ScheduleEngine.subjects(store)[subjectId] ?: return
+        editSubjectLink(subjectId, lesson.name, store.getSubjectExtras()[subjectId], subject)
     }
 
-    private fun breakRow(text: String): View = TextView(requireContext()).apply {
-        this.text = text
-        textSize = 11f
-        setTextColor(secondaryColor())
-        setPadding(dp(16), dp(2), dp(4), dp(8))
+    private fun onLessonCancel(key: String) {
+        val lesson = shownLessons[key] ?: return
+        val store = (activity as? MainActivity)?.store ?: return
+        val date = shownDate
+        CancelLessonSheet.show(requireContext(), store, lesson, date, shownIsToday) { action ->
+            cancelLesson(store, date, lesson.slot, action)
+        }
     }
 
     private fun renderSubjectLinks(store: ConfigStore, lang: String, container: LinearLayout?) {
@@ -962,9 +933,5 @@ class ScheduleFragment : Fragment(), Refreshable {
 
     private fun accentColor(): Int = themeColor(com.google.android.material.R.attr.colorPrimary)
 
-    private fun surfaceColor(): Int = themeColor(com.google.android.material.R.attr.colorSurfaceVariant)
-
     private fun onSurfaceColor(): Int = themeColor(com.google.android.material.R.attr.colorOnSurface)
-
-    private fun secondaryColor(): Int = themeColor(android.R.attr.textColorSecondary)
 }

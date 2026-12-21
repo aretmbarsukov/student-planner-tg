@@ -1,0 +1,340 @@
+{
+  "version": 1,
+  "about": "Single source of truth for the catalog widget styles. Read by the bot (src/schedule), the iPhone script (template.js gets it through the THEME_PACK marker), the Mini App (/js/widget-themes.js) and the Android app (packaged into assets). Colors are #RRGGBB; a translucent color is {\"c\": \"#RRGGBB\", \"a\": 0..1}.",
+  "classic": [
+    { "id": "system", "emoji": "🌓" },
+    { "id": "minimal_light", "emoji": "🤍" },
+    { "id": "minimal_dark", "emoji": "🖤" },
+    { "id": "oled", "emoji": "⚫" },
+    { "id": "aurora", "emoji": "🌌" },
+    { "id": "sunset", "emoji": "🌇" },
+    { "id": "mint", "emoji": "🌿" },
+    { "id": "paper", "emoji": "📜" },
+    { "id": "nord", "emoji": "🧊" },
+    { "id": "cyber", "emoji": "🔮" },
+    { "id": "latte", "emoji": "☕" },
+    { "id": "swiss_grid", "emoji": "🔲" },
+    { "id": "sakura", "emoji": "🌸" },
+    { "id": "matrix", "emoji": "💚" },
+    { "id": "rgb_gamer", "emoji": "🎮" },
+    { "id": "ocean", "emoji": "🌊" },
+    { "id": "solaris", "emoji": "☀️" },
+    { "id": "graphite", "emoji": "🩶" }
+  ],
+  "contrastDefaults": {
+    "dark": { "success": "#5EE6A0", "warning": "#FFD166", "danger": "#FF7A8A", "highlight": { "c": "#FFFFFF", "a": 0.10 } },
+    "light": { "success": "#1E8E5A", "warning": "#B26A00", "danger": "#C62844", "highlight": { "c": "#FFFFFF", "a": 0.65 } }
+  },
+  "tweaks": {
+    "accents": {
+      "blue": "#0A84FF",
+      "indigo": "#5E5CE6",
+      "emerald": "#30D158",
+      "amber": "#FF9F0A",
+      "rose": "#FF375F",
+      "teal": "#64D2FF"
+    },
+    "glass": { "soft": 0.65, "normal": 1, "strong": 1.5 },
+    "compactScale": 0.88,
+    "defaults": { "accent": "theme", "glass": "normal", "compact": false, "frame": "theme", "texture": true }
+  },
+  "layout": {
+    "small": {
+      "padding": 12, "radius": 22, "innerRadius": 12, "gap": 6, "icon": 24,
+      "label": 8, "title": 12, "time": 19, "sub": 9.5, "dot": 4.5, "dotGap": 3.5, "dots": 8
+    },
+    "medium": {
+      "padding": 13, "radius": 22, "innerRadius": 13, "innerPadding": 9, "gap": 10, "split": 0.46, "icon": 26,
+      "label": 8.5, "title": 13, "time": 21, "sub": 10, "rowTitle": 10, "rowSub": 8.5, "rows": 3,
+      "dot": 4.5, "dotGap": 3.5, "dots": 10
+    },
+    "large": {
+      "padding": 14, "radius": 22, "innerRadius": 13, "innerPadding": 9, "gap": 9, "split": 0.46, "icon": 28,
+      "label": 8.5, "title": 14, "time": 23, "sub": 10.5, "rowTitle": 10.5, "rowSub": 9, "rows": 3,
+      "heroHeight": 112, "header": 12, "listRow": 10.5, "listRows": 7, "tileHeight": 40, "tileValue": 14,
+      "tileLabel": 8, "footer": 9, "dot": 5, "dotGap": 4, "dots": 10
+    }
+  },
+  "frameInsets": { "hairline": 0.5, "neon_glow": 3, "pixel": 7 },
+  "strings": {
+    "uk": {
+      "menu_new": "✨ Нові стилі", "menu_classic": "🎨 Класичні стилі", "tweaks": "Налаштування стилю", "tw_accent": "Акцент", "tw_accent_theme": "Як у темі", "tw_glass": "Прозорість скла", "glass_soft": "Прозоріше", "glass_normal": "Звичайна", "glass_strong": "Щільніше", "tw_compact": "Компактний режим", "tw_frame": "Рамка", "frame_theme": "Як у темі", "frame_hairline": "Тонка", "frame_none": "Без рамки", "tw_texture": "Текстура фону", "on": "Увімкнено", "off": "Вимкнено", "accent_blue": "Синій", "accent_indigo": "Індиго", "accent_emerald": "Смарагдовий", "accent_amber": "Бурштиновий", "accent_rose": "Рожевий", "accent_teal": "Бірюзовий",
+      "todayWord": "Сьогодні", "tile_tasks": "Завдання", "tile_exams": "Іспити", "tile_load": "Уроків", "tile_streak": "Серія", "tile_lessons_left": "Залишилось", "tile_gpa": "Середній", "tile_attendance": "Відвідув.", "blockTasks": "✓ {v}", "blockExams": "🎓 {v}", "blockNextDay": "⏭ {v}", "blockWindow": "☕ Вікно {v}", "blockWeek": "📊 Тиждень {n} · уроків {l} · {d}/{g}", "footer": "{date} · уроків: {n}", "battery": "🔋 {n}%",
+      "inTimer": "через {t}", "leftTimer": "ще {t}", "next": "НАСТУПНИЙ УРОК", "now": "ЗАРАЗ", "break": "ПЕРЕРВА", "later": "ДАЛІ:", "nowCard": "ЗАРАЗ:",
+      "inMin": "через {n} хв", "leftMin": "ще {n} хв", "tomorrow": "Завтра", "dayOff": "Вихідний",
+      "noLessons": "Уроків немає", "endOfDay": "Уроки закінчились", "vacation": "КАНІКУЛИ", "daysLeft": "ще {n} дн.",
+      "room": "каб. {r}", "today": "СЬОГОДНІ", "nothingLater": "Більше уроків немає", "day": "ДЕНЬ"
+    },
+    "ru": {
+      "menu_new": "✨ Новые стили", "menu_classic": "🎨 Классические стили", "tweaks": "Настройки стиля", "tw_accent": "Акцент", "tw_accent_theme": "Как в теме", "tw_glass": "Прозрачность стекла", "glass_soft": "Прозрачнее", "glass_normal": "Обычная", "glass_strong": "Плотнее", "tw_compact": "Компактный режим", "tw_frame": "Рамка", "frame_theme": "Как в теме", "frame_hairline": "Тонкая", "frame_none": "Без рамки", "tw_texture": "Текстура фона", "on": "Включено", "off": "Выключено", "accent_blue": "Синий", "accent_indigo": "Индиго", "accent_emerald": "Изумрудный", "accent_amber": "Янтарный", "accent_rose": "Розовый", "accent_teal": "Бирюзовый",
+      "todayWord": "Сегодня", "tile_tasks": "Задачи", "tile_exams": "Экзамены", "tile_load": "Уроков", "tile_streak": "Серия", "tile_lessons_left": "Осталось", "tile_gpa": "Средний", "tile_attendance": "Посещ.", "blockTasks": "✓ {v}", "blockExams": "🎓 {v}", "blockNextDay": "⏭ {v}", "blockWindow": "☕ Окно {v}", "blockWeek": "📊 Неделя {n} · уроков {l} · {d}/{g}", "footer": "{date} · уроков: {n}", "battery": "🔋 {n}%",
+      "inTimer": "через {t}", "leftTimer": "ещё {t}", "next": "СЛЕДУЮЩИЙ УРОК", "now": "СЕЙЧАС", "break": "ПЕРЕМЕНА", "later": "ДАЛЬШЕ:", "nowCard": "СЕЙЧАС:",
+      "inMin": "через {n} мин", "leftMin": "ещё {n} мин", "tomorrow": "Завтра", "dayOff": "Выходной",
+      "noLessons": "Уроков нет", "endOfDay": "Уроки закончились", "vacation": "КАНИКУЛЫ", "daysLeft": "ещё {n} дн.",
+      "room": "каб. {r}", "today": "СЕГОДНЯ", "nothingLater": "Больше уроков нет", "day": "ДЕНЬ"
+    },
+    "en": {
+      "menu_new": "✨ New styles", "menu_classic": "🎨 Classic styles", "tweaks": "Style settings", "tw_accent": "Accent", "tw_accent_theme": "From the style", "tw_glass": "Glass opacity", "glass_soft": "More see-through", "glass_normal": "Normal", "glass_strong": "More solid", "tw_compact": "Compact mode", "tw_frame": "Frame", "frame_theme": "From the style", "frame_hairline": "Thin", "frame_none": "No frame", "tw_texture": "Background texture", "on": "On", "off": "Off", "accent_blue": "Blue", "accent_indigo": "Indigo", "accent_emerald": "Emerald", "accent_amber": "Amber", "accent_rose": "Rose", "accent_teal": "Teal",
+      "todayWord": "Today", "tile_tasks": "Tasks", "tile_exams": "Exams", "tile_load": "Lessons", "tile_streak": "Streak", "tile_lessons_left": "Left", "tile_gpa": "Average", "tile_attendance": "Attend.", "blockTasks": "✓ {v}", "blockExams": "🎓 {v}", "blockNextDay": "⏭ {v}", "blockWindow": "☕ Free {v}", "blockWeek": "📊 Week {n} · {l} lessons · {d}/{g}", "footer": "{date} · lessons: {n}", "battery": "🔋 {n}%",
+      "inTimer": "in {t}", "leftTimer": "{t} left", "next": "NEXT LESSON", "now": "NOW", "break": "BREAK", "later": "LATER:", "nowCard": "NOW:",
+      "inMin": "in {n} min", "leftMin": "{n} min left", "tomorrow": "Tomorrow", "dayOff": "Day off",
+      "noLessons": "No lessons", "endOfDay": "Lessons are over", "vacation": "HOLIDAYS", "daysLeft": "{n} days left",
+      "room": "rm. {r}", "today": "TODAY", "nothingLater": "No more lessons", "day": "DAY"
+    },
+    "es": {
+      "menu_new": "✨ Estilos nuevos", "menu_classic": "🎨 Estilos clásicos", "tweaks": "Ajustes del estilo", "tw_accent": "Acento", "tw_accent_theme": "Del estilo", "tw_glass": "Opacidad del cristal", "glass_soft": "Más transparente", "glass_normal": "Normal", "glass_strong": "Más opaco", "tw_compact": "Modo compacto", "tw_frame": "Marco", "frame_theme": "Del estilo", "frame_hairline": "Fino", "frame_none": "Sin marco", "tw_texture": "Textura de fondo", "on": "Activado", "off": "Desactivado", "accent_blue": "Azul", "accent_indigo": "Índigo", "accent_emerald": "Esmeralda", "accent_amber": "Ámbar", "accent_rose": "Rosa", "accent_teal": "Turquesa",
+      "todayWord": "Hoy", "tile_tasks": "Tareas", "tile_exams": "Exámenes", "tile_load": "Clases", "tile_streak": "Racha", "tile_lessons_left": "Quedan", "tile_gpa": "Media", "tile_attendance": "Asist.", "blockTasks": "✓ {v}", "blockExams": "🎓 {v}", "blockNextDay": "⏭ {v}", "blockWindow": "☕ Libre {v}", "blockWeek": "📊 Semana {n} · {l} clases · {d}/{g}", "footer": "{date} · clases: {n}", "battery": "🔋 {n}%",
+      "inTimer": "en {t}", "leftTimer": "quedan {t}", "next": "SIGUIENTE CLASE", "now": "AHORA", "break": "RECREO", "later": "DESPUÉS:", "nowCard": "AHORA:",
+      "inMin": "en {n} min", "leftMin": "quedan {n} min", "tomorrow": "Mañana", "dayOff": "Día libre",
+      "noLessons": "Sin clases", "endOfDay": "Las clases terminaron", "vacation": "VACACIONES", "daysLeft": "quedan {n} días",
+      "room": "aula {r}", "today": "HOY", "nothingLater": "No hay más clases", "day": "DÍA"
+    }
+  },
+  "weekdays": {
+    "uk": ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"],
+    "ru": ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"],
+    "en": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    "es": ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]
+  },
+  "subjectIcons": [
+    { "emoji": "🌐", "keys": ["англ", "інозем", "иностр", "німец", "немец", "франц", "english", "german", "french", "inglés", "ingles", "alemán", "francés"] },
+    { "emoji": "📐", "keys": ["мат", "алгеб", "геометр", "math", "algebra", "geometr", "álgebra"] },
+    { "emoji": "⚛️", "keys": ["фізик", "физик", "physic", "física", "fisica"] },
+    { "emoji": "🧪", "keys": ["хімі", "хими", "chem", "quím", "quim"] },
+    { "emoji": "🧬", "keys": ["біолог", "биолог", "biolog"] },
+    { "emoji": "🏛", "keys": ["історі", "истори", "histor"] },
+    { "emoji": "🌍", "keys": ["географ", "geograph", "geograf"] },
+    { "emoji": "💻", "keys": ["інформ", "информ", "comput", "informát", "informat", "програм", "program"] },
+    { "emoji": "⚽", "keys": ["фізкульт", "физкульт", "фізичн", "физическ", "фізра", "физра", "спорт", "sport"] },
+    { "emoji": "🎨", "keys": ["мистец", "искусств", "образотв", "изобраз", "малюв", "рисов", "art", "arte", "dibujo"] },
+    { "emoji": "🎵", "keys": ["музик", "музык", "music", "músic", "musica"] },
+    { "emoji": "⚒️", "keys": ["технол", "труд", "technolog", "tecnolog"] },
+    { "emoji": "⚖️", "keys": ["право", "правозн", "law", "derecho"] },
+    { "emoji": "💰", "keys": ["економ", "эконом", "econom"] },
+    { "emoji": "🧠", "keys": ["психол", "філос", "филос", "psych", "philos", "filos"] },
+    { "emoji": "🔭", "keys": ["астроном", "astronom"] },
+    { "emoji": "🛡️", "keys": ["захист", "оборон", "безпек", "обж", "defen", "defens"] },
+    { "emoji": "✍️", "keys": ["мова", "язык", "літерат", "литерат", "укр", "русск", "rus", "literat", "lengua", "language", "grammar"] }
+  ],
+  "defaultSubjectIcon": "📘",
+  "themes": [
+    {
+      "id": "amber_glass", "n": 1, "emoji": "🍯", "category": "new",
+      "name": { "uk": "Теплий бурштин", "ru": "Тёплый янтарь", "en": "Amber Glass", "es": "Ámbar cálido" },
+      "contrast": "dark",
+      "background": { "type": "glass", "colors": ["#B88435", "#8F5A1C"], "angle": 135 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.18, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.24, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#F6E2B8", "textMuted": "#EBD2A2",
+        "label": "#F6E2B8", "cardLabel": "#F6E2B8", "time": "#FFFFFF", "accent": "#FFE7B0",
+        "border": { "c": "#FFFFFF", "a": 0.18 },
+        "innerCard": { "c": "#FFFFFF", "a": 0.17 }, "iconTile": { "c": "#FFFFFF", "a": 0.22 },
+        "indicatorActive": "#FFF1D0", "indicatorInactive": { "c": "#FFFFFF", "a": 0.38 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "deep_blue_frost", "n": 2, "emoji": "❄️", "category": "new",
+      "name": { "uk": "Синій мороз", "ru": "Синий мороз", "en": "Deep Blue Frost", "es": "Escarcha azul" },
+      "contrast": "dark",
+      "background": { "type": "glass", "colors": ["#4B8DB8", "#295382"], "angle": 135 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.20, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.26, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#D3E7F6", "textMuted": "#B5D2EA",
+        "label": "#D3E7F6", "cardLabel": "#F6D27A", "time": "#FFFFFF", "accent": "#F6D27A",
+        "border": { "c": "#FFFFFF", "a": 0.20 },
+        "innerCard": { "c": "#FFFFFF", "a": 0.16 }, "iconTile": { "c": "#FFFFFF", "a": 0.22 },
+        "indicatorActive": "#F6D27A", "indicatorInactive": { "c": "#FFFFFF", "a": 0.40 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "cyberpunk_neon", "n": 3, "emoji": "🌃", "category": "new",
+      "name": { "uk": "Кіберпанк", "ru": "Киберпанк", "en": "Cyberpunk Neon", "es": "Cyberpunk neón" },
+      "contrast": "dark",
+      "background": { "type": "solid", "colors": ["#13173A", "#0D1021", "#0A0C1A"], "angle": 160 },
+      "texture": { "type": "none" },
+      "frame": { "style": "neon_glow", "colors": ["#00F0FF", "#FF00AA"], "alpha": 1, "width": 1.6, "glow": 7 },
+      "innerFrame": { "style": "neon_glow", "colors": ["#00F0FF", "#FF00AA"], "alpha": 0.9, "width": 1.1, "glow": 3 },
+      "iconFrame": { "style": "neon_glow", "colors": ["#FF4FD8", "#FF00AA"], "alpha": 1, "width": 1.1, "glow": 3 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#B4BEF0", "textMuted": "#8F99CC",
+        "label": "#00F0FF", "cardLabel": "#00F0FF", "time": "#FF4FD8", "accent": "#FF4FD8",
+        "border": { "c": "#00F0FF", "a": 0.55 },
+        "innerCard": { "c": "#151A3D", "a": 0.78 }, "iconTile": { "c": "#2A1240", "a": 0.85 },
+        "indicatorActive": "#00F0FF", "indicatorInactive": { "c": "#FF4FD8", "a": 0.55 },
+        "dotColors": ["#FF4FD8", "#B36BFF", "#00F0FF", "#FF00AA"]
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "minimalist_chalk", "n": 4, "emoji": "🤍", "category": "new",
+      "name": { "uk": "Мінімалізм", "ru": "Минимализм", "en": "Minimalist Chalk", "es": "Tiza minimalista" },
+      "contrast": "light",
+      "background": { "type": "solid", "colors": ["#F7F5F0"], "angle": 180 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#1E1E1E"], "alpha": 0.08, "width": 1 },
+      "innerFrame": { "style": "none" },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#1E1E1E", "textSecondary": "#5E5A53", "textMuted": "#77726A",
+        "label": "#77726A", "cardLabel": "#77726A", "time": "#1E1E1E", "accent": "#1E1E1E",
+        "border": { "c": "#1E1E1E", "a": 0.08 },
+        "innerCard": { "c": "#ECE8E0", "a": 1 }, "iconTile": { "c": "#E3DED4", "a": 1 },
+        "indicatorActive": "#1E1E1E", "indicatorInactive": { "c": "#1E1E1E", "a": 0.18 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "pastel_candy", "n": 5, "emoji": "🍬", "category": "new",
+      "name": { "uk": "Пастель", "ru": "Пастель", "en": "Pastel Candy", "es": "Caramelo pastel" },
+      "contrast": "light",
+      "background": { "type": "glass", "colors": ["#FFE1E6", "#EBDDF7", "#F8F8FF", "#D2F0EE"], "angle": 120 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.85, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.9, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#2C313A", "textSecondary": "#545B67", "textMuted": "#6A717E",
+        "label": "#6A717E", "cardLabel": "#6A717E", "time": "#2C313A", "accent": "#E2557F",
+        "border": { "c": "#FFFFFF", "a": 0.85 },
+        "innerCard": { "c": "#FFFFFF", "a": 0.55 }, "iconTile": { "c": "#FFFFFF", "a": 0.75 },
+        "indicatorActive": "#FF6F9C", "indicatorInactive": { "c": "#2C313A", "a": 0.18 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "midnight_purple", "n": 6, "emoji": "🔮", "category": "new",
+      "name": { "uk": "Опівнічний фіолет", "ru": "Полночный фиолет", "en": "Midnight Purple", "es": "Púrpura medianoche" },
+      "contrast": "dark",
+      "background": { "type": "glass", "colors": ["#3F4262", "#282940"], "angle": 135 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#B9B2E6"], "alpha": 0.22, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#C9C3F0"], "alpha": 0.22, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#CFC9F2", "textMuted": "#ABA4D6",
+        "label": "#BDB6EA", "cardLabel": "#BDB6EA", "time": "#D9CCFF", "accent": "#C9B8FF",
+        "border": { "c": "#B9B2E6", "a": 0.22 },
+        "innerCard": { "c": "#8C82C8", "a": 0.18 }, "iconTile": { "c": "#8C82C8", "a": 0.28 },
+        "indicatorActive": "#D9CCFF", "indicatorInactive": { "c": "#D9CCFF", "a": 0.32 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "emerald_forest", "n": 7, "emoji": "🌲", "category": "new",
+      "name": { "uk": "Еко зелений", "ru": "Эко зелёный", "en": "Emerald Forest", "es": "Bosque esmeralda" },
+      "contrast": "dark",
+      "background": { "type": "glass", "colors": ["#4E7D5E", "#2B4F39"], "angle": 135 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#CFEBD8"], "alpha": 0.20, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#CFEBD8"], "alpha": 0.24, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#D2EEDB", "textMuted": "#B3D9C0",
+        "label": "#C4E6CF", "cardLabel": "#C4E6CF", "time": "#FFFFFF", "accent": "#BFF2D2",
+        "border": { "c": "#CFEBD8", "a": 0.20 },
+        "innerCard": { "c": "#CFEBD8", "a": 0.15 }, "iconTile": { "c": "#CFEBD8", "a": 0.22 },
+        "indicatorActive": "#E8FFF0", "indicatorInactive": { "c": "#E8FFF0", "a": 0.36 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "retro_8bit", "n": 8, "emoji": "👾", "category": "new",
+      "name": { "uk": "Піксель", "ru": "Пиксель", "en": "Retro 8-Bit", "es": "Retro 8 bits" },
+      "contrast": "dark",
+      "background": { "type": "texture", "colors": ["#234C8A", "#183566"], "angle": 180 },
+      "texture": { "type": "pixel_grid", "cell": 6, "line": 0.75, "c": "#FFFFFF", "a": 0.06 },
+      "frame": { "style": "pixel", "colors": ["#7EA8E0"], "alpha": 1, "width": 3, "step": 3 },
+      "innerFrame": { "style": "pixel", "colors": ["#7EA8E0"], "alpha": 1, "width": 2, "step": 2 },
+      "font": "pixel",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#C2D6F2", "textMuted": "#A4BEE6",
+        "label": "#A9C6EE", "cardLabel": "#FFD45E", "time": "#FFFFFF", "accent": "#FF6B5B",
+        "border": { "c": "#7EA8E0", "a": 1 },
+        "innerCard": { "c": "#122B57", "a": 0.88 }, "iconTile": { "c": "#122B57", "a": 0.95 },
+        "indicatorActive": "#FF6B5B", "indicatorInactive": { "c": "#7EA8E0", "a": 0.55 }
+      },
+      "radius": { "widget": 22, "inner": 0 }
+    },
+    {
+      "id": "stealth_oled", "n": 9, "emoji": "🖤", "category": "new",
+      "name": { "uk": "Темний Obsidian", "ru": "Тёмный Obsidian", "en": "Stealth OLED", "es": "OLED sigiloso" },
+      "contrast": "dark",
+      "background": { "type": "solid", "colors": ["#000000"], "angle": 180 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#2B2B2E"], "alpha": 1, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#2B2B2E"], "alpha": 1, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#9A9AA0", "textMuted": "#7C7C82",
+        "label": "#7C7C82", "cardLabel": "#7C7C82", "time": "#FFFFFF", "accent": "#30D158", "sub": "#30D158",
+        "border": { "c": "#2B2B2E", "a": 1 },
+        "innerCard": { "c": "#111113", "a": 1 }, "iconTile": { "c": "#1C1C1F", "a": 1 },
+        "indicatorActive": "#FFFFFF", "indicatorInactive": { "c": "#FFFFFF", "a": 0.25 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "iridescent_pearl", "n": 10, "emoji": "🫧", "category": "new",
+      "name": { "uk": "Голографія", "ru": "Голография", "en": "Iridescent Pearl", "es": "Perla iridiscente" },
+      "contrast": "light",
+      "background": { "type": "glass", "colors": ["#E8F4FA", "#F4E4F5", "#E4EBF9"], "angle": 120 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.9, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.95, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#252938", "textSecondary": "#4F5466", "textMuted": "#666B7E",
+        "label": "#666B7E", "cardLabel": "#666B7E", "time": "#252938", "accent": "#7C6CF0",
+        "border": { "c": "#FFFFFF", "a": 0.9 },
+        "innerCard": { "c": "#FFFFFF", "a": 0.55 }, "iconTile": { "c": "#FFFFFF", "a": 0.75 },
+        "indicatorActive": "#9B8CFF", "indicatorInactive": { "c": "#252938", "a": 0.18 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "warm_terracotta", "n": 11, "emoji": "🏺", "category": "new",
+      "name": { "uk": "Теракота", "ru": "Терракота", "en": "Warm Terracotta", "es": "Terracota cálida" },
+      "contrast": "dark",
+      "background": { "type": "glass", "colors": ["#B86F54", "#8C4B38"], "angle": 135 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.18, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.24, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#FFE0CC", "textMuted": "#F5C9AF",
+        "label": "#FBD5BE", "cardLabel": "#FBD5BE", "time": "#FFFFFF", "accent": "#FFE0C7",
+        "border": { "c": "#FFFFFF", "a": 0.18 },
+        "innerCard": { "c": "#FFFFFF", "a": 0.15 }, "iconTile": { "c": "#FFFFFF", "a": 0.22 },
+        "indicatorActive": "#FFE9D9", "indicatorInactive": { "c": "#FFFFFF", "a": 0.38 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "tech_carbon", "n": 12, "emoji": "🏎️", "category": "new",
+      "name": { "uk": "Спорт тех", "ru": "Спорт тех", "en": "Tech Carbon", "es": "Carbono deportivo" },
+      "contrast": "dark",
+      "background": { "type": "texture", "colors": ["#212328", "#15161A"], "angle": 135 },
+      "texture": { "type": "carbon", "cell": 3, "c": "#FFFFFF", "a": 0.045, "dark": "#000000", "darkA": 0.26 },
+      "frame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.08, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#FFFFFF"], "alpha": 0.09, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#A7ABB4", "textMuted": "#8A8E97",
+        "label": "#8A8E97", "cardLabel": "#8A8E97", "time": "#F0B040", "accent": "#F0B040",
+        "border": { "c": "#FFFFFF", "a": 0.08 },
+        "innerCard": { "c": "#0E0F12", "a": 0.74 }, "iconTile": { "c": "#2A2C32", "a": 0.9 },
+        "indicatorActive": "#F0B040", "indicatorInactive": { "c": "#FFFFFF", "a": 0.22 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    }
+  ]
+}

@@ -260,7 +260,6 @@ public/styles.css  Mini App styling (Telegram theme variables)
 public/js/         Mini App ES modules: app, telegram, i18n, constants, util, inbox, inbox-copy
 template.js        Scriptable widget template with the config marker
 package.json       start script and dependencies
-StudentPlanner3.js Original widget, kept as a reference
 ```
 
 ## Widget personalization

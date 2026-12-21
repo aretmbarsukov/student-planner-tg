@@ -18,7 +18,10 @@ const WEBAPP_URL = (
   process.env.RENDER_EXTERNAL_URL ||
   (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "")
 ).trim().replace(/\/+$/, "");
-const DATA_DIR = path.join(ROOT, "data");
+// Overridable so tests (and hosts with a mounted disk) never touch the repo's data/.
+const DATA_DIR = (process.env.DATA_DIR || "").trim()
+  ? path.resolve(process.env.DATA_DIR.trim())
+  : path.join(ROOT, "data");
 const USERS_PATH = path.join(DATA_DIR, "users.json");
 const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || "").trim().replace(/^@/, "").toLowerCase();
 const ADMIN_IDS = new Set(
@@ -45,6 +48,9 @@ const CONFIG_MARKER = /\/\*__USER_CONFIG__\*\/\s*null/;
 // Filled in for every script: the phone compares the build with /script/version.
 const BUILD_MARKER = /\/\*__SCRIPT_BUILD__\*\/\s*"dev"/;
 const ORIGIN_MARKER = /\/\*__UPDATE_ORIGIN__\*\/\s*""/;
+// The catalog styles (shared/widget-themes.json) the server puts into every script.
+const THEME_PACK_MARKER = /\/\*__THEME_PACK__\*\/\s*null/;
+const THEME_PACK_PATH = path.join(ROOT, "shared", "widget-themes.json");
 const LANGS = ["uk", "ru", "en", "es"];
 
 // Telegram webhook authentication. A generated fallback keeps the endpoint
@@ -81,6 +87,8 @@ module.exports = {
   CONFIG_MARKER,
   BUILD_MARKER,
   ORIGIN_MARKER,
+  THEME_PACK_MARKER,
+  THEME_PACK_PATH,
   LANGS,
   WEBHOOK_SECRET,
   MAX_INIT_DATA_LENGTH,

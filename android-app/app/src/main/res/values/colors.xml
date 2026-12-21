@@ -3,15 +3,18 @@
     <color name="ic_launcher_background">#2481CC</color>
 
     <!-- Design tokens mirrored from public/styles.css (Telegram theme fallbacks, light). -->
-    <color name="sp_accent">#2481CC</color>
-    <color name="sp_accent_soft">#1F2481CC</color>
+    <!-- WCAG AA: #2481CC gave 4.1:1 on white; #2072B4 reaches 4.6:1 (text and white button labels). -->
+    <color name="sp_accent">#2072B4</color>
+    <color name="sp_accent_soft">#1F2072B4</color>
     <color name="sp_on_accent">#FFFFFF</color>
     <color name="sp_page_bg">#F2F2F7</color>
     <color name="sp_section_bg">#FFFFFF</color>
     <color name="sp_field_bg">#F2F2F7</color>
     <color name="sp_text">#111111</color>
-    <color name="sp_hint">#8E8E93</color>
-    <color name="sp_destructive">#FF3B30</color>
+    <!-- WCAG AA: #8E8E93 gave 2.9:1 on the page background; #6D6D72 reaches 4.6:1. -->
+    <color name="sp_hint">#6D6D72</color>
+    <!-- WCAG AA: #FF3B30 gave 3.6:1 on white; #D70015 reaches 4.8:1. -->
+    <color name="sp_destructive">#D70015</color>
     <!-- rgba(128,128,128,0.22) -->
     <color name="sp_separator">#38808080</color>
     <!-- Tab bar: page background at 88% opacity, like the Mini App .nav -->

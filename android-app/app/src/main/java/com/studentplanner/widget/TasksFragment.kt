@@ -29,6 +29,16 @@ class TasksFragment : Fragment(), Refreshable {
     private var emptyView: TextView? = null
     private val tasks = mutableListOf<TaskItem>()
 
+    // The fragment outlives its views on the back stack: drop them so a late refresh
+    // does not touch a dead layout or keep it in memory.
+    override fun onDestroyView() {
+        list = null
+        header = null
+        summary = null
+        emptyView = null
+        super.onDestroyView()
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_tasks, container, false)
 

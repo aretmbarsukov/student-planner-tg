@@ -5,6 +5,7 @@ const path = require("path");
 const { DATA_DIR, USERS_PATH, LANGS } = require("../config");
 const { boundedString } = require("../utils/strings");
 const { BoundedMap } = require("../utils/boundedMap");
+const { localAsUtc } = require("../utils/reportZone");
 const { saveJsonFile } = require("../utils/jsonFile");
 
 const MAX_CACHED_USERS = 10000;
@@ -25,21 +26,41 @@ function onUsersChanged(listener) {
   changeListener = listener;
 }
 
+// The parsed list, kept while the file stays the same: parsing it on every update
+// blocked the event loop for 20-200 ms with 1k-50k people. A write by anyone else
+// changes the size or time, and the file is read again.
+let usersCache = null;
+
+function fileStamp() {
+  const stat = fs.statSync(USERS_PATH);
+  return `${stat.mtimeMs}:${stat.size}`;
+}
+
 function readUsers() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(USERS_PATH)) fs.writeFileSync(USERS_PATH, "[]\n", "utf8");
+  const stamp = fileStamp();
+  if (usersCache && usersCache.stamp === stamp) return usersCache.users;
   try {
-    const users = JSON.parse(fs.readFileSync(USERS_PATH, "utf8"));
-    return Array.isArray(users) ? users : [];
+    const parsed = JSON.parse(fs.readFileSync(USERS_PATH, "utf8"));
+    const users = Array.isArray(parsed) ? parsed : [];
+    usersCache = { stamp, users };
+    return users;
   } catch (error) {
-    console.error("Could not read data/users.json:", error.message);
+    usersCache = null;
+    // Not the message: a JSON parse error quotes part of the file, people's names included.
+    console.error("Could not read data/users.json:", error.code || error.name);
     throw new Error("User data store is invalid");
   }
 }
 
 function saveUsersFile(users) {
   saveJsonFile(USERS_PATH, users);
+  usersCache = { stamp: fileStamp(), users };
 }
+
+// Within this time a repeat message only moves lastSeen, which is not worth a write.
+const LAST_SEEN_RESOLUTION_MS = 60 * 1000;
 
 function writeUsers(users) {
   saveUsersFile(users);
@@ -90,6 +111,7 @@ function trackUser(user, lang, platform, nowMs = Date.now()) {
   const users = readUsers();
   const now = new Date(nowMs).toISOString();
   let record = users.find(item => String(item.id) === id);
+  const isNew = !record;
   if (!record) {
     record = {
       id,
@@ -107,11 +129,17 @@ function trackUser(user, lang, platform, nowMs = Date.now()) {
   } else {
     record.visits = visitCount(record) + (isNewVisit(record.lastSeen, nowMs) ? 1 : 0);
   }
-  record.username = boundedString(user.username || record.username || "", 64).replace(/^@/, "");
-  record.firstName = boundedString(user.first_name || user.firstName || record.firstName || "", 128);
-  record.lastName = boundedString(user.last_name || user.lastName || record.lastName || "", 128);
-  record.lang = LANGS.includes(lang) ? lang : (record.lang || "en");
-  record.platform = platform === "android" || platform === "ios" ? platform : (record.platform || "ios");
+  const next = {
+    username: boundedString(user.username || record.username || "", 64).replace(/^@/, ""),
+    firstName: boundedString(user.first_name || user.firstName || record.firstName || "", 128),
+    lastName: boundedString(user.last_name || user.lastName || record.lastName || "", 128),
+    lang: LANGS.includes(lang) ? lang : (record.lang || "en"),
+    platform: platform === "android" || platform === "ios" ? platform : (record.platform || "ios")
+  };
+  const unchanged = Object.keys(next).every(key => record[key] === next[key]);
+  const sinceSeen = nowMs - Date.parse(record.lastSeen);
+  if (!isNew && unchanged && sinceSeen >= 0 && sinceSeen < LAST_SEEN_RESOLUTION_MS) return record;
+  Object.assign(record, next);
   record.lastSeen = now;
   writeUsers(users);
   return record;
@@ -233,10 +261,15 @@ function restoreUsers(savedUsers) {
 
 function userMetrics() {
   const users = readUsers();
-  const today = new Date().toISOString().slice(0, 10);
+  // "Today" in the zone of the daily report, so both show the same day.
+  const localDay = timeMs => new Date(localAsUtc(timeMs)).toISOString().slice(0, 10);
+  const today = localDay(Date.now());
   return {
     total: users.length,
-    activeToday: users.filter(user => String(user.lastSeen || "").slice(0, 10) === today).length,
+    activeToday: users.filter(user => {
+      const seen = Date.parse(user.lastSeen);
+      return Number.isFinite(seen) && localDay(seen) === today;
+    }).length,
     ios: users.filter(user => user.platform === "ios").length,
     android: users.filter(user => user.platform === "android").length,
     users

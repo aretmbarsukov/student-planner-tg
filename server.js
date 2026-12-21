@@ -36,13 +36,15 @@ const { tr } = require("./src/i18n");
 const bot = createBot();
 const app = createApp({ bot });
 const WEBHOOK_ENABLED = Boolean(bot && WEBAPP_URL);
-const SHUTDOWN_TIMEOUT_MS = 10000;
+// Hosts allow about 30 s after SIGTERM; one backup upload alone can take over 10 s.
+const SHUTDOWN_TIMEOUT_MS = 25000;
+const KEEP_AWAKE_TIMEOUT_MS = 10000;
 
 // A free host sleeps after 15 idle minutes, and timers stop with it. A request
 // to the public address counts as activity.
 async function keepAwake() {
   if (!/^https:\/\//i.test(WEBAPP_URL)) return;
-  await fetch(`${WEBAPP_URL}/health`, { signal: AbortSignal.timeout(SHUTDOWN_TIMEOUT_MS) }).catch(() => {});
+  await fetch(`${WEBAPP_URL}/health`, { signal: AbortSignal.timeout(KEEP_AWAKE_TIMEOUT_MS) }).catch(() => {});
 }
 
 // Keeps the user list across restarts, reports daily visitors and asks for
@@ -85,7 +87,13 @@ function startOwnerServices() {
 }
 
 if (require.main === module) {
+  // Last line of defence: one failed promise must not stop the bot for everyone.
+  // Only the message is logged, never the error object (it can hold user texts).
+  process.on("unhandledRejection", reason => {
+    console.error("Unhandled rejection:", reason && reason.message ? reason.message : String(reason));
+  });
   if (bot) startOwnerServices();
+  require("./src/data/presets").startPresetSweeper();
   app.listen(PORT, "0.0.0.0", async () => {
     console.log(`🌐 Mini App + API: http://localhost:${PORT}`);
     if (!WEBAPP_URL) {

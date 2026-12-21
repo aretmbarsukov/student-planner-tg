@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.ContextThemeWrapper
+import com.google.android.material.color.DynamicColors
 
 /**
  * Base for every app screen: applies the user's appearance settings
@@ -52,6 +53,8 @@ abstract class ThemedActivity : AppCompatActivity() {
         prefs.themeOverlays(isApple = base == R.style.Theme_StudentPlanner).forEach { overlay ->
             theme.applyStyle(overlay, true)
         }
+        // Material You: wallpaper colours replace the accent on Android 12+ (no-op on older devices).
+        if (prefs.dynamicColor) DynamicColors.applyToActivityIfAvailable(this)
         appliedVersion = prefs.changeToken
         super.onCreate(savedInstanceState)
     }
@@ -64,6 +67,9 @@ abstract class ThemedActivity : AppCompatActivity() {
      */
     fun accentColor(): Int {
         val prefs = AppearancePrefs(this)
+        if (prefs.dynamicColor && DynamicColors.isDynamicColorAvailable()) {
+            return UiKit.themeColor(this, com.google.android.material.R.attr.colorPrimary)
+        }
         if (prefs.accent != AppearancePrefs.DEFAULT_ACCENT) return prefs.accentColor
         return UiKit.themeColor(ContextThemeWrapper(this, baseThemeRes()), com.google.android.material.R.attr.colorPrimary)
     }

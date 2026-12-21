@@ -24,6 +24,10 @@ const { makeTestConfig } = require("../bot/ui");
 const { renderImportPage } = require("./importPage");
 const { version: APP_VERSION } = require("../../package.json");
 
+// Express 4 does not await handlers: a rejected promise would be unhandled and end
+// the process. Route it to the JSON error handler instead.
+const guard = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+
 function getVerifiedMiniAppUser(initData, expectedUserId) {
   if (!BOT_TOKEN) return { ok: false, error: "Mini App authentication is unavailable" };
   const verification = verifyInitData(initData, BOT_TOKEN);
@@ -34,6 +38,14 @@ function getVerifiedMiniAppUser(initData, expectedUserId) {
     return { ok: false, error: "userId does not match initData" };
   }
   return { ok: true, user: verification.user };
+}
+
+/** True when a normalized config has at least one lesson in any week. */
+function hasLessons(normalized) {
+  const schedule = normalized && normalized.schedule;
+  if (!schedule) return false;
+  const filled = timetable => Object.values(timetable || {}).some(day => Array.isArray(day) && day.some(Boolean));
+  return filled(schedule.timetable) || filled(schedule.timetableB);
 }
 
 // "live" sends the widget as it is; the others force one state for checking it.
@@ -171,22 +183,27 @@ function registerRoutes(app, { bot }) {
     return res.json({ ok: true });
   });
 
-  app.get("/api/admin/stats", adminLimiter, (req, res) => {
+  app.get("/api/admin/stats", adminLimiter, guard(async (req, res) => {
     const auth = getVerifiedMiniAppUser(req.headers["x-telegram-init-data"], req.query.userId);
     if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
     if (!isAdmin(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
+    // Right after a sleep the saved list is still loading: the counts would look like lost users.
+    const loading = !(await waitForRestore());
+    // Counts only: the panel never needs the names and usernames of the people.
+    const { total, activeToday, ios, android } = userMetrics();
     res.set("Cache-Control", "no-store");
-    return res.json({ ok: true, ...userMetrics() });
-  });
+    return res.json({ ok: true, total, activeToday, ios, android, loading });
+  }));
 
   // Server side of the Mini App dev panel. Only non-secret facts: versions,
   // uptime, memory and yes/no flags. Never env values, tokens or user records.
-  app.get("/api/admin/diag", adminLimiter, (req, res) => {
+  app.get("/api/admin/diag", adminLimiter, guard(async (req, res) => {
     const auth = getVerifiedMiniAppUser(req.headers["x-telegram-init-data"], req.query.userId);
     if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
     if (!isAdmin(auth.user)) return res.status(404).json({ ok: false, error: "Not found" });
     const memory = process.memoryUsage();
     const toMb = bytes => Math.round((bytes / 1024 / 1024) * 10) / 10;
+    const loading = !(await waitForRestore());
     const metrics = userMetrics();
     res.set("Cache-Control", "no-store");
     return res.json({
@@ -198,15 +215,15 @@ function registerRoutes(app, { bot }) {
       memoryMb: { rss: toMb(memory.rss), heapUsed: toMb(memory.heapUsed), heapTotal: toMb(memory.heapTotal) },
       mode: bot && WEBAPP_URL ? "webhook" : bot ? "polling" : "no-bot",
       botConfigured: Boolean(bot),
-      users: { total: metrics.total, activeToday: metrics.activeToday, ios: metrics.ios, android: metrics.android },
+      users: { total: metrics.total, activeToday: metrics.activeToday, ios: metrics.ios, android: metrics.android, loading },
       serverTime: new Date().toISOString()
     });
-  });
+  }));
 
   // Admins whose test is still being sent: a double tap must not send it twice.
   const testsInProgress = new Set();
 
-  app.post("/api/admin/test", adminLimiter, async (req, res) => {
+  app.post("/api/admin/test", adminLimiter, guard(async (req, res) => {
     const body = req.body || {};
     const auth = getVerifiedMiniAppUser(body.initData, body.userId);
     if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
@@ -256,15 +273,15 @@ function registerRoutes(app, { bot }) {
     } finally {
       testsInProgress.delete(adminId);
     }
-  });
+  }));
 
-  app.get("/api/admin/inbox", adminLimiter, async (req, res) => {
+  app.get("/api/admin/inbox", adminLimiter, guard(async (req, res) => {
     const refused = ownerCheck(req.headers["x-telegram-init-data"], req.query.userId);
     if (refused) return res.status(refused.status).json({ ok: false, error: refused.error });
     res.set("Cache-Control", "no-store");
     if (!(await waitForRestore())) return res.status(503).json({ ok: false, error: "loading" });
     return res.json({ ok: true, items: listRecords() });
-  });
+  }));
 
   // Records whose reply is being sent: a double tap must not send it twice.
   const repliesInProgress = new Set();
@@ -286,12 +303,12 @@ function registerRoutes(app, { bot }) {
     return { status: 200 };
   }
 
-  app.post("/api/admin/inbox", adminLimiter, async (req, res) => {
+  app.post("/api/admin/inbox", adminLimiter, guard(async (req, res) => {
     const body = req.body || {};
     const refused = ownerCheck(body.initData, body.userId);
     if (refused) return res.status(refused.status).json({ ok: false, error: refused.error });
     const change = parseInboxChange(body);
-    if (!change) return res.status(400).json({ ok: false, error: "Invalid request" });
+    if (!change) return res.status(400).json({ ok: false, error: "invalid" });
     res.set("Cache-Control", "no-store");
     if (!(await waitForRestore())) return res.status(503).json({ ok: false, error: "loading" });
 
@@ -304,9 +321,9 @@ function registerRoutes(app, { bot }) {
     if (change.action === "delete") deleteRecords(change.ids);
     else updateRecords(change.ids, record => { record.open = change.action === "open"; });
     return res.json({ ok: true });
-  });
+  }));
 
-  app.get("/api/admin/answers", adminLimiter, async (req, res) => {
+  app.get("/api/admin/answers", adminLimiter, guard(async (req, res) => {
     const refused = ownerCheck(req.headers["x-telegram-init-data"], req.query.userId);
     if (refused) return res.status(refused.status).json({ ok: false, error: refused.error });
     res.set("Cache-Control", "no-store");
@@ -318,14 +335,14 @@ function registerRoutes(app, { bot }) {
       topics: knowledgeTopics(),
       limits: { answers: answers.MAX_ANSWERS, topic: answers.MAX_TOPIC_LENGTH, text: answers.MAX_TEXT_LENGTH }
     });
-  });
+  }));
 
-  app.post("/api/admin/answers", adminLimiter, async (req, res) => {
+  app.post("/api/admin/answers", adminLimiter, guard(async (req, res) => {
     const body = req.body || {};
     const refused = ownerCheck(body.initData, body.userId);
     if (refused) return res.status(refused.status).json({ ok: false, error: refused.error });
     const change = parseAnswerChange(body);
-    if (!change) return res.status(400).json({ ok: false, error: "Invalid request" });
+    if (!change) return res.status(400).json({ ok: false, error: "invalid" });
     res.set("Cache-Control", "no-store");
     if (!(await waitForRestore())) return res.status(503).json({ ok: false, error: "loading" });
 
@@ -338,14 +355,32 @@ function registerRoutes(app, { bot }) {
     if (result.ok) return res.json(result);
     const status = { full: 409, not_found: 404 }[result.error] || 400;
     return res.status(status).json(result);
-  });
+  }));
 
-  app.post("/api/generate", apiWriteLimiter, async (req, res) => {
+  // Mini App users whose timetable is still being sent.
+  const generatesInProgress = new Set();
+
+  async function deliverToMiniAppUser({ chatId, built, lang, platform, user }) {
+    if (!bot) return { delivered: false, deliveryError: "BOT_TOKEN is not configured", apkDelivered: platform !== "android" };
+    try {
+      const result = await deliverBuilt({ api: bot.api, chatId, built, lang, platform, user });
+      return {
+        delivered: true,
+        deliveryError: result.apkDelivered ? null : "Android APK is unavailable; the personalized config was delivered.",
+        apkDelivered: result.apkDelivered
+      };
+    } catch (error) {
+      console.error("Failed to deliver generated script:", error.message);
+      return { delivered: false, deliveryError: "Delivery failed", apkDelivered: platform !== "android" };
+    }
+  }
+
+  app.post("/api/generate", apiWriteLimiter, guard(async (req, res) => {
     try {
       const body = req.body || {};
       const config = body.config;
 
-      if (!config || typeof config !== "object") {
+      if (!config || typeof config !== "object" || Array.isArray(config)) {
         return res.status(400).json({ ok: false, error: "config (object) is required" });
       }
 
@@ -361,50 +396,35 @@ function registerRoutes(app, { bot }) {
       const platform = body.platform === "android" ? "android" : "ios";
 
       const built = await buildScript(config, lang);
-      let delivered = false;
-      let deliveryError = null;
-      let apkDelivered = platform !== "android";
-
-      trackUser(auth.user, lang, platform);
-      userPlatforms.set(Number(auth.user.id), platform);
-
-      if (bot) {
-        try {
-          const result = await deliverBuilt({
-            api: bot.api,
-            chatId,
-            built,
-            lang,
-            platform,
-            user: auth.user
-          });
-          apkDelivered = result.apkDelivered;
-          delivered = true;
-          if (!apkDelivered) {
-            deliveryError = "Android APK is unavailable; the personalized config was delivered.";
-          }
-        } catch (error) {
-          deliveryError = "Delivery failed";
-          console.error("Failed to deliver generated script:", error.message);
-        }
-      } else {
-        deliveryError = "BOT_TOKEN is not configured";
+      if (!hasLessons(built.normalized)) {
+        return res.status(400).json({ ok: false, error: "config has no lessons" });
+      }
+      // A second tap while the first delivery is still uploading would send everything twice.
+      if (generatesInProgress.has(chatId)) {
+        return res.status(409).json({ ok: false, error: "busy" });
+      }
+      generatesInProgress.add(chatId);
+      let outcome;
+      try {
+        trackUser(auth.user, lang, platform);
+        userPlatforms.set(Number(auth.user.id), platform);
+        outcome = await deliverToMiniAppUser({ chatId, built, lang, platform, user: auth.user });
+      } finally {
+        generatesInProgress.delete(chatId);
       }
 
       res.set("Cache-Control", "no-store");
       return res.json({
         ok: true,
-        delivered,
-        deliveryError,
+        ...outcome,
         group: built.normalized.profile.group,
-        platform,
-        apkDelivered
+        platform
       });
     } catch (error) {
       console.error("POST /api/generate failed:", error.message);
       return res.status(500).json({ ok: false, error: "Generation failed" });
     }
-  });
+  }));
 }
 
 module.exports = { registerRoutes, getVerifiedMiniAppUser };

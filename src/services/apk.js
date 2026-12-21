@@ -4,6 +4,7 @@ const fs = require("fs");
 const { InlineKeyboard, InputFile } = require("grammy");
 const { APK_URL, APK_PATH, GITHUB_REPO, WEBAPP_URL } = require("../config");
 const { escapeHtml } = require("../utils/strings");
+const { tr } = require("../i18n");
 const { fetchWithRetry } = require("../utils/http");
 const { saveSharedPreset } = require("../data/presets");
 
@@ -70,12 +71,7 @@ async function getLatestRelease() {
 
 function apkDownloadKeyboard(lang, url = APK_URL) {
   if (!url) return undefined;
-  const label = {
-    uk: "⬇️ Скачати APK через браузер",
-    ru: "⬇️ Скачать APK через браузер",
-    en: "⬇️ Download APK in browser",
-    es: "⬇️ Descargar el APK en el navegador"
-  }[lang] || "⬇️ Download APK in browser";
+  const label = tr(lang, "apkDownloadButton");
   return new InlineKeyboard().url(label, url);
 }
 
@@ -145,23 +141,10 @@ async function sendApk(api, chatId, keyboard) {
 }
 
 function androidInstallText(lang, importLink) {
-  const copy = {
-    uk: "1. Якщо Telegram не відкриває APK, натисни «Скачати APK через браузер» під файлом вище і відкрий завантажений файл у Файлах.\n2. Дозволь установлення з цього джерела в налаштуваннях Android.\n3. Відкрий StudentPlanner.apk і встанови застосунок.\n4. Натисни на файл StudentPlanner-config.json (або «Поділитися» → Student Planner) — або скористайся посиланням вище.",
-    ru: "1. Если Telegram не открывает APK, нажми «Скачать APK через браузер» под файлом выше и открой файл в Загрузках.\n2. Разреши установку из этого источника в настройках Android.\n3. Открой StudentPlanner.apk и установи приложение.\n4. Нажми на файл StudentPlanner-config.json (или «Поделиться» → Student Planner) — либо открой ссылку выше.",
-    en: "1. If Telegram cannot open the APK, tap “Download APK in browser” under the file above and open it from Downloads.\n2. Allow installs from this source in Android settings.\n3. Open StudentPlanner.apk and install it.\n4. Tap StudentPlanner-config.json (or Share → Student Planner), or use the link above.",
-    es: "1. Si Telegram no abre el APK, pulsa «Descargar el APK en el navegador» debajo del archivo de arriba y ábrelo desde Descargas.\n2. Permite instalar apps de este origen en los ajustes de Android.\n3. Abre StudentPlanner.apk e instala la app.\n4. Pulsa el archivo StudentPlanner-config.json (o «Compartir» → Student Planner), o usa el enlace de arriba."
-  };
-  const title = { uk: "📱 Встановлення Android", ru: "📱 Установка Android", en: "📱 Android setup", es: "📱 Instalación en Android" }[lang] || "📱 Android setup";
-  const linkLabel = {
-    uk: "🔗 Імпортувати розклад одним дотиком",
-    ru: "🔗 Импортировать расписание в одно касание",
-    en: "🔗 One-tap schedule import",
-    es: "🔗 Importar el horario con un toque"
-  }[lang] || "🔗 One-tap schedule import";
   const linkLine = importLink
-    ? `\n\n<a href="${escapeHtml(importLink)}">${linkLabel}</a>`
+    ? `\n\n<a href="${escapeHtml(importLink)}">${tr(lang, "androidImportLink")}</a>`
     : "";
-  return `<b>${title}</b>${linkLine}\n\n${escapeHtml(copy[lang] || copy.en)}`;
+  return `<b>${tr(lang, "androidSetupTitle")}</b>${linkLine}\n\n${escapeHtml(tr(lang, "androidSetupSteps"))}`;
 }
 
 async function sendAndroidPlanner(api, chatId, normalized, lang) {
@@ -173,12 +156,7 @@ async function sendAndroidPlanner(api, chatId, normalized, lang) {
   const apkDelivered = await sendApk(api, chatId, keyboard);
   if (!apkDelivered) {
     const apkUrl = APK_URL || "https://github.com";
-    const unavailable = {
-      uk: "⚠️ APK тимчасово недоступний. Завантаж його тут:",
-      ru: "⚠️ APK временно недоступен. Скачай его здесь:",
-      en: "⚠️ The APK is temporarily unavailable. Download it here:",
-      es: "⚠️ El APK no está disponible por ahora. Descárgalo aquí:"
-    }[lang] || "⚠️ The APK is temporarily unavailable. Download it here:";
+    const unavailable = tr(lang, "apkUnavailable");
     await api.sendMessage(chatId, `${unavailable} ${escapeHtml(apkUrl)}`, {
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },

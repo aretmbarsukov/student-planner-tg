@@ -384,12 +384,30 @@ test("a pinned file that the bot did not send is neither loaded nor edited", asy
   const telegram = fakeTelegram();
   telegram.pinRaw(JSON.stringify([savedUser()]), { from: { id: OWNER_ID } });
   const { backup } = startServer(telegram);
-  assert.equal(await backup.start(), "empty");
+  // The real backup may be hidden under this pin: saving a fresh list over it
+  // would lose everyone, so saving stays off.
+  assert.equal(await backup.start(), "invalid");
   assert.deepEqual(users.readUsers(), []);
 
   users.trackUser({ id: 2 }, "uk", "ios", T0);
   await backup.flush();
-  assert.deepEqual([telegram.sent, telegram.edits], [1, 0]);
+  assert.deepEqual([telegram.sent, telegram.edits], [0, 0]);
+});
+
+test("a note pinned over the backup hides it until unpinned, and nobody is lost", async () => {
+  const telegram = fakeTelegram();
+  telegram.pinRaw(JSON.stringify([savedUser()]));
+  telegram.messages.set(300, { message_id: 300, from: { id: OWNER_ID }, text: "note" });
+  telegram.pinnedId = 300;
+  const { backup } = startServer(telegram, { backgroundRetryMs: 20 });
+  assert.equal(await backup.start(), "invalid");
+  users.trackUser({ id: 2 }, "uk", "ios", T0);
+  await backup.flush();
+  assert.equal(telegram.sent, 0, "no new list replaces the hidden one");
+
+  telegram.pinnedId = 50; // the owner unpinned the note
+  await waitFor(() => backup.isReady());
+  assert.deepEqual(users.readUsers().map(user => user.id).sort(), ["1", "2"]);
 });
 
 test("a deleted backup message is replaced with a new pinned one", async () => {

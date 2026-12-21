@@ -61,6 +61,22 @@ android {
     buildFeatures {
         viewBinding = true
         buildConfig = true
+        compose = true
+    }
+    composeOptions {
+        // Compose compiler matching Kotlin 1.9.22 (see the Compose-Kotlin compatibility map).
+        kotlinCompilerExtensionVersion = "1.5.10"
+    }
+    sourceSets {
+        // The catalog widget styles (shared/widget-themes.json): the same file the bot and
+        // the iPhone script read, packaged as an asset so both phones draw the same styles.
+        getByName("main") {
+            assets.srcDir(rootProject.file("../shared"))
+        }
+    }
+    testOptions {
+        // Robolectric runs the Compose UI tests on the JVM; it needs merged resources.
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -76,6 +92,24 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("com.google.code.gson:gson:2.10.1")
 
+    // Jetpack Compose + Material 3. BOM 2024.06.00 = Compose 1.6.8 / material3 1.2.1,
+    // compatible with compileSdk 34 and Kotlin 1.9 used here.
+    val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3-window-size-class")
+    // Core icon set only: the extended set adds megabytes because release builds are not minified.
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+
     // JVM unit tests for pure logic (DevToolsCore). Test-only: not packaged into the APK.
     testImplementation("junit:junit:4.13.2")
+    // Compose UI tests on the JVM (createComposeRule + Robolectric), no emulator needed.
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.12.2")
 }

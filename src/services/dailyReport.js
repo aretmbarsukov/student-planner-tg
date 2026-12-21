@@ -32,9 +32,11 @@ function peopleLabel(count) {
   return `${count} ${form === "one" ? "людина" : form === "few" ? "людини" : "людей"}`;
 }
 
-function reportText(users, sinceMs, ownerId) {
+// Visits up to untilMs only: a report sent late leaves the later visits to the
+// next report instead of counting them in both.
+function reportText(users, sinceMs, ownerId, untilMs = Infinity) {
   const visitors = users.filter(
-    user => String(user.id) !== String(ownerId) && Date.parse(user.lastSeen) >= sinceMs
+    user => String(user.id) !== String(ownerId) && Date.parse(user.lastSeen) >= sinceMs && Date.parse(user.lastSeen) < untilMs
   );
   const newcomers = visitors.filter(user => Date.parse(user.firstSeen) >= sinceMs);
   const total = `👥 Усього в списку: ${users.length}`;
@@ -57,7 +59,7 @@ function createDailyReport({ api, ownerId, isReady, onSent, now = Date.now, logg
     if (last >= due) return undefined;
 
     try {
-      await api.sendMessage(ownerId, reportText(readUsers(), since, ownerId), {}, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+      await api.sendMessage(ownerId, reportText(readUsers(), since, ownerId, due), {}, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
     } catch (error) {
       attempts += 1;
       logger.error(`Daily report: attempt ${attempts} failed:`, error.description || error.name || "unknown error");

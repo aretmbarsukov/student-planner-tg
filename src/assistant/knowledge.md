@@ -25,11 +25,13 @@ Opens only from the bot button inside Telegram, not in a normal browser. At the 
 2. Дзвінки / Звонки / Bells: time of the first lesson, lesson length 20-180 min, break length 0-120 min, separate long breaks. All bells are calculated automatically.
 3. Предмети / Предметы / Subjects: name, color (tap the circle), teacher and room (optional).
 4. Розклад / Расписание / Timetable: tap a slot and choose a subject or leave it free. There are «copy from previous day» and «clear day». With alternating weeks there are two tabs, Week 1 and Week 2.
-5. Дизайн і віконця / Дизайн и блоки / Style & Layout: 16 themes (light, dark, OLED, aurora, sakura, nord, cyber, matrix, RGB gamer, ocean and others), accent color, background, corners, main card, how many lessons to show, up to 3 number tiles, blocks (timetable, tasks, exams, next day, free windows), rooms, teachers and breaks on or off, grading scale (0-10, 1-12, 1-5 or 0-100) and target average grade, absence limit, name and birthday for a greeting, iPhone lock screen blocks with own text.
+5. Дизайн і віконця / Дизайн и блоки / Style & Layout: 12 new styles («✨ Нові стилі», same on both phones; own accent, glass, frame, texture, compact), 16 classic themes (light, dark, OLED…), accent, background, corners, main card, lessons shown, up to 3 number tiles, blocks (timetable, tasks, exams, next day, free windows), rooms, teachers, breaks on/off, grading scale (0-10, 1-12, 1-5 or 0-100) and target average grade, absence limit, name and birthday for a greeting, iPhone lock screen blocks with own text.
+[android] - New styles: update the app (section 11).
 - A draft is kept by itself for 60 days, also for the same Telegram account on another device: «Продовжити» / «Продолжить» / «Continue» or «Почати заново» / «Начать заново»; after sending, «✏️ Змінити» / «✏️ Изменить» edits the last timetable.
 - For a classmate: «📤 Поділитися пресетом» / «📤 Поделиться пресетом» (step 5); «Імпортувати код» / «Импортировать код» loads the code.
 - The ⚙️ button changes only the look of the builder itself (color, theme, text size, animations).
 - Different lesson lengths inside one day: the builder uses one length; exact bell times can be edited later on the phone.
+- «Додай у сітку тижня хоча б один урок»: step 4 is empty. «Попередній розклад ще надсилається»: wait for the files in the bot chat.
 
 ## 4. Timetable from a photo {Розклад із фото}
 The bot itself does NOT read photos. Steps:
@@ -103,7 +105,8 @@ Needs Android 8.0 or newer. Choose «🤖 Android» in the menu first, then crea
 - Small changes are best made on the phone: they keep tasks, exams and attendance.
 [iphone] - iPhone: run StudentPlanner in Scriptable → Розклад / Расписание / Schedule.
 [android] - Android: the Timetable tab → edit buttons.
-[android] - IMPORTANT: a new file from the bot is a new timetable. On Android importing it replaces the timetable and exams and clears tasks and attendance made in the app.
+- A new timetable from the bot for the same class name keeps phone tasks, grades and absences (versions after 21.12.2026).
+[android] - Older app: the import clears tasks and attendance. Newer: confirm first; «Скасувати» undoes it.
 [android] - Update the Android app: the app checks by itself and shows a strip «⬆️ Нова версія … · Оновити» / «⬆️ Новая версия … · Обновить» / «⬆️ New version … · Update» above the tabs, «⬆️ Є оновлення» in the widget title (and a notification if allowed). Tap it and confirm in the Android window; Android always asks. Or Design → «Перевірити оновлення» / «Проверить обновления», or the bot menu «⬇️ Оновити застосунок». Install over the old version, do NOT uninstall: the timetable and widgets stay.
 [iphone] - Update on iPhone: scripts from 15.12.2026 update themselves about every 6 hours when online and keep all data; «🔄 Оновити скрипт» / «🔄 Обновить скрипт» / «🔄 Update the script» in «Дані та резервні копії» / «Данные и резервные копии» checks at once. An older script: create the widget in the bot again; to keep tasks and grades, export them in the old script (Data section) and import them in the new one.
 - New phone: export the data (iPhone: Data section; Android: Design → export JSON) and import it on the new phone.

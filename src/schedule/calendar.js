@@ -52,6 +52,7 @@ module.exports = {
   MAX_VACATIONS,
   MAX_VACATION_DAYS,
   MAX_VACATION_NAME,
+  dayNumber,
   normalizeVacations,
   normalizeWeekAnchor
 };

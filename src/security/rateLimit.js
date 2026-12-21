@@ -1,7 +1,12 @@
 "use strict";
 
-function rateLimit({ windowMs, max }) {
-  const hits = new Map();
+const { BoundedMap } = require("../utils/boundedMap");
+
+// Enough for every real visitor; a flood of new addresses evicts the oldest.
+const MAX_TRACKED_CLIENTS = 20000;
+
+function rateLimit({ windowMs, max, maxClients = MAX_TRACKED_CLIENTS }) {
+  const hits = new BoundedMap(maxClients);
   const timer = setInterval(() => {
     const now = Date.now();
     for (const [key, entry] of hits) if (entry.reset <= now) hits.delete(key);

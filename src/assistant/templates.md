@@ -101,7 +101,7 @@ To clear absences and grades but keep subjects and the timetable: iPhone Student
 
 ## Новий навчальний рік, зовсім новий розклад
 keys: новый год, новий рік, новое расписание, новий розклад, сентябрь, вересень, другой класс, інший клас, перешел, перейшов, обновить расписание, оновити розклад
-Create the widget in the bot again. Android: importing the new file replaces the timetable and exams and clears tasks and attendance made in the app. iPhone: the new script starts empty and needs its own widget. For small changes edit the timetable on the phone instead.
+Create the widget in the bot again. With the same class name, the newest app and scripts keep tasks, grades and absences made on the phone; with another class name they start clean. Older versions: on Android the import clears tasks and attendance, on iPhone the new script starts empty. The iPhone script needs its own widget. For small changes edit the timetable on the phone instead.
 
 ## Таймер до кінця уроку
 keys: сколько осталось, скільки залишилось, таймер, timer, до конца урока, до кінця уроку, минут, хвилин, текущий урок, поточний урок, сейчас, зараз
@@ -358,6 +358,10 @@ Google Play Protect may ask to scan apps from outside Google Play. Press «Scan 
 ## Тиждень 1 і тиждень 2 переплутані
 keys: перепутал недели, переплутав тижні, не та неделя, не той тиждень, неделя 2 вместо 1, тиждень 2 замість 1, чисельник, знаменник, числитель, знаменатель, wrong week, semana equivocada
 Choose which week is now. Builder step 1: «Який тиждень іде зараз?» / «Какая неделя идёт сейчас?» / «Which week is it now?». iPhone: StudentPlanner → «Розклад» → «🔁 Зараз іде: Тиждень 1» / «🔁 Сейчас идёт: Неделя 1» (scripts from 16.12.2026). Android: «Дизайн» → «📅 Навчальний рік» → «Зараз іде» / «Сейчас идёт» (app 1.4.67+). The weeks then alternate without a break, also after New Year. Older scripts and apps repeat Week 1 once after New Year 2027: update them.
+
+## Старий скрипт iPhone після Нового року [iphone]
+keys: старий скрипт, старый скрипт, оновити скрипт, обновить скрипт, після нового року, после нового года, тиждень 1 двічі, неделя 1 дважды, 2027, old script, update script
+A script made before 15.12.2026 cannot update itself and from 4 January 2027 repeats Week 1. Save the data: StudentPlanner → «Дані та резервні копії» / «Данные и резервные копии» / «Data & backups» → export to a file. Then create the widget again in the bot with «🎨 Відкрити конструктор» / «🎨 Открыть конструктор», put the new StudentPlanner.js over the old one in Scriptable and import the saved file.
 
 ## Розклад щотижня різний
 keys: каждую неделю разное, щотижня різний, меняется каждую неделю, змінюється щотижня, плавающий, плаваючий, три недели, три тижні, 3 недели, changes every week

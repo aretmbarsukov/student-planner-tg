@@ -9,6 +9,26 @@ const {
   MAX_CONFIG_BYTES
 } = require("./config");
 const { registerRoutes } = require("./web/routes");
+const { themeEngineModule } = require("./schedule/themes");
+
+const WEBHOOK_TIMEOUT_MS = 30000;
+
+/**
+ * Mounts the Telegram webhook. A slow update answers Telegram with 200 after the
+ * timeout and keeps running in the background ("return"): the grammY default
+ * ("throw") rejects a promise that Express 4 never awaits, which ends the Node
+ * process. Any other failure (e.g. getMe during bot.init) goes to the error handler.
+ */
+function mountWebhook(app, bot, { secretToken, timeoutMilliseconds = WEBHOOK_TIMEOUT_MS } = {}) {
+  const callback = webhookCallback(bot, "express", {
+    secretToken,
+    timeoutMilliseconds,
+    onTimeout: "return"
+  });
+  app.post("/webhook", (req, res, next) => {
+    Promise.resolve(callback(req, res)).catch(next);
+  });
+}
 
 function createApp({ bot = null } = {}) {
   const app = express();
@@ -33,6 +53,8 @@ function createApp({ bot = null } = {}) {
     // per user-chosen theme; every value is escaped or validated first
     // (`safeColor`, numeric clamps), and no user text is inserted as CSS.
     // The /import page overrides this header with its own nonce-based policy.
+    // frame-ancestors: Telegram Web (web.telegram.org) opens Mini Apps in an iframe;
+    // the phone and desktop apps do not need it. No other site may embed the builder.
     res.set(
       "Content-Security-Policy",
       "default-src 'none'; " +
@@ -43,7 +65,7 @@ function createApp({ bot = null } = {}) {
         "connect-src 'self'; " +
         "base-uri 'none'; " +
         "form-action 'none'; " +
-        "frame-ancestors 'none'"
+        "frame-ancestors https://web.telegram.org"
     );
     next();
   });
@@ -52,11 +74,19 @@ function createApp({ bot = null } = {}) {
 
   // Telegram only needs to reach the webhook when a public URL is configured.
   if (bot && WEBAPP_URL) {
-    app.post("/webhook", webhookCallback(bot, "express", {
-      secretToken: WEBHOOK_SECRET,
-      timeoutMilliseconds: 30000
-    }));
+    mountWebhook(app, bot, { secretToken: WEBHOOK_SECRET });
   }
+
+  // The catalog styles' drawing code, taken from template.js, so the builder's
+  // previews are drawn exactly like the widget on the phone.
+  app.get("/js/widget-themes.js", (_req, res) => {
+    try {
+      res.type("application/javascript").set("Cache-Control", "no-cache").send(themeEngineModule());
+    } catch (error) {
+      console.error("Theme engine unavailable:", error.code || error.name);
+      res.status(503).type("application/javascript").send("export const THEME_PACK = null;\n");
+    }
+  });
 
   app.use(express.static(PUBLIC_DIR));
 
@@ -83,4 +113,4 @@ function createApp({ bot = null } = {}) {
   return app;
 }
 
-module.exports = { createApp };
+module.exports = { createApp, mountWebhook };

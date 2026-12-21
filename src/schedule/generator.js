@@ -2,14 +2,16 @@
 
 const fs = require("fs");
 const crypto = require("crypto");
-const { TEMPLATE_PATH, CONFIG_MARKER, BUILD_MARKER, ORIGIN_MARKER, WEBAPP_URL } = require("../config");
+const { TEMPLATE_PATH, CONFIG_MARKER, BUILD_MARKER, ORIGIN_MARKER, THEME_PACK_MARKER, WEBAPP_URL } = require("../config");
 const { normalizeConfig } = require("./normalize");
+const { loadThemePack } = require("./themes");
 const { jsonForInlineScript } = require("../utils/strings");
 
 const MARKERS = [
   [CONFIG_MARKER, "/*__USER_CONFIG__*/ null"],
   [BUILD_MARKER, "/*__SCRIPT_BUILD__*/ \"dev\""],
-  [ORIGIN_MARKER, "/*__UPDATE_ORIGIN__*/ \"\""]
+  [ORIGIN_MARKER, "/*__UPDATE_ORIGIN__*/ \"\""],
+  [THEME_PACK_MARKER, "/*__THEME_PACK__*/ null"]
 ];
 
 let cachedTemplate = null;
@@ -17,20 +19,25 @@ let cachedTemplate = null;
 // The build is the hash of template.js, so every change of the script reaches
 // the phones that run an older one. The text keeps the timetable marker: a
 // phone puts its own timetable there when it updates itself.
+// The catalog styles go in too, and count in the build: a new style reaches the phones
+// like any other change of the script.
 async function loadTemplate() {
   const stat = await fs.promises.stat(TEMPLATE_PATH);
-  if (cachedTemplate && cachedTemplate.mtimeMs === stat.mtimeMs && cachedTemplate.size === stat.size) {
+  const themes = loadThemePack();
+  if (cachedTemplate && cachedTemplate.mtimeMs === stat.mtimeMs && cachedTemplate.size === stat.size &&
+      cachedTemplate.themeStamp === themes.stamp) {
     return cachedTemplate;
   }
   const text = await fs.promises.readFile(TEMPLATE_PATH, "utf8");
   for (const [marker, name] of MARKERS) {
     if (!marker.test(text)) throw new Error(`template.js is missing the ${name} marker`);
   }
-  const build = crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
+  const build = crypto.createHash("sha256").update(text).update("\n").update(themes.json).digest("hex").slice(0, 16);
   const code = text
     .replace(BUILD_MARKER, () => JSON.stringify(build))
-    .replace(ORIGIN_MARKER, () => JSON.stringify(WEBAPP_URL));
-  cachedTemplate = { mtimeMs: stat.mtimeMs, size: stat.size, build, code };
+    .replace(ORIGIN_MARKER, () => JSON.stringify(WEBAPP_URL))
+    .replace(THEME_PACK_MARKER, () => jsonForInlineScript(themes.pack));
+  cachedTemplate = { mtimeMs: stat.mtimeMs, size: stat.size, themeStamp: themes.stamp, build, code };
   return cachedTemplate;
 }
 

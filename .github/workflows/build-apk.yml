@@ -75,6 +75,11 @@ jobs:
         run: gradle wrapper --gradle-version 8.5 --distribution-type bin
         working-directory: android-app
 
+      # A release reaches every installed app as an update: never publish one with failing tests.
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+        working-directory: android-app
+
       - name: Decode release signing keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

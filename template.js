@@ -385,6 +385,616 @@ function startNewQuarter(store, todayISO) {
 }
 // <<< WIDGET_CORE_END
 
+// >>> THEME_ENGINE_START
+// Catalog styles (shared/widget-themes.json). Pure code: no Scriptable API, so the
+// Mini App runs this same block for its previews (served as /js/theme-engine.js)
+// and the tests check it against the Kotlin port (ThemeEngine.kt) through one
+// golden file of drawing commands. Keep both in step: same numbers, same order.
+// The server fills THEME_PACK in; a script without it simply has no catalog styles.
+const THEME_PACK = /*__THEME_PACK__*/ null;
+const CATALOG = catalogPackOf(THEME_PACK);
+
+const CATALOG_HEX = /^#[0-9A-Fa-f]{6}$/;
+const CATALOG_FRAMES = ["none", "hairline", "neon_glow", "pixel"];
+const CATALOG_TEXTURES = ["none", "carbon", "pixel_grid"];
+const CATALOG_FONTS = ["default", "mono", "pixel"];
+const CATALOG_FAMILIES = ["small", "medium", "large"];
+const CATALOG_GLOW_LAYERS = [[2.0, 0.10], [1.2, 0.18], [0.6, 0.30]];
+const CATALOG_NEON_CHUNKS = 22;
+
+function catalogRound(value) {
+  return Math.round(value * 100) / 100;
+}
+
+function catalogClamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+// Every color of the pack becomes { c: "#RRGGBB", a: 0..1 }.
+function catalogColor(value, fallback = "#000000") {
+  if (typeof value === "string" && CATALOG_HEX.test(value)) return { c: value.toUpperCase(), a: 1 };
+  if (value && typeof value === "object" && typeof value.c === "string" && CATALOG_HEX.test(value.c)) {
+    const alpha = Number(value.a);
+    return { c: value.c.toUpperCase(), a: Number.isFinite(alpha) ? catalogClamp(alpha, 0, 1) : 1 };
+  }
+  return { c: fallback, a: 1 };
+}
+
+function catalogHexToRgb(hex) {
+  const value = parseInt(String(hex).slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function catalogRgbToHex(rgb) {
+  return "#" + rgb.map(channel => catalogClamp(Math.round(channel), 0, 255).toString(16).padStart(2, "0"))
+    .join("").toUpperCase();
+}
+
+// Even stops: t = 0 is the first color, t = 1 the last.
+function catalogMix(colors, t) {
+  if (colors.length === 1) return colors[0];
+  const scaled = catalogClamp(t, 0, 1) * (colors.length - 1);
+  const index = Math.min(colors.length - 2, Math.floor(scaled));
+  const local = scaled - index;
+  const a = catalogHexToRgb(colors[index]);
+  const b = catalogHexToRgb(colors[index + 1]);
+  return catalogRgbToHex([0, 1, 2].map(i => a[i] + (b[i] - a[i]) * local));
+}
+
+function catalogLuminance(hex) {
+  const [r, g, b] = catalogHexToRgb(hex).map(channel => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function catalogContrast(hexA, hexB) {
+  const a = catalogLuminance(hexA);
+  const b = catalogLuminance(hexB);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+// A translucent color laid over an opaque one.
+function catalogOver(top, bottomHex) {
+  const a = catalogHexToRgb(top.c);
+  const b = catalogHexToRgb(bottomHex);
+  return catalogRgbToHex([0, 1, 2].map(i => a[i] * top.a + b[i] * (1 - top.a)));
+}
+
+function catalogFrame(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  const style = CATALOG_FRAMES.includes(source.style) ? source.style : "none";
+  const colors = (Array.isArray(source.colors) ? source.colors : [])
+    .filter(color => typeof color === "string" && CATALOG_HEX.test(color))
+    .slice(0, 4)
+    .map(color => color.toUpperCase());
+  const number = (value, fallback, max) => Number.isFinite(Number(value)) ? catalogClamp(Number(value), 0, max) : fallback;
+  return {
+    style: colors.length ? style : "none",
+    colors: colors.length ? colors : ["#FFFFFF"],
+    alpha: number(source.alpha, 1, 1),
+    width: number(source.width, 1, 6),
+    glow: number(source.glow, 0, 16),
+    step: number(source.step, 3, 8)
+  };
+}
+
+function catalogTexture(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  const type = CATALOG_TEXTURES.includes(source.type) ? source.type : "none";
+  return {
+    type,
+    cell: Number.isFinite(Number(source.cell)) ? catalogClamp(Number(source.cell), 2, 24) : 4,
+    line: Number.isFinite(Number(source.line)) ? catalogClamp(Number(source.line), 0.25, 3) : 0.75,
+    light: catalogColor({ c: source.c, a: source.a }, "#FFFFFF"),
+    dark: catalogColor({ c: source.dark, a: source.darkA }, "#000000")
+  };
+}
+
+/** Checks the pack the server put in. Returns null when it is missing or broken. */
+function catalogPackOf(raw) {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.themes)) return null;
+  const themes = raw.themes
+    .filter(theme => theme && typeof theme === "object" && /^[a-z0-9_]{2,40}$/.test(String(theme.id || "")))
+    .slice(0, 64);
+  if (!themes.length) return null;
+  return { ...raw, themes };
+}
+
+function catalogThemeIds(pack) {
+  return pack ? pack.themes.map(theme => theme.id) : [];
+}
+
+function isCatalogTheme(pack, id) {
+  return Boolean(pack && pack.themes.some(theme => theme.id === id));
+}
+
+function sanitizeStyleTweaks(raw, pack = null) {
+  const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const accents = pack && pack.tweaks && pack.tweaks.accents ? Object.keys(pack.tweaks.accents)
+    : ["blue", "indigo", "emerald", "amber", "rose", "teal"];
+  return {
+    accent: accents.includes(source.accent) ? source.accent : "theme",
+    glass: ["soft", "normal", "strong"].includes(source.glass) ? source.glass : "normal",
+    compact: source.compact === true,
+    frame: ["theme", "hairline", "none"].includes(source.frame) ? source.frame : "theme",
+    texture: source.texture !== false
+  };
+}
+
+/** A catalog theme with the person's tweaks applied, or null for a classic theme. */
+function resolveCatalogTheme(pack, id, rawTweaks = {}) {
+  if (!pack) return null;
+  const theme = pack.themes.find(item => item.id === id);
+  if (!theme) return null;
+  const tweaks = sanitizeStyleTweaks(rawTweaks, pack);
+  const isLight = theme.contrast === "light";
+  const defaults = (pack.contrastDefaults || {})[isLight ? "light" : "dark"] || {};
+  const source = theme.palette && typeof theme.palette === "object" ? theme.palette : {};
+  const palette = {};
+  for (const key of ["textPrimary", "textSecondary", "textMuted", "label", "cardLabel", "time", "accent",
+    "border", "innerCard", "iconTile", "indicatorActive", "indicatorInactive"]) {
+    palette[key] = catalogColor(source[key], isLight ? "#1E1E1E" : "#FFFFFF");
+  }
+  // The line under the time: its own color where the theme has one (Stealth OLED: green).
+  palette.sub = source.sub ? catalogColor(source.sub) : palette.textSecondary;
+  palette.dotColors = (Array.isArray(source.dotColors) ? source.dotColors : [])
+    .filter(color => typeof color === "string" && CATALOG_HEX.test(color))
+    .slice(0, 8)
+    .map(color => color.toUpperCase());
+
+  const accentHex = tweaks.accent !== "theme" && pack.tweaks && pack.tweaks.accents
+    ? catalogColor(pack.tweaks.accents[tweaks.accent]).c
+    : null;
+  if (accentHex) {
+    const original = palette.accent.c;
+    for (const key of ["time", "label", "cardLabel", "sub"]) {
+      if (palette[key].c === original) palette[key] = { c: accentHex, a: palette[key].a };
+    }
+    palette.accent = { c: accentHex, a: 1 };
+    palette.indicatorActive = { c: accentHex, a: 1 };
+  }
+  const glass = ((pack.tweaks || {}).glass || {})[tweaks.glass] || 1;
+  for (const key of ["innerCard", "iconTile"]) {
+    if (palette[key].a < 1) palette[key] = { c: palette[key].c, a: catalogRound(Math.min(0.96, palette[key].a * glass)) };
+  }
+
+  let frame = catalogFrame(theme.frame);
+  let innerFrame = catalogFrame(theme.innerFrame);
+  let iconFrame = theme.iconFrame ? catalogFrame(theme.iconFrame) : innerFrame;
+  if (tweaks.frame === "none") {
+    frame = catalogFrame(null);
+    innerFrame = catalogFrame(null);
+    iconFrame = innerFrame;
+  } else if (tweaks.frame === "hairline") {
+    frame = catalogFrame({ style: "hairline", colors: [palette.border.c], alpha: palette.border.a, width: 1 });
+    innerFrame = catalogFrame({ style: "hairline", colors: [palette.border.c], alpha: Math.min(1, palette.border.a * 1.2), width: 0.8 });
+    iconFrame = innerFrame;
+  }
+  const background = theme.background && typeof theme.background === "object" ? theme.background : {};
+  const colors = (Array.isArray(background.colors) ? background.colors : [])
+    .filter(color => typeof color === "string" && CATALOG_HEX.test(color))
+    .slice(0, 6)
+    .map(color => color.toUpperCase());
+  const radius = theme.radius && typeof theme.radius === "object" ? theme.radius : {};
+  return {
+    id: theme.id,
+    n: Number(theme.n) || 0,
+    emoji: String(theme.emoji || ""),
+    name: theme.name && typeof theme.name === "object" ? theme.name : {},
+    isLight,
+    background: {
+      type: ["gradient", "solid", "glass", "texture"].includes(background.type) ? background.type : "gradient",
+      colors: colors.length ? colors : [isLight ? "#FFFFFF" : "#000000"],
+      angle: Number.isFinite(Number(background.angle)) ? Number(background.angle) % 360 : 180
+    },
+    texture: tweaks.texture ? catalogTexture(theme.texture) : catalogTexture(null),
+    frame,
+    innerFrame,
+    iconFrame,
+    font: CATALOG_FONTS.includes(theme.font) ? theme.font : "default",
+    palette,
+    success: catalogColor(defaults.success, isLight ? "#1E8E5A" : "#5EE6A0"),
+    warning: catalogColor(defaults.warning, isLight ? "#B26A00" : "#FFD166"),
+    danger: catalogColor(defaults.danger, isLight ? "#C62844" : "#FF7A8A"),
+    highlight: catalogColor(defaults.highlight, "#FFFFFF"),
+    radius: {
+      widget: Number.isFinite(Number(radius.widget)) ? catalogClamp(Number(radius.widget), 0, 40) : 22,
+      inner: Number.isFinite(Number(radius.inner)) ? catalogClamp(Number(radius.inner), 0, 30) : 13
+    },
+    tweaks
+  };
+}
+
+/** Sizes of one widget family; compact mode makes text and gaps a little smaller. */
+function catalogLayout(pack, family, compact = false) {
+  const key = CATALOG_FAMILIES.includes(family) ? family : "large";
+  const base = (pack && pack.layout && pack.layout[key]) || {};
+  const scale = compact ? Number((pack.tweaks || {}).compactScale) || 0.88 : 1;
+  const result = {};
+  for (const [name, value] of Object.entries(base)) {
+    if (typeof value !== "number") continue;
+    if (["split", "rows", "listRows", "dots", "radius", "innerRadius"].includes(name)) result[name] = value;
+    else result[name] = catalogRound(value * scale);
+  }
+  if (compact) {
+    if (result.rows) result.rows = Math.max(2, result.rows - 1);
+    if (result.listRows) result.listRows = Math.max(4, result.listRows - 2);
+  }
+  return result;
+}
+
+function catalogText(pack, lang, key, vars = {}) {
+  const strings = (pack && pack.strings) || {};
+  const table = strings[lang] || strings.uk || {};
+  const template = table[key] !== undefined ? table[key] : ((strings.uk || {})[key] || key);
+  return String(template).replace(/\{(\w+)\}/g, (_, name) => (vars[name] !== undefined ? String(vars[name]) : ""));
+}
+
+// "Пн, 14.12": the same day label on both phones (Spanish writes 14/12).
+function catalogDayName(pack, lang, weekday, day, month) {
+  const table = (pack && pack.weekdays) || {};
+  const names = Array.isArray(table[lang]) ? table[lang] : (Array.isArray(table.uk) ? table.uk : []);
+  const name = names[weekday] || "";
+  const sep = lang === "es" ? "/" : ".";
+  return `${name}, ${String(day).padStart(2, "0")}${sep}${String(month).padStart(2, "0")}`;
+}
+
+function catalogThemeName(pack, id, lang) {
+  const theme = pack && pack.themes.find(item => item.id === id);
+  if (!theme || !theme.name) return id;
+  return theme.name[lang] || theme.name.en || theme.name.uk || id;
+}
+
+// A word of the subject starting with one of the keys picks the icon; the first entry wins.
+function subjectIcon(pack, name) {
+  const words = String(name || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const entries = (pack && Array.isArray(pack.subjectIcons)) ? pack.subjectIcons : [];
+  for (const entry of entries) {
+    const keys = Array.isArray(entry.keys) ? entry.keys : [];
+    if (words.some(word => keys.some(key => word.startsWith(String(key).toLowerCase())))) return String(entry.emoji || "");
+  }
+  return String((pack && pack.defaultSubjectIcon) || "📘");
+}
+
+/** The classic token names the existing screens use (lock screen, weekend recap). */
+function catalogClassicTokens(resolved) {
+  const p = resolved.palette;
+  const bg = resolved.background.colors;
+  const glow = resolved.frame.style === "none" ? p.accent.c : resolved.frame.colors[0];
+  return {
+    isLight: resolved.isLight,
+    isMinimal: true,
+    bg1: bg[0],
+    bg2: bg[bg.length - 1],
+    card: p.innerCard,
+    cardAlt: { c: p.innerCard.c, a: catalogRound(p.innerCard.a * 0.75) },
+    cardStrong: { c: p.innerCard.c, a: catalogRound(Math.min(1, p.innerCard.a * 1.3)) },
+    pill: p.iconTile,
+    border: p.border,
+    glassLine: resolved.highlight,
+    textPrimary: p.textPrimary,
+    textSecondary: p.textSecondary,
+    textMuted: p.textMuted,
+    trackBg: p.indicatorInactive,
+    accentHex: p.accent.c,
+    successHex: resolved.success.c,
+    warningHex: resolved.warning.c,
+    dangerHex: resolved.danger.c,
+    nightHex: p.label.c,
+    glowHex: glow
+  };
+}
+
+// ---- Drawing commands --------------------------------------------------------
+// rect {x,y,w,h,c,a} · rrect {x,y,w,h,r,c,a} · rrstroke {x,y,w,h,r,lw,c,a} ·
+// poly {pts,c,a} · path {pts,lw,c,a} (open polyline) · oval {x,y,w,h,c,a} ·
+// tile {x,y,w,h,tw,th,ops} (ops repeated over the area) · photo {} (the person's photo).
+
+function catalogOp(type, fields) {
+  const op = { t: type };
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === "pts") op.pts = value.map(([x, y]) => [catalogRound(x), catalogRound(y)]);
+    else if (key === "ops") op.ops = value;
+    else op[key] = typeof value === "number" ? catalogRound(value) : value;
+  }
+  return op;
+}
+
+function catalogGradientOps(colors, angle, w, h) {
+  if (colors.length === 1) return [catalogOp("rect", { x: 0, y: 0, w, h, c: colors[0], a: 1 })];
+  const rad = angle * Math.PI / 180;
+  const dx = Math.sin(rad);
+  const dy = -Math.cos(rad);
+  const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => x * dx + y * dy);
+  const min = Math.min(...corners);
+  const max = Math.max(...corners);
+  const bands = 48;
+  const reach = w + h;
+  const ops = [];
+  for (let i = 0; i < bands; i++) {
+    const t0 = min + (max - min) * i / bands;
+    const t1 = min + (max - min) * (i + 1) / bands + (i < bands - 1 ? 0.6 : 0);
+    const a0 = [dx * t0, dy * t0];
+    const a1 = [dx * t1, dy * t1];
+    const px = -dy * reach;
+    const py = dx * reach;
+    ops.push(catalogOp("poly", {
+      pts: [[a0[0] - px, a0[1] - py], [a0[0] + px, a0[1] + py], [a1[0] + px, a1[1] + py], [a1[0] - px, a1[1] - py]],
+      c: catalogMix(colors, (i + 0.5) / bands),
+      a: 1
+    }));
+  }
+  return ops;
+}
+
+function catalogSheenOps(resolved, w, h) {
+  const base = resolved.isLight ? 0.22 : 0.07;
+  const strips = 10;
+  const stripH = h * 0.5 / strips;
+  const ops = [];
+  for (let k = 0; k < strips; k++) {
+    ops.push(catalogOp("rect", { x: 0, y: k * stripH, w, h: stripH, c: "#FFFFFF", a: base * (1 - k / strips) }));
+  }
+  return ops;
+}
+
+function catalogTextureOps(texture, x, y, w, h) {
+  if (texture.type === "pixel_grid") {
+    const ops = [];
+    for (let gx = texture.cell; gx < w; gx += texture.cell) {
+      ops.push(catalogOp("rect", { x: x + gx, y, w: texture.line, h, c: texture.light.c, a: texture.light.a }));
+    }
+    for (let gy = texture.cell; gy < h; gy += texture.cell) {
+      ops.push(catalogOp("rect", { x, y: y + gy, w, h: texture.line, c: texture.light.c, a: texture.light.a }));
+    }
+    return ops;
+  }
+  if (texture.type === "carbon") {
+    // A 2x2 twill: cells light up in diagonal pairs, which reads as woven carbon.
+    const cell = texture.cell;
+    const tileOps = [];
+    for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < 4; i++) {
+        const tone = (i + j) % 4 < 2 ? texture.light : texture.dark;
+        tileOps.push(catalogOp("rect", { x: i * cell, y: j * cell, w: cell, h: cell, c: tone.c, a: tone.a }));
+      }
+    }
+    return [catalogOp("tile", { x, y, w, h, tw: cell * 4, th: cell * 4, ops: tileOps })];
+  }
+  return [];
+}
+
+// Points of a rounded rectangle, clockwise from the top-left end of the top edge.
+function catalogRoundedPerimeter(x, y, w, h, r) {
+  const radius = catalogClamp(r, 0, Math.min(w, h) / 2);
+  const points = [];
+  const edge = (x0, y0, x1, y1) => {
+    for (let s = 0; s < 5; s++) points.push([x0 + (x1 - x0) * s / 5, y0 + (y1 - y0) * s / 5]);
+  };
+  const arc = (cx, cy, from) => {
+    for (let s = 0; s < 6; s++) {
+      const angle = (from + 90 * s / 6) * Math.PI / 180;
+      points.push([cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]);
+    }
+  };
+  edge(x + radius, y, x + w - radius, y);
+  arc(x + w - radius, y + radius, -90);
+  edge(x + w, y + radius, x + w, y + h - radius);
+  arc(x + w - radius, y + h - radius, 0);
+  edge(x + w - radius, y + h, x + radius, y + h);
+  arc(x + radius, y + h - radius, 90);
+  edge(x, y + h - radius, x, y + radius);
+  arc(x + radius, y + radius, 180);
+  return points;
+}
+
+function catalogNeonOps(frame, x, y, w, h, r) {
+  const points = catalogRoundedPerimeter(x, y, w, h, r);
+  const per = Math.ceil(points.length / CATALOG_NEON_CHUNKS);
+  const chunks = [];
+  for (let start = 0; start < points.length; start += per) {
+    const chunk = points.slice(start, start + per + 1);
+    if (chunk.length < per + 1) chunk.push(points[0]);
+    const mid = chunk[Math.floor(chunk.length / 2)];
+    const u = ((mid[0] - x) / w + (mid[1] - y) / h) / 2;
+    chunks.push({ pts: chunk, c: catalogMix(frame.colors, u) });
+  }
+  const ops = [];
+  if (frame.glow > 0) {
+    for (const [widthScale, alpha] of CATALOG_GLOW_LAYERS) {
+      for (const chunk of chunks) {
+        ops.push(catalogOp("path", { pts: chunk.pts, lw: frame.glow * widthScale, c: chunk.c, a: alpha * frame.alpha }));
+      }
+    }
+  }
+  for (const chunk of chunks) ops.push(catalogOp("path", { pts: chunk.pts, lw: frame.width, c: chunk.c, a: frame.alpha }));
+  return ops;
+}
+
+// Stepped corners: the bars stop two steps short of each corner and one block joins them.
+function catalogPixelFrameOps(frame, x, y, w, h) {
+  const t = frame.width;
+  const s = frame.step;
+  const c = frame.colors[0];
+  const a = frame.alpha;
+  return [
+    catalogOp("rect", { x: x + 2 * s, y, w: w - 4 * s, h: t, c, a }),
+    catalogOp("rect", { x: x + 2 * s, y: y + h - t, w: w - 4 * s, h: t, c, a }),
+    catalogOp("rect", { x, y: y + 2 * s, w: t, h: h - 4 * s, c, a }),
+    catalogOp("rect", { x: x + w - t, y: y + 2 * s, w: t, h: h - 4 * s, c, a }),
+    catalogOp("rect", { x: x + s, y: y + s, w: t, h: t, c, a }),
+    catalogOp("rect", { x: x + w - s - t, y: y + s, w: t, h: t, c, a }),
+    catalogOp("rect", { x: x + s, y: y + h - s - t, w: t, h: t, c, a }),
+    catalogOp("rect", { x: x + w - s - t, y: y + h - s - t, w: t, h: t, c, a })
+  ];
+}
+
+// The same stepped shape filled, in strips that never overlap (overlaps would show through glass).
+function catalogPixelFillOps(color, x, y, w, h, s) {
+  return [
+    catalogOp("rect", { x: x + 2 * s, y, w: w - 4 * s, h: s, c: color.c, a: color.a }),
+    catalogOp("rect", { x: x + s, y: y + s, w: w - 2 * s, h: s, c: color.c, a: color.a }),
+    catalogOp("rect", { x, y: y + 2 * s, w, h: h - 4 * s, c: color.c, a: color.a }),
+    catalogOp("rect", { x: x + s, y: y + h - 2 * s, w: w - 2 * s, h: s, c: color.c, a: color.a }),
+    catalogOp("rect", { x: x + 2 * s, y: y + h - s, w: w - 4 * s, h: s, c: color.c, a: color.a })
+  ];
+}
+
+function catalogFrameOps(frame, x, y, w, h, r, inset) {
+  if (frame.style === "hairline") {
+    const i = inset + frame.width / 2;
+    return [catalogOp("rrstroke", {
+      x: x + i, y: y + i, w: w - 2 * i, h: h - 2 * i, r: Math.max(0, r - i), lw: frame.width, c: frame.colors[0], a: frame.alpha
+    })];
+  }
+  if (frame.style === "neon_glow") {
+    return catalogNeonOps(frame, x + inset, y + inset, w - 2 * inset, h - 2 * inset, Math.max(0, r - inset));
+  }
+  if (frame.style === "pixel") {
+    return catalogPixelFrameOps(frame, x + inset, y + inset, w - 2 * inset, h - 2 * inset);
+  }
+  return [];
+}
+
+/** The whole widget background: fill, texture, glass sheen and the outer frame. */
+function catalogSurfaceOps(pack, resolved, w, h, opts = {}) {
+  const ops = [];
+  if (opts.photo) {
+    ops.push(catalogOp("photo", {}));
+    ops.push(catalogOp("rect", { x: 0, y: 0, w, h, c: resolved.background.colors[0], a: 0.55 }));
+  } else {
+    ops.push(...catalogGradientOps(resolved.background.colors, resolved.background.angle, w, h));
+  }
+  ops.push(...catalogTextureOps(resolved.texture, 0, 0, w, h));
+  if (resolved.background.type === "glass") ops.push(...catalogSheenOps(resolved, w, h));
+  const insets = (pack && pack.frameInsets) || {};
+  const inset = Number(insets[resolved.frame.style]) || 0;
+  ops.push(...catalogFrameOps(resolved.frame, 0, 0, w, h, resolved.radius.widget, inset));
+  return ops;
+}
+
+/** An inner glass card ("inner"), a stat tile ("tile") or the subject icon tile ("icon"). */
+function catalogCardOps(resolved, w, h, kind = "inner") {
+  const p = resolved.palette;
+  const frame = kind === "icon" ? resolved.iconFrame : resolved.innerFrame;
+  const fill = kind === "icon" ? p.iconTile : p.innerCard;
+  const glowPad = frame.style === "neon_glow" ? Math.min(frame.glow, 4) : 0;
+  const x = glowPad;
+  const y = glowPad;
+  const cw = w - 2 * glowPad;
+  const ch = h - 2 * glowPad;
+  const r = kind === "icon" ? catalogRound(Math.min(cw, ch) * 0.28) : resolved.radius.inner;
+  const ops = [];
+  if (frame.style === "pixel") {
+    ops.push(...catalogPixelFillOps(fill, x, y, cw, ch, frame.step));
+    ops.push(...catalogPixelFrameOps(frame, x, y, cw, ch));
+    return ops;
+  }
+  ops.push(catalogOp("rrect", { x, y, w: cw, h: ch, r, c: fill.c, a: fill.a }));
+  if (resolved.background.type === "glass" && kind !== "icon" && r > 0) {
+    const hl = resolved.highlight;
+    ops.push(catalogOp("path", { pts: [[x + r, y + 1], [x + cw - r, y + 1]], lw: 0.8, c: hl.c, a: hl.a }));
+  }
+  ops.push(...catalogFrameOps(frame, x, y, cw, ch, r, 0));
+  return ops;
+}
+
+/** One dot per lesson of the day: "done", "active" or "todo". */
+function catalogDotsOps(resolved, states, size, gap) {
+  const p = resolved.palette;
+  const ops = [];
+  states.forEach((state, index) => {
+    let color;
+    if (state === "active") color = p.indicatorActive;
+    else {
+      const hex = p.dotColors.length ? p.dotColors[index % p.dotColors.length] : p.indicatorInactive.c;
+      color = { c: hex, a: p.indicatorInactive.a * (state === "done" ? 0.6 : 1) };
+    }
+    ops.push(catalogOp("oval", { x: index * (size + gap), y: 0, w: size, h: size, c: color.c, a: catalogRound(color.a) }));
+  });
+  return ops;
+}
+
+function catalogDotsWidth(count, size, gap) {
+  return count > 0 ? count * size + (count - 1) * gap : 0;
+}
+/**
+ * Where each part of a catalog widget goes, in points (iOS) or dp (Android).
+ * parts: { header, tiles, blocks, footer } say which optional rows of the large size are shown.
+ */
+function catalogGeometry(layout, family, w, h, parts = {}) {
+  const box = (x, y, bw, bh) => ({ x: catalogRound(x), y: catalogRound(y), w: catalogRound(Math.max(0, bw)), h: catalogRound(Math.max(0, bh)) });
+  const p = layout.padding;
+  const iw = w - 2 * p;
+  const ih = h - 2 * p;
+  const result = { hero: null, card: null, header: null, list: null, blocks: null, tiles: [], footer: null };
+  if (family === "small") {
+    result.hero = box(p, p, iw, ih);
+    return result;
+  }
+  const gap = layout.gap;
+  const leftW = Math.round((iw - gap) * (1 - layout.split) * 100) / 100;
+  const cardW = iw - gap - leftW;
+  if (family === "medium") {
+    result.hero = box(p, p, leftW, ih);
+    result.card = box(p + leftW + gap, p, cardW, ih);
+    return result;
+  }
+  let y = p;
+  if (parts.header) {
+    result.header = box(p, y, iw, 22);
+    y += 22 + 6;
+  }
+  const heroH = Math.min(layout.heroHeight, h - y - p);
+  result.hero = box(p, y, leftW, heroH);
+  result.card = box(p + leftW + gap, y, cardW, heroH);
+  y += heroH + gap;
+  let bottom = h - p;
+  if (parts.footer) {
+    result.footer = box(p, bottom - layout.footer * 1.4, iw, layout.footer * 1.4);
+    bottom -= layout.footer * 1.4 + 6;
+  }
+  if (parts.tiles) {
+    const tileGap = 6;
+    const tileW = (iw - 2 * tileGap) / 3;
+    for (let i = 0; i < 3; i++) {
+      result.tiles.push(box(p + i * (tileW + tileGap), bottom - layout.tileHeight, tileW, layout.tileHeight));
+    }
+    bottom -= layout.tileHeight + gap;
+  }
+  if (parts.blocks) {
+    const blocksH = layout.rowSub * 2 * 1.45 + 2 * layout.innerPadding;
+    if (bottom - blocksH - gap - y >= 40) {
+      result.blocks = box(p, bottom - blocksH, iw, blocksH);
+      bottom -= blocksH + gap;
+    }
+  }
+  if (bottom - y >= 30) result.list = box(p, y, iw, bottom - y);
+  return result;
+}
+
+/** How many "later" rows fit into the card next to the main block. */
+function catalogCardCapacity(layout, cardBox) {
+  if (!cardBox) return 0;
+  const headerH = layout.label * 1.3;
+  const rowH = 4 + layout.rowTitle * 1.25 + layout.rowSub * 1.25;
+  const fit = Math.floor((cardBox.h - 2 * layout.innerPadding - headerH) / rowH);
+  return Math.max(0, Math.min(layout.rows || 3, fit));
+}
+
+/** How many lesson rows fit into the list card of the large size. */
+function catalogListCapacity(layout, listBox) {
+  if (!listBox) return 0;
+  const rowH = layout.listRow * 1.7;
+  const headerH = layout.label * 1.6;
+  const fit = Math.floor((listBox.h - 2 * layout.innerPadding - headerH) / rowH);
+  return Math.max(0, Math.min(layout.listRows, fit));
+}
+// <<< THEME_ENGINE_END
+
+
 const SUBJECT_COLOR_PRESETS = [
   { key: "sky",     hex: "#38BDF8" },
   { key: "emerald", hex: "#34D399" },
@@ -2224,7 +2834,43 @@ function resolveEffectiveThemeKey(themeSetting) {
   return themeSetting;
 }
 
+// A catalog style: the classic token names filled from the shared pack, plus the
+// resolved theme itself for the catalog renderer.
+function getCatalogTheme(settings) {
+  const res = resolveCatalogTheme(CATALOG, settings.theme, settings.styleTweaks);
+  if (!res) return null;
+  const tokens = catalogClassicTokens(res);
+  const color = catalogColorOf;
+  const accentHex = tokens.accentHex;
+  return {
+    ...tokens,
+    effectiveKey: res.id,
+    card: color(tokens.card),
+    cardAlt: color(tokens.cardAlt),
+    cardStrong: color(tokens.cardStrong),
+    pill: color(tokens.pill),
+    border: color(tokens.border),
+    glassLine: color(tokens.glassLine),
+    textPrimary: color(tokens.textPrimary),
+    textSecondary: color(tokens.textSecondary),
+    textMuted: color(tokens.textMuted),
+    trackBg: color(tokens.trackBg),
+    cardRadius: res.radius.inner || 8,
+    accent: new Color(accentHex),
+    glow: new Color(tokens.glowHex),
+    success: new Color(tokens.successHex),
+    warning: new Color(tokens.warningHex),
+    danger: new Color(tokens.dangerHex),
+    night: new Color(tokens.nightHex),
+    accentSoft: new Color(accentHex, res.isLight ? 0.14 : 0.20),
+    accentLine: new Color(accentHex, res.isLight ? 0.45 : 0.65),
+    catalog: res
+  };
+}
+
 function getTheme(settings) {
+  const catalogTheme = getCatalogTheme(settings);
+  if (catalogTheme) return catalogTheme;
   const effective = resolveEffectiveThemeKey(settings.theme);
   const accentDef = ACCENTS[settings.accent] || ACCENTS.blue;
   const cardRadii = { sharp: 8, rounded: 14, pill: 20 };
@@ -2696,6 +3342,7 @@ function createEmptyStore(todayISO, lang = "uk") {
     settings: {
       language: lang,
       theme: "aurora",
+      styleTweaks: sanitizeStyleTweaks(null),
       accent: "blue",
       bgStyle: "glow",
       cardRadius: "rounded",
@@ -2927,9 +3574,12 @@ function validateAndSanitizeStore(raw, todayISO) {
     const allowedThemes = [
       "system", "minimal_light", "minimal_dark", "oled", "swiss_grid", "paper",
       "latte", "sakura", "mint", "cyber", "matrix", "rgb_gamer", "nord",
-      "aurora", "sunset", "ocean", "solaris", "light", "dark", "graphite"
+      "aurora", "sunset", "ocean", "solaris", "light", "dark", "graphite",
+      ...catalogThemeIds(CATALOG)
     ];
     base.settings.theme = allowedThemes.includes(s.theme) ? s.theme : "aurora";
+    // Tweaks on top of a catalog style; kept when the style or the timetable changes.
+    base.settings.styleTweaks = sanitizeStyleTweaks(s.styleTweaks, CATALOG);
     base.settings.accent = ACCENTS[s.accent] ? s.accent : "blue";
     base.settings.bgStyle = s.bgStyle === "clean" ? "clean" : "glow";
     base.settings.cardRadius = ["sharp", "rounded", "pill"].includes(s.cardRadius) ? s.cardRadius : "rounded";
@@ -2963,12 +3613,61 @@ function validateAndSanitizeStore(raw, todayISO) {
   return base;
 }
 
+// Every "✏️ Change" in the bot makes a script with a new state file. The newest
+// earlier state of the same class keeps its tasks, exams, absences and date
+// changes; a script for another class (a second child) starts clean.
+const STATE_FILE_PATTERN = /^student-planner-(\d{6,20})\.json$/;
+
+function previousStateOf(store, todayISO) {
+  const own = STATE_FILENAME.match(STATE_FILE_PATTERN);
+  if (!own) return null;
+  let names = [];
+  try {
+    names = fm.listContents(LIB_DIR);
+  } catch (e) {
+    return null;
+  }
+  const candidates = names
+    .map(name => String(name).match(STATE_FILE_PATTERN))
+    .filter(match => match && match[1] !== own[1])
+    // Newest first: the ids are times, compared as digit strings.
+    .sort((a, b) => b[1].length - a[1].length || (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0));
+  const group = value => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
+  for (const match of candidates) {
+    try {
+      const previous = validateAndSanitizeStore(JSON.parse(fm.readString(fm.joinPath(LIB_DIR, match[0]))), todayISO);
+      if (!group(store.profile.group)) return null;
+      if (group(previous.profile.group) !== group(store.profile.group)) continue;
+      const name = store.profile.name.trim();
+      const previousName = previous.profile.name.trim();
+      if (name && previousName && name !== previousName) continue;
+      return previous;
+    } catch (e) {
+      // An unreadable file is skipped, the next older one may be fine.
+    }
+  }
+  return null;
+}
+
+function carryPersonalData(store, previous) {
+  if (!previous) return store;
+  if (store.tasks.length === 0) store.tasks = previous.tasks;
+  // "grade_N" items come from the builder's grade field: the new script has the current list.
+  const fromBuilder = exam => /^grade_\d+$/.test(String(exam.id));
+  const newIds = new Set(store.exams.map(exam => exam.id));
+  store.exams = [...previous.exams.filter(exam => !fromBuilder(exam) && !newIds.has(exam.id)), ...store.exams];
+  if (Object.keys(store.attendance).length === 0) store.attendance = previous.attendance;
+  if (Object.keys(store.schedule.overrides).length === 0) store.schedule.overrides = previous.schedule.overrides;
+  return store;
+}
+
 function loadStore(now) {
   const todayISO = toISODate(now);
   if (!fm.fileExists(STATE_PATH)) {
     if (EMBEDDED_PRESET && typeof EMBEDDED_PRESET === "object") {
       const presetStore = validateAndSanitizeStore(EMBEDDED_PRESET, todayISO);
       presetStore.isConfigured = true;
+      carryPersonalData(presetStore, previousStateOf(presetStore, todayISO));
       saveStore(presetStore);
       return presetStore;
     }
@@ -4079,6 +4778,12 @@ function getWidgetSize(family) {
 }
 
 function applyWidgetSurface(w, C, bgImage, family = "large", settings = {}) {
+  if (C.catalog) {
+    try {
+      w.backgroundImage = catalogSurfaceImage(C.catalog, family, bgImage);
+      return;
+    } catch (e) {}
+  }
   if (bgImage) {
     w.backgroundImage = bgImage;
     return;
@@ -6514,6 +7219,611 @@ function renderLargeWidget(store, now, targetDate, isViewingToday, state, isNigh
 }
 
 
+// ============================================================================
+// 12b. CATALOG STYLES (12 new themes from shared/widget-themes.json)
+// ============================================================================
+// The Android widget draws the same parts from the same pack (CatalogWidget.kt):
+// the background, cards, icon tiles and dots come from the shared drawing
+// commands, and the places of the parts from catalogGeometry().
+
+function catalogColorOf(value) {
+  return new Color(value.c, value.a);
+}
+
+// Scales a photo so it covers the area, like "aspect fill".
+function catalogCoverRect(image, w, h) {
+  const iw = image && image.size ? image.size.width : w;
+  const ih = image && image.size ? image.size.height : h;
+  const scale = Math.max(w / Math.max(1, iw), h / Math.max(1, ih));
+  const dw = iw * scale;
+  const dh = ih * scale;
+  return new Rect((w - dw) / 2, (h - dh) / 2, dw, dh);
+}
+
+function catalogDrawOps(ctx, ops, w, h, photo) {
+  for (const op of ops) {
+    if (op.t === "rect") {
+      ctx.setFillColor(new Color(op.c, op.a));
+      ctx.fillRect(new Rect(op.x, op.y, op.w, op.h));
+    } else if (op.t === "oval") {
+      ctx.setFillColor(new Color(op.c, op.a));
+      ctx.fillEllipse(new Rect(op.x, op.y, op.w, op.h));
+    } else if (op.t === "rrect" || op.t === "rrstroke") {
+      const path = new Path();
+      path.addRoundedRect(new Rect(op.x, op.y, op.w, op.h), op.r, op.r);
+      ctx.addPath(path);
+      if (op.t === "rrect") {
+        ctx.setFillColor(new Color(op.c, op.a));
+        ctx.fillPath();
+      } else {
+        ctx.setStrokeColor(new Color(op.c, op.a));
+        ctx.setLineWidth(op.lw);
+        ctx.strokePath();
+      }
+    } else if (op.t === "poly") {
+      const path = new Path();
+      path.addLines(op.pts.map(([x, y]) => new Point(x, y)));
+      path.closeSubpath();
+      ctx.addPath(path);
+      ctx.setFillColor(new Color(op.c, op.a));
+      ctx.fillPath();
+    } else if (op.t === "path") {
+      const path = new Path();
+      path.move(new Point(op.pts[0][0], op.pts[0][1]));
+      for (let i = 1; i < op.pts.length; i++) path.addLine(new Point(op.pts[i][0], op.pts[i][1]));
+      ctx.addPath(path);
+      ctx.setStrokeColor(new Color(op.c, op.a));
+      ctx.setLineWidth(op.lw);
+      ctx.strokePath();
+    } else if (op.t === "tile") {
+      // One period of the pattern is drawn once, then repeated.
+      const tileCtx = new DrawContext();
+      tileCtx.size = new Size(op.tw, op.th);
+      tileCtx.opaque = false;
+      tileCtx.respectScreenScale = true;
+      catalogDrawOps(tileCtx, op.ops, op.tw, op.th, null);
+      const tile = tileCtx.getImage();
+      for (let ty = op.y; ty < op.y + op.h; ty += op.th) {
+        for (let tx = op.x; tx < op.x + op.w; tx += op.tw) ctx.drawImageInRect(tile, new Rect(tx, ty, op.tw, op.th));
+      }
+    } else if (op.t === "photo" && photo) {
+      ctx.drawImageInRect(photo, catalogCoverRect(photo, w, h));
+    }
+  }
+}
+
+function catalogImage(w, h, ops, photo = null) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(Math.max(1, w), Math.max(1, h));
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+  catalogDrawOps(ctx, ops, w, h, photo);
+  return ctx.getImage();
+}
+
+function catalogSurfaceImage(res, family, bgImage) {
+  const size = getWidgetSize(family);
+  return catalogImage(size.width, size.height, catalogSurfaceOps(CATALOG, res, size.width, size.height, { photo: Boolean(bgImage) }), bgImage);
+}
+
+// Same roles get the monospaced face on Android (CatalogWidget.typeface).
+function catalogFont(res, role, size) {
+  const mono = res.font === "mono" || res.font === "pixel";
+  const pixel = res.font === "pixel";
+  if (role === "time") return mono ? Font.heavyMonospacedSystemFont(size) : Font.boldSystemFont(size);
+  if (role === "label") return mono ? Font.boldMonospacedSystemFont(size) : Font.semiboldSystemFont(size);
+  if (role === "title" || role === "tile") return pixel ? Font.boldMonospacedSystemFont(size) : Font.boldSystemFont(size);
+  if (role === "rowTitle") return pixel ? Font.semiboldMonospacedSystemFont(size) : Font.semiboldSystemFont(size);
+  return pixel ? Font.regularMonospacedSystemFont(size) : Font.mediumSystemFont(size);
+}
+
+function catalogAddText(parent, text, font, color, opts = {}) {
+  const item = parent.addText(String(text));
+  item.font = font;
+  item.textColor = catalogColorOf(color);
+  item.lineLimit = opts.lines || 1;
+  item.minimumScaleFactor = opts.scale || 0.7;
+  return item;
+}
+
+function catalogTimeRange(lesson, use12h) {
+  return `${formatTimeDisplay(lesson.start, use12h)} – ${formatTimeDisplay(lesson.end, use12h)}`;
+}
+
+function catalogDayLabel(date, now, lang) {
+  const diff = isoDayNumber(toISODate(date)) - isoDayNumber(toISODate(now));
+  if (diff === 0) return catalogText(CATALOG, lang, "todayWord");
+  if (diff === 1) return catalogText(CATALOG, lang, "tomorrow");
+  return catalogDayName(CATALOG, lang, date.getDay(), date.getDate(), date.getMonth() + 1);
+}
+
+function catalogLessonDetail(lesson, layout, lang, use12h) {
+  const parts = [formatTimeDisplay(lesson.start, use12h)];
+  if (layout.showRooms !== false && lesson.room) parts.push(catalogText(CATALOG, lang, "room", { r: lesson.room }));
+  if (layout.showTeachers === true && lesson.teacher) parts.push(lesson.teacher);
+  return parts.join(" · ");
+}
+
+function catalogDotStates(lessons, activeIndex, isToday, now, max) {
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const states = lessons.map((lesson, index) => {
+    if (index === activeIndex) return "active";
+    if (isToday && toMinutes(lesson.end) <= nowMin) return "done";
+    return "todo";
+  });
+  if (states.length <= max) return states;
+  const start = Math.max(0, Math.min(states.length - max, activeIndex - Math.floor(max / 2)));
+  return states.slice(start, start + max);
+}
+
+/**
+ * What a catalog widget shows. The Android widget builds the same model
+ * (CatalogWidget.model) from its own schedule engine.
+ */
+function buildCatalogModel(store, now, targetDate, isViewingToday, state, family, celebration) {
+  const lang = store.settings.language;
+  const use12h = store.settings.use12Hour;
+  const layout = store.settings.layout || defaultWidgetLayout();
+  const T = (key, vars) => catalogText(CATALOG, lang, key, vars);
+  const sizes = catalogLayout(CATALOG, family, false);
+  const model = {
+    label: "", labelAccent: false, icon: "", subject: "", time: "", sub: "", timer: null,
+    dots: [], cardHeader: T("later"), cardRows: [], cardEmpty: "", listHeader: "", list: [], listActive: -1,
+    dayDate: targetDate, dayLessons: []
+  };
+  let lessons = state.lessons || [];
+  let hero = null;
+  let activeIndex = -1;
+  let dayDate = targetDate;
+  let dayIsToday = isViewingToday;
+
+  if (isViewingToday && state.mode === "in_lesson" && state.lesson) {
+    hero = state.lesson;
+    model.label = T("now");
+    model.labelAccent = true;
+    model.timer = { target: state.targetTime, key: "leftTimer" };
+  } else if (isViewingToday && state.mode === "break" && state.lesson) {
+    hero = state.lesson;
+    model.label = T("break");
+    model.timer = { target: dateAtHHMM(now, hero.start), key: "inTimer" };
+  } else if (isViewingToday && state.mode === "before_first" && state.lesson) {
+    hero = state.lesson;
+    model.label = T("next");
+    model.timer = { target: state.targetTime, key: "inTimer" };
+  } else if (!isViewingToday && state.mode === "preview" && lessons.length) {
+    hero = lessons[0];
+    model.label = catalogDayLabel(targetDate, now, lang).toLocaleUpperCase();
+    model.sub = catalogDayLabel(targetDate, now, lang);
+  } else if (state.vacation) {
+    const vac = state.vacation;
+    const progress = vacationProgress(vac, now);
+    model.label = T("vacation");
+    model.icon = vacationEmoji(vac);
+    model.subject = vac.name || t(lang, "vacationDefault");
+    model.time = `${formatDayMonth(vac.from, lang)} – ${formatDayMonth(vac.to, lang)}`;
+    model.sub = T("daysLeft", { n: progress.left });
+    const count = sizes.dots || 8;
+    const filled = Math.min(count - 1, Math.round(progress.ratio * (count - 1)));
+    model.dots = Array.from({ length: count }, (_, index) => (index < filled ? "done" : index === filled ? "active" : "todo"));
+    const after = findNextSchoolDate(store, parseISODate(vac.to), false);
+    lessons = after.resolved.lessons || [];
+    dayDate = after.date;
+    dayIsToday = false;
+    activeIndex = -1;
+    model.cardHeader = `${catalogDayLabel(dayDate, now, lang)}:`.toLocaleUpperCase();
+    model.cardRows = lessons.slice(0, sizes.rows || 3);
+  } else {
+    // After the lessons, a day off or an empty day: the next school day leads.
+    const from = isViewingToday ? now : targetDate;
+    const nextInfo = findNextSchoolDate(store, from, false);
+    if (nextInfo.resolved.lessons && nextInfo.resolved.lessons.length) {
+      lessons = nextInfo.resolved.lessons;
+      dayDate = nextInfo.date;
+      dayIsToday = false;
+      hero = lessons[0];
+      model.label = T("next");
+      model.sub = catalogDayLabel(dayDate, now, lang);
+    } else {
+      lessons = [];
+      model.label = T("today");
+      model.icon = "🌙";
+      model.subject = state.mode === "after_lessons" ? T("endOfDay") : T("noLessons");
+    }
+  }
+
+  if (hero) {
+    activeIndex = Math.max(0, lessons.indexOf(hero));
+    model.icon = subjectIcon(CATALOG, hero.subject);
+    model.subject = hero.subject;
+    model.time = catalogTimeRange(hero, use12h);
+    model.heroColor = hero.color;
+    model.dots = catalogDotStates(lessons, activeIndex, dayIsToday, now, sizes.dots || 8);
+    model.cardRows = lessons.slice(activeIndex + 1, activeIndex + 1 + (sizes.rows || 3));
+    if (!model.cardRows.length) model.cardEmpty = T("nothingLater");
+  }
+  if (celebration) {
+    model.label = getCelebrationText(lang, celebration);
+    model.labelAccent = true;
+  }
+  model.cardRows = model.cardRows.map(lesson => ({
+    icon: subjectIcon(CATALOG, lesson.subject),
+    title: lesson.subject,
+    sub: catalogLessonDetail(lesson, layout, lang, use12h)
+  }));
+  model.dayDate = dayDate;
+  model.dayLessons = lessons;
+  model.listActive = activeIndex;
+  model.listHeader = `${catalogDayLabel(dayDate, now, lang).toLocaleUpperCase()} · ${lessons.length}`;
+  model.list = lessons.map((lesson, index) => {
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    return {
+      time: formatTimeDisplay(lesson.start, use12h),
+      title: lesson.subject,
+      detail: [
+        layout.showRooms !== false && lesson.room ? catalogText(CATALOG, lang, "room", { r: lesson.room }) : "",
+        layout.showTeachers === true && lesson.teacher ? lesson.teacher : ""
+      ].filter(Boolean).join(" · "),
+      color: lesson.color,
+      state: index === activeIndex ? "active" : (dayIsToday && toMinutes(lesson.end) <= nowMin ? "done" : "todo")
+    };
+  });
+  return model;
+}
+
+// The values of the stat tiles, worked out as on Android (tileValues in CatalogWidget.kt).
+function catalogTileValues(store, now, model) {
+  const lang = store.settings.language;
+  const graded = (store.exams || []).filter(exam => String(exam.grade ?? "").trim() !== "" && Number.isFinite(Number(exam.grade)));
+  const average = graded.length ? graded.reduce((sum, exam) => sum + Number(exam.grade), 0) / graded.length : null;
+  const entries = Object.values(store.attendance || {});
+  const present = entries.reduce((sum, item) => sum + (Number(item.present) || 0), 0);
+  const absent = entries.reduce((sum, item) => sum + (Number(item.absent) || 0), 0);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const isToday = toISODate(model.dayDate) === toISODate(now);
+  const lessonsLeft = isToday ? model.dayLessons.filter(lesson => toMinutes(lesson.end) > nowMin).length : model.dayLessons.length;
+  return {
+    tasks: String(getActiveTasks(store).length),
+    exams: String(getExamSummary(store, now).upcoming.length),
+    load: String(model.dayLessons.length),
+    streak: String(getStreak(store, now)),
+    lessons_left: String(lessonsLeft),
+    gpa: average === null ? "—" : average.toFixed(1),
+    attendance: present + absent ? `${Math.round((present / (present + absent)) * 100)}%` : "—",
+    label: id => catalogText(CATALOG, lang, `tile_${id}`)
+  };
+}
+
+function catalogBlockLines(store, now, model, debugState) {
+  const lang = store.settings.language;
+  const use12h = store.settings.use12Hour;
+  const layout = store.settings.layout || defaultWidgetLayout();
+  const T = (key, vars) => catalogText(CATALOG, lang, key, vars);
+  const lines = [];
+  const ids = [...(layout.leftBlocks || []), ...(layout.rightBlocks || [])].filter(id => id !== "timeline");
+  for (const id of ids) {
+    if (id === "tasks") {
+      const tasks = getActiveTasks(store).slice(0, 2).map(task => task.title).filter(Boolean);
+      if (tasks.length) lines.push(T("blockTasks", { v: tasks.join(", ") }));
+    } else if (id === "exams") {
+      const exam = getExamSummary(store, now).upcoming[0];
+      if (exam) lines.push(T("blockExams", { v: `${formatDayMonth(exam.dateISO, lang)} ${exam.subject}` }));
+    } else if (id === "next_day") {
+      const next = findNextSchoolDate(store, model.dayDate, false);
+      const first = next.resolved.lessons && next.resolved.lessons[0];
+      if (first) {
+        lines.push(T("blockNextDay", {
+          v: `${I18N[lang].weekdaysShort[next.date.getDay()]} ${formatTimeDisplay(first.start, use12h)} · ${first.subject}`
+        }));
+      }
+    } else if (id === "free_windows") {
+      const resolved = getResolvedDaySchedule(store, model.dayDate);
+      const free = computeFreeWindows(resolved.lessons, resolved.breaks)[0];
+      if (free) lines.push(T("blockWindow", { v: `${formatTimeDisplay(free.start, use12h)}–${formatTimeDisplay(free.end, use12h)}` }));
+    }
+  }
+  if (debugState === "weekend_recap" || (!debugState && shouldShowWeekendRecap(store, now))) {
+    const stats = computeWeekStats(store, now);
+    lines.unshift(T("blockWeek", {
+      n: stats.weekNumber, l: stats.lessonsTotal, d: stats.doneThisWeek.length, g: stats.taskGoal
+    }));
+  }
+  return [...new Set(lines)].slice(0, 2);
+}
+
+function catalogTimer(parent, res, timer, lang, size) {
+  const template = catalogText(CATALOG, lang, timer.key, { t: "\u0000" });
+  const [before, after] = template.split("\u0000");
+  const row = parent.addStack();
+  row.centerAlignContent();
+  const color = res.palette.sub;
+  if (before) catalogAddText(row, before, catalogFont(res, "sub", size), color);
+  const date = row.addDate(timer.target);
+  date.applyTimerStyle();
+  date.font = catalogFont(res, "sub", size);
+  date.textColor = catalogColorOf(color);
+  date.lineLimit = 1;
+  if (after) catalogAddText(row, after, catalogFont(res, "sub", size), color);
+  return row;
+}
+
+function catalogIconTile(parent, res, emoji, size) {
+  const tile = parent.addStack();
+  tile.size = new Size(size, size);
+  tile.backgroundImage = catalogImage(size, size, catalogCardOps(res, size, size, "icon"));
+  tile.centerAlignContent();
+  const glyph = tile.addText(emoji || "📘");
+  glyph.font = Font.systemFont(size * 0.5);
+  glyph.lineLimit = 1;
+  return tile;
+}
+
+function catalogHero(parent, res, model, box, sizes, lang) {
+  const p = res.palette;
+  const hero = parent.addStack();
+  hero.layoutVertically();
+  hero.size = new Size(box.w, box.h);
+  catalogAddText(hero, model.label, catalogFont(res, "label", sizes.label), model.labelAccent ? p.accent : p.label);
+  hero.addSpacer(sizes.label * 0.6);
+  const row = hero.addStack();
+  row.centerAlignContent();
+  catalogIconTile(row, res, model.icon, sizes.icon);
+  row.addSpacer(7);
+  catalogAddText(row, model.subject, catalogFont(res, "title", sizes.title), p.textPrimary, { lines: 2, scale: 0.65 });
+  row.addSpacer();
+  hero.addSpacer(sizes.label * 0.7);
+  if (model.time) catalogAddText(hero, model.time, catalogFont(res, "time", sizes.time), p.time, { scale: 0.6 });
+  if (model.timer && model.timer.target) catalogTimer(hero, res, model.timer, lang, sizes.sub);
+  else if (model.sub) catalogAddText(hero, model.sub, catalogFont(res, "sub", sizes.sub), p.sub);
+  hero.addSpacer();
+  if (model.dots.length) {
+    const ops = catalogDotsOps(res, model.dots, sizes.dot, sizes.dotGap);
+    const dotsW = catalogDotsWidth(model.dots.length, sizes.dot, sizes.dotGap);
+    const image = hero.addImage(catalogImage(dotsW, sizes.dot, ops));
+    image.imageSize = new Size(dotsW, sizes.dot);
+  }
+  return hero;
+}
+
+function catalogCard(parent, res, model, box, sizes) {
+  const p = res.palette;
+  const card = parent.addStack();
+  card.layoutVertically();
+  card.size = new Size(box.w, box.h);
+  card.backgroundImage = catalogImage(box.w, box.h, catalogCardOps(res, box.w, box.h, "inner"));
+  const pad = sizes.innerPadding + (res.innerFrame.style === "pixel" ? res.innerFrame.width : 0);
+  card.setPadding(pad, pad, pad, pad);
+  catalogAddText(card, model.cardHeader, catalogFont(res, "label", sizes.label), p.cardLabel);
+  if (!model.cardRows.length) {
+    card.addSpacer(4);
+    catalogAddText(card, model.cardEmpty || "—", catalogFont(res, "sub", sizes.rowSub), p.textSecondary, { lines: 2 });
+  }
+  model.cardRows.slice(0, catalogCardCapacity(sizes, box)).forEach(row => {
+    card.addSpacer(4);
+    const line = card.addStack();
+    line.centerAlignContent();
+    catalogAddText(line, `${row.icon} `, Font.systemFont(sizes.rowTitle), p.textPrimary);
+    catalogAddText(line, row.title, catalogFont(res, "rowTitle", sizes.rowTitle), p.textPrimary);
+    line.addSpacer();
+    catalogAddText(card, row.sub, catalogFont(res, "sub", sizes.rowSub), p.textSecondary);
+  });
+  card.addSpacer();
+  return card;
+}
+
+function catalogList(parent, res, model, box, sizes, capacity) {
+  const p = res.palette;
+  const card = parent.addStack();
+  card.layoutVertically();
+  card.size = new Size(box.w, box.h);
+  card.backgroundImage = catalogImage(box.w, box.h, catalogCardOps(res, box.w, box.h, "inner"));
+  const pad = sizes.innerPadding + (res.innerFrame.style === "pixel" ? res.innerFrame.width : 0);
+  card.setPadding(pad, pad, pad, pad);
+  catalogAddText(card, model.listHeader, catalogFont(res, "label", sizes.label), p.cardLabel);
+  const rows = model.list;
+  const start = Math.max(0, Math.min(rows.length - capacity, model.listActive - 1));
+  rows.slice(start, start + capacity).forEach(row => {
+    card.addSpacer(sizes.listRow * 0.45);
+    const line = card.addStack();
+    line.centerAlignContent();
+    const active = row.state === "active";
+    const color = row.state === "done" ? { c: p.textMuted.c, a: 0.8 } : p.textPrimary;
+    catalogAddText(line, row.time, catalogFont(res, active ? "rowTitle" : "sub", sizes.listRow), active ? p.accent : p.textSecondary);
+    line.addSpacer(6);
+    const dot = line.addStack();
+    dot.size = new Size(5, 5);
+    dot.cornerRadius = 2.5;
+    dot.backgroundColor = getLessonColor({ color: row.color }, { isLight: res.isLight });
+    line.addSpacer(6);
+    catalogAddText(line, row.title, catalogFont(res, active ? "rowTitle" : "sub", sizes.listRow), active ? p.textPrimary : color);
+    line.addSpacer();
+    if (row.detail) catalogAddText(line, row.detail, catalogFont(res, "sub", sizes.rowSub), p.textMuted);
+  });
+  card.addSpacer();
+  return card;
+}
+
+function catalogTiles(parent, res, boxes, values, ids, sizes) {
+  const p = res.palette;
+  const row = parent.addStack();
+  row.layoutHorizontally();
+  boxes.forEach((box, index) => {
+    if (index) row.addSpacer(boxes[index].x - (boxes[index - 1].x + boxes[index - 1].w));
+    const id = ids[index];
+    const tile = row.addStack();
+    tile.layoutVertically();
+    tile.size = new Size(box.w, box.h);
+    tile.backgroundImage = catalogImage(box.w, box.h, catalogCardOps(res, box.w, box.h, "tile"));
+    tile.centerAlignContent();
+    const top = tile.addStack();
+    top.addSpacer();
+    catalogAddText(top, values[id] || "—", catalogFont(res, "tile", sizes.tileValue), p.textPrimary);
+    top.addSpacer();
+    const bottom = tile.addStack();
+    bottom.addSpacer();
+    catalogAddText(bottom, values.label(id), catalogFont(res, "sub", sizes.tileLabel), p.textMuted);
+    bottom.addSpacer();
+  });
+  return row;
+}
+
+function renderCatalogWidget(family, store, now, targetDate, isViewingToday, state, C, bgImage, celebration, debugState) {
+  const res = C.catalog;
+  const lang = store.settings.language;
+  const layout = store.settings.layout || defaultWidgetLayout();
+  const sizes = catalogLayout(CATALOG, family, res.tweaks.compact);
+  const size = getWidgetSize(family);
+  const model = buildCatalogModel(store, now, targetDate, isViewingToday, state, family, celebration);
+  const blockLines = family === "large" ? catalogBlockLines(store, now, model, debugState) : [];
+  const tileIds = (layout.statTiles || ["tasks", "exams", "load"]).slice(0, 3);
+  const parts = {
+    header: family === "large",
+    tiles: family === "large" && layout.showStatsRow !== false && tileIds.length === 3,
+    blocks: family === "large" && blockLines.length > 0,
+    footer: family === "large" && layout.showFooter !== false
+  };
+  const geo = catalogGeometry(sizes, family, size.width, size.height, parts);
+
+  const w = new ListWidget();
+  w.setPadding(0, 0, 0, 0);
+  w.url = URLScheme.forRunningScript();
+  w.backgroundImage = catalogSurfaceImage(res, family, bgImage);
+  const p = res.palette;
+
+  const root = w.addStack();
+  root.layoutVertically();
+  root.size = new Size(size.width, size.height);
+  root.setPadding(sizes.padding, sizes.padding, sizes.padding, sizes.padding);
+
+  if (geo.header) {
+    const header = root.addStack();
+    header.size = new Size(geo.header.w, geo.header.h);
+    header.centerAlignContent();
+    const title = header.addStack();
+    bindAction(title, t(lang, "returnToToday"), "today");
+    catalogAddText(title, store.profile.group || t(lang, "defaultPlannerTitle"), catalogFont(res, "title", sizes.header), p.textPrimary);
+    header.addSpacer();
+    catalogAddText(header, catalogDayLabel(targetDate, now, lang), catalogFont(res, "sub", sizes.rowSub), p.textSecondary);
+    header.addSpacer(6);
+    addNavButton(header, { cardAlt: catalogColorOf(p.iconTile), border: catalogColorOf(p.border), textSecondary: catalogColorOf(p.textSecondary) },
+      "chevron.left", t(lang, "back"), "prev", 22, 20);
+    header.addSpacer(3);
+    addNavButton(header, { cardAlt: catalogColorOf(p.iconTile), border: catalogColorOf(p.border), textSecondary: catalogColorOf(isViewingToday ? p.textSecondary : p.accent) },
+      ["circle.fill", "smallcircle.filled.circle"], t(lang, "returnToToday"), "today", 22, 20);
+    header.addSpacer(3);
+    addNavButton(header, { cardAlt: catalogColorOf(p.iconTile), border: catalogColorOf(p.border), textSecondary: catalogColorOf(p.textSecondary) },
+      "chevron.right", t(lang, "next"), "next", 22, 20);
+    root.addSpacer(geo.hero.y - (geo.header.y + geo.header.h));
+  }
+
+  const top = root.addStack();
+  top.layoutHorizontally();
+  catalogHero(top, res, model, geo.hero, sizes, lang);
+  if (geo.card) {
+    top.addSpacer(geo.card.x - (geo.hero.x + geo.hero.w));
+    catalogCard(top, res, model, geo.card, sizes);
+  }
+
+  if (family === "large") {
+    if (geo.list) {
+      root.addSpacer(geo.list.y - (geo.hero.y + geo.hero.h));
+      catalogList(root, res, model, geo.list, sizes, catalogListCapacity(sizes, geo.list));
+    }
+    let lastBottom = geo.list ? geo.list.y + geo.list.h : geo.hero.y + geo.hero.h;
+    if (geo.blocks) {
+      root.addSpacer(Math.max(0, geo.blocks.y - lastBottom));
+      const card = root.addStack();
+      card.layoutVertically();
+      card.size = new Size(geo.blocks.w, geo.blocks.h);
+      card.backgroundImage = catalogImage(geo.blocks.w, geo.blocks.h, catalogCardOps(res, geo.blocks.w, geo.blocks.h, "inner"));
+      card.setPadding(sizes.innerPadding, sizes.innerPadding, sizes.innerPadding, sizes.innerPadding);
+      blockLines.forEach(line => catalogAddText(card, line, catalogFont(res, "sub", sizes.rowSub), p.textSecondary));
+      card.addSpacer();
+      lastBottom = geo.blocks.y + geo.blocks.h;
+    }
+    if (geo.tiles.length) {
+      root.addSpacer(Math.max(0, geo.tiles[0].y - lastBottom));
+      catalogTiles(root, res, geo.tiles, catalogTileValues(store, now, model), tileIds, sizes);
+      lastBottom = geo.tiles[0].y + geo.tiles[0].h;
+    }
+    if (geo.footer) {
+      root.addSpacer(Math.max(0, geo.footer.y - lastBottom));
+      const footer = root.addStack();
+      footer.size = new Size(geo.footer.w, geo.footer.h);
+      footer.addSpacer();
+      const parts = [catalogText(CATALOG, lang, "footer", { date: formatDayMonth(toISODate(model.dayDate), lang), n: model.dayLessons.length })];
+      if (store.settings.showBattery !== false && Device.batteryLevel() >= 0) {
+        parts.push(catalogText(CATALOG, lang, "battery", { n: Math.round(Device.batteryLevel() * 100) }));
+      }
+      const tasks = getActiveTasks(store).length;
+      if (tasks) parts.push(`✓ ${tasks}`);
+      catalogAddText(footer, parts.join("  ·  "), catalogFont(res, "sub", sizes.footer), p.textMuted);
+    }
+  }
+  root.addSpacer();
+  return w;
+}
+
+
+function themeLabel(lang, id) {
+  if (isCatalogTheme(CATALOG, id)) {
+    const theme = CATALOG.themes.find(item => item.id === id);
+    return `${theme.emoji || ""} ${catalogThemeName(CATALOG, id, lang)}`.trim();
+  }
+  return t(lang, "themes")[id] || id;
+}
+
+function styleTweaksSummary(lang, raw) {
+  const tw = sanitizeStyleTweaks(raw, CATALOG);
+  const T = key => catalogText(CATALOG, lang, key);
+  return [
+    tw.accent === "theme" ? T("tw_accent_theme") : T(`accent_${tw.accent}`),
+    T(`glass_${tw.glass}`),
+    T(`frame_${tw.frame}`),
+    tw.compact ? T("tw_compact") : ""
+  ].filter(Boolean).join(" · ");
+}
+
+// The tweaks on top of a catalog style. One sheet per choice, saved at once.
+async function editStyleTweaks(store, lang) {
+  const T = key => catalogText(CATALOG, lang, key);
+  const tw = sanitizeStyleTweaks(store.settings.styleTweaks, CATALOG);
+  const menu = new Alert();
+  menu.title = T("tweaks");
+  menu.addAction(`${T("tw_accent")}: ${tw.accent === "theme" ? T("tw_accent_theme") : T(`accent_${tw.accent}`)}`);
+  menu.addAction(`${T("tw_glass")}: ${T(`glass_${tw.glass}`)}`);
+  menu.addAction(`${T("tw_frame")}: ${T(`frame_${tw.frame}`)}`);
+  menu.addAction(`${T("tw_compact")}: ${T(tw.compact ? "on" : "off")}`);
+  menu.addAction(`${T("tw_texture")}: ${T(tw.texture ? "on" : "off")}`);
+  menu.addCancelAction(t(lang, "cancel"));
+  const choice = await menu.presentSheet();
+  if (choice < 0) return;
+  const pick = async (title, values, label) => {
+    const sheet = new Alert();
+    sheet.title = title;
+    values.forEach(value => sheet.addAction(label(value)));
+    sheet.addCancelAction(t(lang, "cancel"));
+    const index = await sheet.presentSheet();
+    return index >= 0 ? values[index] : null;
+  };
+  if (choice === 0) {
+    const value = await pick(T("tw_accent"), ["theme", ...Object.keys(CATALOG.tweaks.accents)],
+      id => (id === "theme" ? T("tw_accent_theme") : T(`accent_${id}`)));
+    if (value) tw.accent = value;
+  } else if (choice === 1) {
+    const value = await pick(T("tw_glass"), ["soft", "normal", "strong"], id => T(`glass_${id}`));
+    if (value) tw.glass = value;
+  } else if (choice === 2) {
+    const value = await pick(T("tw_frame"), ["theme", "hairline", "none"], id => T(`frame_${id}`));
+    if (value) tw.frame = value;
+  } else if (choice === 3) {
+    tw.compact = !tw.compact;
+  } else {
+    tw.texture = !tw.texture;
+  }
+  store.settings.styleTweaks = tw;
+  saveStore(store);
+}
+
 function renderWidget(store, now, familyOverride = null) {
   const family = familyOverride || (config.runsInWidget ? config.widgetFamily : store.settings.previewFamily) || "large";
   const debugState = store.settings.debugState || "";
@@ -6563,6 +7873,10 @@ function renderWidget(store, now, familyOverride = null) {
   let widget;
   if (String(family).startsWith("accessory")) {
     widget = renderLockScreenWidget(renderStore, renderNow, state, isNight, family, C);
+  } else if (C.catalog && ["small", "medium", "large", "extraLarge"].includes(family)) {
+    // Catalog styles keep their own layout; the week recap is a line of the large size.
+    widget = renderCatalogWidget(family === "extraLarge" ? "large" : family, renderStore, renderNow, targetDate,
+      isViewingToday, state, C, bgImage, celebration, debugState);
   } else if (!celebration && (debugState === "weekend_recap" || (!debugState && shouldShowWeekendRecap(store, renderNow)))) {
     if (family === "small") {
       widget = renderWeekendRecapSmall(store, renderNow, C, bgImage);
@@ -8109,16 +9423,29 @@ async function openPersonalizationSection(store) {
       },
       {
         title: "Apple Theme",
-        sub: t(lang, "themes")[s.theme],
+        sub: themeLabel(lang, s.theme),
         tap: async () => {
-          const keys = [
+          const classic = [
             "system", "minimal_light", "minimal_dark", "oled", "swiss_grid",
             "paper", "latte", "sakura", "mint", "cyber", "matrix", "rgb_gamer",
             "nord", "aurora", "sunset", "ocean", "solaris"
           ];
+          const catalogIds = catalogThemeIds(CATALOG);
+          let keys = classic;
+          if (catalogIds.length) {
+            // Two groups: the 12 new styles first, the classic ones as before.
+            const group = new Alert();
+            group.title = "Theme";
+            group.addAction(catalogText(CATALOG, lang, "menu_new"));
+            group.addAction(catalogText(CATALOG, lang, "menu_classic"));
+            group.addCancelAction(t(lang, "cancel"));
+            const picked = await group.presentSheet();
+            if (picked < 0) return;
+            if (picked === 0) keys = catalogIds;
+          }
           const al = new Alert();
           al.title = "Theme";
-          keys.forEach(k => al.addAction(t(lang, "themes")[k]));
+          keys.forEach(k => al.addAction(themeLabel(lang, k)));
           al.addCancelAction(t(lang, "cancel"));
           const idx = await al.presentSheet();
           if (idx >= 0) {
@@ -8129,6 +9456,15 @@ async function openPersonalizationSection(store) {
           }
         }
       },
+      ...(isCatalogTheme(CATALOG, s.theme) ? [{
+        title: catalogText(CATALOG, lang, "tweaks"),
+        sub: styleTweaksSummary(lang, s.styleTweaks),
+        tap: async () => {
+          await editStyleTweaks(store, lang);
+          render();
+          table.reload();
+        }
+      }] : []),
       {
         title: t(lang, "gradeScaleTitle"),
         sub: gradeScaleLabel(gradeScaleOf(s)),
@@ -9403,7 +10739,10 @@ const BUILD_PATTERN = /^[0-9a-f]{12,64}$/;
 const UPDATE_STATE_PATH = fm.joinPath(LIB_DIR, STATE_FILENAME.replace(/\.json$/i, "-update.json"));
 const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
 const UPDATE_RETRY_MS = 60 * 60 * 1000;
+// A widget run has about 30 s in all; in the app there is time to wait for a
+// sleeping free server, which can take close to a minute to wake up.
 const UPDATE_TIMEOUT_S = 10;
+const UPDATE_TIMEOUT_IN_APP_S = 45;
 const MIN_SCRIPT_CHARS = 20000;
 const MAX_SCRIPT_CHARS = 4000000;
 let updateInFlight = null;
@@ -9439,7 +10778,7 @@ function isUpdateCheckDue(state, nowMs) {
 
 async function loadUpdateText(path) {
   const req = new Request(`${UPDATE_ORIGIN}${path}`);
-  req.timeoutInterval = UPDATE_TIMEOUT_S;
+  req.timeoutInterval = config.runsInWidget ? UPDATE_TIMEOUT_S : UPDATE_TIMEOUT_IN_APP_S;
   const text = await req.loadString();
   const status = req.response ? req.response.statusCode : 0;
   if (status !== 200 || typeof text !== "string") throw new Error(`Update request failed: ${status}`);

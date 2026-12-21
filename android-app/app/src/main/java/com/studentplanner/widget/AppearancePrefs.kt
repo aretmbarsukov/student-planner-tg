@@ -46,6 +46,11 @@ class AppearancePrefs(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_TIMES, true)
         set(value) = writeBoolean(KEY_SHOW_TIMES, value)
 
+    /** Android 12+ wallpaper colours (Material You) instead of the chosen accent. */
+    var dynamicColor: Boolean
+        get() = prefs.getBoolean(KEY_DYNAMIC_COLOR, false)
+        set(value) = writeBoolean(KEY_DYNAMIC_COLOR, value)
+
     var animations: Boolean
         get() = prefs.getBoolean(KEY_ANIMATIONS, true)
         set(value) = writeBoolean(KEY_ANIMATIONS, value)
@@ -77,7 +82,7 @@ class AppearancePrefs(context: Context) {
         prefs.edit()
             .remove(KEY_ACCENT).remove(KEY_THEME).remove(KEY_CARD_STYLE).remove(KEY_RADIUS)
             .remove(KEY_DENSITY).remove(KEY_TEXT_SIZE).remove(KEY_SHOW_HINTS)
-            .remove(KEY_SHOW_TIMES).remove(KEY_ANIMATIONS)
+            .remove(KEY_SHOW_TIMES).remove(KEY_ANIMATIONS).remove(KEY_DYNAMIC_COLOR)
             .putInt(KEY_VERSION, version + 1)
             .apply()
     }
@@ -135,6 +140,7 @@ class AppearancePrefs(context: Context) {
         private const val KEY_SHOW_HINTS = "show_hints"
         private const val KEY_SHOW_TIMES = "show_lesson_times"
         private const val KEY_ANIMATIONS = "animations"
+        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_VERSION = "version"
 
         const val DEFAULT_ACCENT = "telegram"

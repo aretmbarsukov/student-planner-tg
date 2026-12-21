@@ -249,7 +249,7 @@ class DesignFragment : Fragment(), Refreshable {
         }
         store.saveSubjectExtras(extras)
         val config = store.rawConfig ?: return
-        config.getAsJsonArray("exams")?.forEach { element ->
+        config.get("exams")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { element ->
             if (!element.isJsonObject) return@forEach
             val exam = element.asJsonObject
             val grade = exam.get("grade")?.takeIf { it.isJsonPrimitive }?.asString?.replace(",", ".")?.toDoubleOrNull()
@@ -261,6 +261,9 @@ class DesignFragment : Fragment(), Refreshable {
 
     override fun onDestroyView() {
         updateCard = null
+        themesList = null
+        preview = null
+        title = null
         super.onDestroyView()
     }
 
@@ -270,7 +273,7 @@ class DesignFragment : Fragment(), Refreshable {
         val lang = store.language
         title?.text = AppStrings.t(lang, "tabDesign")
         localizeStaticTexts(lang)
-        val palette = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId), store.accent)
+        val palette = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId, tweaks = store.styleTweaksJson), store.accent)
         view?.findViewById<TextView>(R.id.preview_group)?.apply {
             text = store.profileString("group", "Student Planner")
             setTextColor(Color.parseColor(palette.primaryText))
@@ -321,10 +324,44 @@ class DesignFragment : Fragment(), Refreshable {
     // Theme grid
     // ------------------------------------------------------------------
 
+    /** One line of the theme grid: a group title over both columns, or a theme. */
+    private sealed class ThemeItem {
+        data class Header(val text: String) : ThemeItem()
+        data class Theme(val palette: ThemePalette) : ThemeItem()
+    }
+
+    /**
+     * The new catalog styles first, then the classic ones, two per row. A catalog
+     * card shows a small picture drawn by the same code as the widget.
+     */
     private fun renderThemes(store: ConfigStore) {
         val current = store.themeId
-        themesList?.adapter = object : RecyclerView.Adapter<ThemeVH>() {
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ThemeVH {
+        val lang = store.language
+        val pack = ThemePack.get()
+        val items = mutableListOf<ThemeItem>()
+        val catalog = ThemePalettes.catalog()
+        if (catalog.isNotEmpty()) {
+            items.add(ThemeItem.Header(ThemeEngine.text(pack, lang, "menu_new")))
+            catalog.forEach { items.add(ThemeItem.Theme(it)) }
+            items.add(ThemeItem.Header(ThemeEngine.text(pack, lang, "menu_classic")))
+        }
+        ThemePalettes.ALL.forEach { items.add(ThemeItem.Theme(it)) }
+        (themesList?.layoutManager as? GridLayoutManager)?.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int = if (items.getOrNull(position) is ThemeItem.Header) 2 else 1
+        }
+        themesList?.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemViewType(position: Int): Int = if (items[position] is ThemeItem.Header) 0 else 1
+
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                if (viewType == 0) {
+                    val header = TextView(parent.context).apply {
+                        textSize = 13f
+                        setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(UiKit.onSurface(parent.context))
+                        setPadding(dp(4), dp(12), dp(4), dp(4))
+                    }
+                    return object : RecyclerView.ViewHolder(header) {}
+                }
                 val card = MaterialCardView(parent.context).apply {
                     layoutParams = ViewGroup.MarginLayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -335,6 +372,10 @@ class DesignFragment : Fragment(), Refreshable {
                     setContentPadding(dp(12), dp(12), dp(12), dp(12))
                 }
                 val box = LinearLayout(parent.context).apply { orientation = LinearLayout.VERTICAL }
+                val picture = android.widget.ImageView(parent.context).apply {
+                    adjustViewBounds = true
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                }
                 val name = TextView(parent.context).apply {
                     textSize = 12f
                     setTypeface(typeface, Typeface.BOLD)
@@ -343,29 +384,50 @@ class DesignFragment : Fragment(), Refreshable {
                     textSize = 14f
                     letterSpacing = 0.1f
                 }
+                box.addView(picture, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 box.addView(name)
                 box.addView(dots)
                 card.addView(box)
-                return ThemeVH(card, name, dots)
+                return ThemeVH(card, name, dots, picture)
             }
 
-            override fun getItemCount() = ThemePalettes.ALL.size
+            override fun getItemCount() = items.size
 
-            override fun onBindViewHolder(holder: ThemeVH, position: Int) {
-                val palette = ThemePalettes.ALL[position]
-                val textColor = if (ThemePalettes.isDark(palette.background)) Color.WHITE else Color.parseColor("#111214")
-                holder.name.text = palette.name
-                holder.name.setTextColor(textColor)
-                holder.dots.text = "● ● ●"
-                holder.dots.setTextColor(Color.parseColor(palette.accent))
-                holder.card.setCardBackgroundColor(Color.parseColor(palette.background))
-                holder.card.strokeWidth = if (palette.id == current) dp(3) else dp(1)
-                holder.card.strokeColor = if (palette.id == current) {
-                    Color.parseColor(palette.accent)
-                } else {
-                    Color.parseColor(palette.border)
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val item = items[position]
+                if (item is ThemeItem.Header) {
+                    (holder.itemView as TextView).text = item.text
+                    return
                 }
-                holder.card.setOnClickListener {
+                val palette = (item as ThemeItem.Theme).palette
+                val vh = holder as ThemeVH
+                val theme = palette.catalog
+                if (theme != null) {
+                    // The picture fills the card: no extra padding, no dots.
+                    vh.card.setContentPadding(0, 0, 0, 0)
+                    vh.card.setCardBackgroundColor(Color.TRANSPARENT)
+                    vh.picture.visibility = View.VISIBLE
+                    vh.picture.setImageBitmap(catalogPreview(theme, lang))
+                    vh.picture.contentDescription = theme.name(lang)
+                    vh.name.visibility = View.GONE
+                    vh.dots.visibility = View.GONE
+                } else {
+                    vh.card.setContentPadding(dp(12), dp(12), dp(12), dp(12))
+                    vh.picture.visibility = View.GONE
+                    vh.picture.setImageDrawable(null)
+                    vh.name.visibility = View.VISIBLE
+                    vh.dots.visibility = View.VISIBLE
+                    val textColor = if (ThemePalettes.isDark(palette.background)) Color.WHITE else Color.parseColor("#111214")
+                    vh.name.text = palette.name
+                    vh.name.setTextColor(textColor)
+                    vh.dots.text = "● ● ●"
+                    vh.dots.setTextColor(Color.parseColor(palette.accent))
+                    vh.card.setCardBackgroundColor(Color.parseColor(palette.background))
+                }
+                val selected = palette.id == current
+                vh.card.strokeWidth = if (selected) dp(3) else dp(1)
+                vh.card.strokeColor = if (selected) Color.parseColor(palette.accent) else Color.parseColor(palette.border)
+                vh.card.setOnClickListener {
                     store.themeId = palette.id
                     onSettingChanged(store, rebuild = true)
                 }
@@ -373,8 +435,85 @@ class DesignFragment : Fragment(), Refreshable {
         }
     }
 
-    class ThemeVH(val card: MaterialCardView, val name: TextView, val dots: TextView) :
-        RecyclerView.ViewHolder(card)
+    /** A medium-size picture of a catalog style with its emoji and name, drawn like the widget. */
+    private fun catalogPreview(theme: ThemeEngine.Theme, lang: String): android.graphics.Bitmap {
+        val w = 160.0
+        val h = 74.0
+        val scale = resources.displayMetrics.density
+        val bitmap = android.graphics.Bitmap.createBitmap((w * scale).toInt(), (h * scale).toInt(), android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.scale(scale, scale)
+        val clip = android.graphics.Path().apply {
+            addRoundRect(android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat()), 14f, 14f, android.graphics.Path.Direction.CW)
+        }
+        canvas.clipPath(clip)
+        val pack = ThemePack.get()
+        CatalogWidget.drawOps(canvas, ThemeEngine.surfaceOps(pack, theme, w, h), scale)
+        canvas.save()
+        canvas.translate(92f, 12f)
+        CatalogWidget.drawOps(canvas, ThemeEngine.cardOps(theme, 56.0, 50.0, "inner"), scale)
+        canvas.restore()
+        val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        fun tc(value: ThemeEngine.TColor): Int {
+            val rgb = Color.parseColor(value.c)
+            return Color.argb((value.a * 255).toInt(), Color.red(rgb), Color.green(rgb), Color.blue(rgb))
+        }
+        paint.textSize = 18f
+        canvas.drawText(theme.emoji, 12f, 32f, paint)
+        paint.typeface = CatalogWidget.typeface(theme, "title")
+        paint.textSize = 10.5f
+        paint.color = tc(theme.color("textPrimary"))
+        val name = android.text.TextUtils.ellipsize(theme.name(lang), paint, 76f, android.text.TextUtils.TruncateAt.END)
+        canvas.drawText(name.toString(), 12f, 52f, paint)
+        paint.typeface = CatalogWidget.typeface(theme, "time")
+        paint.textSize = 9f
+        paint.color = tc(theme.color("time"))
+        canvas.drawText("08:30", 12f, 64f, paint)
+        CatalogWidget.drawOps(
+            canvas,
+            ThemeEngine.dotsOps(theme, listOf("done", "active", "todo", "todo"), 4.0, 3.0).map { it.copy(x = it.x + 100, y = 30.0) },
+            scale
+        )
+        return bitmap
+    }
+
+    class ThemeVH(
+        val card: MaterialCardView,
+        val name: TextView,
+        val dots: TextView,
+        val picture: android.widget.ImageView
+    ) : RecyclerView.ViewHolder(card)
+
+    /** Accent, glass, frame, compact mode and texture on top of a catalog style. */
+    private fun styleTweaksBlock(store: ConfigStore, container: LinearLayout, lang: String) {
+        if (!ThemePack.isCatalog(store.themeId)) return
+        val pack = ThemePack.get()
+        fun t(key: String) = ThemeEngine.text(pack, lang, key)
+        val tweaks = store.styleTweaks
+        fun save(value: ThemeEngine.Tweaks) {
+            store.styleTweaks = value
+            onSettingChanged(store, rebuild = true)
+        }
+        section(container, t("tweaks"))
+        container.addView(hint(t("tw_accent")))
+        container.addView(chipRow(
+            listOf("theme" to t("tw_accent_theme")) +
+                ThemeEngine.accents(pack).keys.map { it to t("accent_$it") },
+            tweaks.accent
+        ) { value -> save(tweaks.copy(accent = value)) })
+        container.addView(hint(t("tw_glass")))
+        container.addView(chipRow(
+            listOf("soft", "normal", "strong").map { it to t("glass_$it") },
+            tweaks.glass
+        ) { value -> save(tweaks.copy(glass = value)) })
+        container.addView(hint(t("tw_frame")))
+        container.addView(chipRow(
+            listOf("theme", "hairline", "none").map { it to t("frame_$it") },
+            tweaks.frame
+        ) { value -> save(tweaks.copy(frame = value)) })
+        switchRow(container, t("tw_compact"), tweaks.compact) { value -> save(store.styleTweaks.copy(compact = value)) }
+        switchRow(container, t("tw_texture"), tweaks.texture) { value -> save(store.styleTweaks.copy(texture = value)) }
+    }
 
     // ------------------------------------------------------------------
     // Settings UI
@@ -398,6 +537,8 @@ class DesignFragment : Fragment(), Refreshable {
             (activity as? MainActivity)?.recreate()
         })
         container.addView(hint(AppStrings.t(lang, "appStyleHint")))
+
+        styleTweaksBlock(store, container, lang)
 
         section(container, AppStrings.t(lang, "widgetPreview"))
         preview = TextView(requireContext()).apply {
@@ -849,7 +990,7 @@ class DesignFragment : Fragment(), Refreshable {
 
     private fun updatePreview(store: ConfigStore, lang: String) {
         val view = preview ?: return
-        val palette = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId), store.accent)
+        val palette = ThemePalettes.withAccent(ThemePalettes.byId(store.themeId, tweaks = store.styleTweaksJson), store.accent)
         val layout = store.layoutSnapshot()
         view.setTextColor(Color.parseColor(palette.primaryText))
         view.background = WidgetBackground.cardDrawable(palette.card, WidgetBackground.radiusDp(store.cardRadius))

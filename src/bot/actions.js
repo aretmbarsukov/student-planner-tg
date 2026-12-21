@@ -37,9 +37,11 @@ async function deliverBuilt({ api, chatId, built, lang, platform, user = null })
   return { normalized: built.normalized, platform: "ios", apkDelivered: true };
 }
 
-async function deliverGenerated({ api, chatId, config, lang, platform, user = null }) {
-  const built = await buildScript(config, lang);
-  return deliverBuilt({ api, chatId, built, lang, platform, user });
+// Telegram errors carry the request payload (chat ids, texts): log only what is safe.
+function errorSummary(error) {
+  if (!error) return "unknown error";
+  if (error.error_code) return `${error.method || "api"} ${error.error_code}: ${error.description || ""}`.trim();
+  return error.message || String(error);
 }
 
 async function handleConfig(api, chatId, rawConfig, lang, user = null) {
@@ -49,7 +51,7 @@ async function handleConfig(api, chatId, rawConfig, lang, user = null) {
   try {
     built = await buildScript(rawConfig, lang);
   } catch (error) {
-    console.error("Config generation failed:", error);
+    console.error("Config generation failed:", errorSummary(error));
     await api.editMessageText(chatId, status.message_id, tr(lang, "generateError")).catch(() => {});
     return;
   }
@@ -58,9 +60,34 @@ async function handleConfig(api, chatId, rawConfig, lang, user = null) {
     await deliverBuilt({ api, chatId, built, lang, user });
     await api.deleteMessage(chatId, status.message_id).catch(() => {});
   } catch (error) {
-    console.error("Failed to deliver generated script:", error);
+    console.error("Failed to deliver generated script:", errorSummary(error));
     await api.editMessageText(chatId, status.message_id, tr(lang, "sendError")).catch(() => {});
   }
+}
+
+// Chats whose timetable is still being built or sent: a second one waits for the first.
+const deliveriesInProgress = new Set();
+
+/**
+ * Starts a delivery without holding the webhook: an APK upload can take longer than
+ * Telegram waits, and Telegram would send the same update again. Returns false (and
+ * tells the person) when the previous delivery of this chat has not finished yet.
+ */
+function startConfigDelivery(api, chatId, rawConfig, lang, user = null) {
+  if (deliveriesInProgress.has(chatId)) {
+    api.sendMessage(chatId, tr(lang, "deliveryBusy"))
+      .catch(error => console.error("Busy hint failed:", error.description || error.message));
+    return false;
+  }
+  deliveriesInProgress.add(chatId);
+  handleConfig(api, chatId, rawConfig, lang, user)
+    .catch(error => console.error("Config delivery failed:", errorSummary(error)))
+    .finally(() => deliveriesInProgress.delete(chatId));
+  return true;
+}
+
+function isDeliveryRunning(chatId) {
+  return deliveriesInProgress.has(chatId);
 }
 
 function isApkUpdateRunning(chatId) {
@@ -92,4 +119,13 @@ async function sendAppUpdate(ctx, lang) {
   }
 }
 
-module.exports = { sendPlanner, deliverBuilt, deliverGenerated, handleConfig, sendAppUpdate, isApkUpdateRunning };
+module.exports = {
+  sendPlanner,
+  deliverBuilt,
+  handleConfig,
+  startConfigDelivery,
+  isDeliveryRunning,
+  sendAppUpdate,
+  isApkUpdateRunning,
+  errorSummary
+};

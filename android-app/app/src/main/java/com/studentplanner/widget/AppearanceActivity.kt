@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.DynamicColors
 import com.google.android.material.materialswitch.MaterialSwitch
 
 /**
@@ -111,6 +112,10 @@ class AppearanceActivity : ThemedActivity() {
         toggle(toggles, "apShowRooms", store.showRooms) { store.showRooms = it; onLiveChange() }
         toggle(toggles, "apShowTeachers", store.showTeachers) { store.showTeachers = it; onLiveChange() }
         toggle(toggles, "apAnimations", prefs.animations) { prefs.animations = it; onLiveChange() }
+        if (DynamicColors.isDynamicColorAvailable()) {
+            // Colours of every screen change, so the screen is rebuilt like for text size.
+            toggle(toggles, "apDynamicColor", prefs.dynamicColor) { prefs.dynamicColor = it; recreate() }
+        }
         container.addView(toggles, wrap(dp(4)))
         if (prefs.showHints) container.addView(hint(AppStrings.t(lang, "apWidgetNote")))
 

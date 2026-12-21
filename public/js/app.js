@@ -4,10 +4,14 @@ import { initAppearance } from "./appearance.js";
 import { initDevTools } from "./devtools.js";
 import { createDraftStore } from "./draft.js";
 import { makeDraft, hasContent, MY_TIMETABLE_KEYS } from "./draft-core.js";
+import {
+  loadCatalog, catalogReady, catalogIds, isCatalogTheme, catalogText, catalogThemeName, catalogEmoji,
+  catalogAccents, sanitizeTweaks, drawThemeCard, drawWidgetPreview
+} from "./catalog-preview.js";
 import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS, GRADE_SCALES } from "./constants.js";
 import {
   clampInt, escapeHtml, safeColor, toMinutes, toHHMM,
-  pickLang, normalizeBirthday, encodePreset, decodePreset
+  pickLang, normalizeBirthday, encodePreset, decodePreset, timeoutSignal, parseGradeList, nextSubjectSeq
 } from "./util.js";
 import {
   tg, haptics, initTelegramChrome, showBackButton, setMainButton,
@@ -16,6 +20,9 @@ import {
 
 
 const params = new URLSearchParams(window.location.search);
+// The "new styles" button of the bot opens the builder right at the style picker.
+const OPEN_STYLES = params.get("open") === "styles";
+const DEFAULT_TWEAKS = { accent: "theme", glass: "normal", compact: false, frame: "theme", texture: true };
 
 
 function detectInitialLang() {
@@ -30,6 +37,10 @@ const state = {
   step: 1,
   platform: params.get("platform") === "android" ? "android" : "ios",
   theme: "aurora",
+  // The style picker's tab: the 12 catalog styles ("new") or the classic ones.
+  themeTab: "new",
+  styleTweaks: { ...DEFAULT_TWEAKS },
+  previewFamily: "medium",
   accent: "blue",
   bgStyle: "glow",
   cardRadius: "rounded",
@@ -159,7 +170,8 @@ function ensureTimetables() {
       const length = state.activeDays.includes(day) ? dayCount(day) : 0;
       let list = state.timetables[weekKey][day];
       if (!Array.isArray(list)) list = [];
-      list = list.slice(0, length);
+      // Lessons past the current count are kept: going 6 → 1 → 10 while typing, or
+      // switching a day off and on, must not erase them. buildConfig cuts the list.
       while (list.length < length) list.push(null);
       state.timetables[weekKey][day] = list;
     }
@@ -282,15 +294,19 @@ function updateNav() {
 // so the Mini App feels like a first-party screen. Outside Telegram the
 // in-page nav bar stays the only control.
 function syncTelegramNav() {
-  showBackButton(state.step > 1 && !state.submitting, () => {
-    if (state.step > 1 && !state.submitting) {
+  // An open lesson picker comes first: Back closes it, the main button waits.
+  const sheetOpen = Boolean(state.sheet);
+  showBackButton(sheetOpen || (state.step > 1 && !state.submitting), () => {
+    if (state.sheet) {
+      closeSheet();
+    } else if (state.step > 1 && !state.submitting) {
       haptics.tap();
       goTo(state.step - 1);
     }
   });
   setMainButton({
     text: navLabel(),
-    visible: true,
+    visible: !sheetOpen,
     loading: state.submitting,
     onClick: advance
   });
@@ -317,6 +333,21 @@ function goTo(step) {
   updateNav();
   renderCurrentStep();
   window.scrollTo({ top: 0, behavior: "smooth" });
+  announceStep();
+}
+
+// Screen readers hear the new step: focus goes to its first heading. Not on the
+// first render, where focus would jump before the person did anything.
+let firstStepShown = false;
+function announceStep() {
+  if (!firstStepShown) {
+    firstStepShown = true;
+    return;
+  }
+  const heading = document.querySelector(".step.active h1, .step.active h2");
+  if (!heading) return;
+  heading.setAttribute("tabindex", "-1");
+  heading.focus({ preventScroll: true });
 }
 
 function renderCurrentStep() {
@@ -361,7 +392,9 @@ function statTileName(id) {
   return tr(keys[id] || "tileTasks");
 }
 
-function renderStyleCustomizer() {
+// previewOnly: only the widget picture is redrawn, so a text field being typed in
+// keeps its focus and the keyboard stays open.
+function renderStyleCustomizer({ previewOnly = false } = {}) {
   const theme = THEMES.find(item => item.id === state.theme) || THEMES[3];
   const layout = state.layout;
   const radius = { sharp: "8px", rounded: "14px", pill: "20px" }[state.cardRadius];
@@ -388,8 +421,7 @@ function renderStyleCustomizer() {
   ].filter(Boolean).join(" · ");
   const firstSubject = state.subjects.find(subject => String(subject.name || "").trim());
   const previewSubject = firstSubject ? firstSubject.name : tr("previewSubject");
-  const enteredGrades = state.gradeEntries.split(",").map(value => Number(value.trim()))
-    .filter(value => Number.isFinite(value) && value >= 0 && value <= 10);
+  const enteredGrades = parseGradeList(state.gradeEntries, state.gradeScale);
   const currentAverage = enteredGrades.length
     ? (enteredGrades.reduce((sum, grade) => sum + grade, 0) / enteredGrades.length).toFixed(1)
     : "—";
@@ -443,7 +475,8 @@ function renderStyleCustomizer() {
     </div>`;
   }).join("");
 
-  el.styleCustomizer.innerHTML = `
+  const catalogTheme = isCatalogTheme(state.theme);
+  const previewHtml = catalogTheme ? catalogPreviewHtml() : `
     <div class="preview-widget ${state.bgStyle === "glow" && !theme.id.startsWith("minimal") && theme.id !== "oled" ? "glow" : "clean"}"
       style="--widget-bg:${theme.bg};--widget-card:${theme.card};--widget-text:${theme.text};--widget-muted:${theme.muted};--widget-border:${theme.border};--widget-accent:${ACCENT_COLORS[state.accent]};--widget-radius:${radius};--preview-bg2:${theme.card}">
       <div class="preview-head"><span>${escapeHtml(state.group || "10-A")}</span><span>${escapeHtml(tr("weekdaysShort")[1])} · 08:30</span></div>
@@ -457,16 +490,17 @@ function renderStyleCustomizer() {
         <div class="preview-column" style="${rightWidth}">${rightPreview}</div>
       </div>
       ${layout.showFooter ? `<div class="preview-muted" style="position:relative;z-index:1;margin-top:8px">● ${escapeHtml(tr("previewGaps"))} · ${escapeHtml(tr("showFooter"))}</div>` : ""}
-    </div>
-    <div class="card">
+    </div>`;
+  const html = `
+    ${previewHtml}
+    <div class="card" id="stylePicker">
       <div class="card-head"><div><h2>${escapeHtml(tr("themeTitle"))}</h2></div></div>
-      <div class="theme-grid">${THEMES.map(item => `<button type="button" class="theme-card${item.id === state.theme ? " selected" : ""}" data-theme="${item.id}">
-        <span class="theme-swatch"><i style="background:${item.bg}"></i><i style="background:${item.card}"></i><i style="background:${ACCENT_COLORS[state.accent]}"></i></span>
-        <span class="theme-name">${escapeHtml(tr(`theme_${item.id}`))}</span>
-      </button>`).join("")}</div>
+      ${themePickerHtml()}
     </div>
+    ${catalogTheme ? styleTweaksHtml() : ""}
     <div class="card customizer-grid">
       <h2>${escapeHtml(tr("appearanceTitle"))}</h2>
+      ${catalogTheme ? "" : `
       <div><p class="hint" style="margin:0 0 8px">${escapeHtml(tr("accentTitle"))}</p>
         <div class="accent-grid">${Object.entries(ACCENT_COLORS).map(([id, color]) => `<button type="button" class="accent-choice${id === state.accent ? " selected" : ""}" data-accent="${id}" aria-label="${escapeHtml(tr(`accent${id[0].toUpperCase()}${id.slice(1)}`))}"><i class="accent-swatch" style="background:${color}"></i><span>${escapeHtml(tr(`accent${id[0].toUpperCase()}${id.slice(1)}`))}</span></button>`).join("")}</div>
       </div>
@@ -481,6 +515,7 @@ function renderStyleCustomizer() {
           ${[["sharp", "radiusSharp"], ["rounded", "radiusRounded"], ["pill", "radiusPill"]].map(([id, key]) => `<button type="button" class="choice-card${state.cardRadius === id ? " selected" : ""}" data-radius="${id}">${escapeHtml(tr(key))}</button>`).join("")}
         </div>
       </div>
+      `}
       <label class="field-label">${escapeHtml(tr("gradeScale"))}
         <select class="input" data-grade-scale>${GRADE_SCALES.map(scale => `<option value="${scale}" ${state.gradeScale === scale ? "selected" : ""}>${escapeHtml(tr(`gradeScale${scale}`))}</option>`).join("")}</select>
       </label>
@@ -558,6 +593,97 @@ function renderStyleCustomizer() {
       </label>
       <button type="button" class="btn secondary block" data-import-preset>${escapeHtml(tr("importPreset"))}</button>
     </div>`;
+  if (previewOnly) {
+    const current = el.styleCustomizer.querySelector(".preview-widget");
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    const fresh = template.content.querySelector(".preview-widget");
+    if (current && fresh) {
+      current.replaceWith(fresh);
+      paintCatalog();
+      return;
+    }
+  }
+  el.styleCustomizer.innerHTML = html;
+  paintCatalog();
+}
+
+// ---- Catalog styles (the 12 new ones) -----------------------------------------
+
+function catalogPreviewHtml() {
+  const families = [["small", "size2x2"], ["medium", "size4x2"], ["large", "size4x4"]];
+  return `<div class="preview-widget catalog-wrap">
+      <div class="choice-grid catalog-sizes">${families.map(([id, key]) => `<button type="button" class="choice-card${state.previewFamily === id ? " selected" : ""}" data-preview-family="${id}">${escapeHtml(tr(key))}</button>`).join("")}</div>
+      <canvas class="catalog-preview catalog-${state.previewFamily}" data-catalog-canvas role="img" aria-label="${escapeHtml(catalogThemeName(state.theme, state.lang))}"></canvas>
+    </div>`;
+}
+
+function themePickerHtml() {
+  const classicGrid = `<div class="theme-grid">${THEMES.map(item => `<button type="button" class="theme-card${item.id === state.theme ? " selected" : ""}" data-theme="${item.id}">
+        <span class="theme-swatch"><i style="background:${item.bg}"></i><i style="background:${item.card}"></i><i style="background:${ACCENT_COLORS[state.accent]}"></i></span>
+        <span class="theme-name">${escapeHtml(tr(`theme_${item.id}`))}</span>
+      </button>`).join("")}</div>`;
+  // Without the engine (an old server or no network) only the classic styles are offered.
+  if (!catalogReady()) return classicGrid;
+  const tab = state.themeTab === "classic" ? "classic" : "new";
+  const tabs = `<div class="choice-grid theme-tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="${tab === "new"}" class="choice-card${tab === "new" ? " selected" : ""}" data-theme-tab="new">${escapeHtml(catalogText(state.lang, "menu_new"))}</button>
+      <button type="button" role="tab" aria-selected="${tab === "classic"}" class="choice-card${tab === "classic" ? " selected" : ""}" data-theme-tab="classic">${escapeHtml(catalogText(state.lang, "menu_classic"))}</button>
+    </div>`;
+  if (tab === "classic") return tabs + classicGrid;
+  return `${tabs}<div class="theme-grid">${catalogIds().map(id => `<button type="button" class="theme-card catalog-card${id === state.theme ? " selected" : ""}" data-theme="${id}">
+        <canvas data-theme-canvas="${id}" aria-hidden="true"></canvas>
+        <span class="theme-name">${escapeHtml(`${catalogEmoji(id)} ${catalogThemeName(id, state.lang)}`.trim())}</span>
+      </button>`).join("")}</div>`;
+}
+
+function styleTweaksHtml() {
+  const tw = sanitizeTweaks(state.styleTweaks);
+  const T = key => escapeHtml(catalogText(state.lang, key));
+  const choice = (name, values, label) => `<div class="choice-grid">${values.map(value => `<button type="button" class="choice-card${tw[name] === value ? " selected" : ""}" data-tweak="${name}" data-value="${value}">${label(value)}</button>`).join("")}</div>`;
+  const accents = catalogAccents();
+  return `<div class="card customizer-grid">
+      <h2>${T("tweaks")}</h2>
+      <div><p class="hint" style="margin:0 0 8px">${T("tw_accent")}</p>
+        <div class="accent-grid">
+          <button type="button" class="accent-choice${tw.accent === "theme" ? " selected" : ""}" data-tweak="accent" data-value="theme"><i class="accent-swatch theme-accent"></i><span>${T("tw_accent_theme")}</span></button>
+          ${Object.entries(accents).map(([id, color]) => `<button type="button" class="accent-choice${tw.accent === id ? " selected" : ""}" data-tweak="accent" data-value="${escapeHtml(id)}"><i class="accent-swatch" style="background:${safeColor(color)}"></i><span>${T(`accent_${id}`)}</span></button>`).join("")}
+        </div>
+      </div>
+      <div><p class="hint" style="margin:0 0 8px">${T("tw_glass")}</p>${choice("glass", ["soft", "normal", "strong"], value => T(`glass_${value}`))}</div>
+      <div><p class="hint" style="margin:0 0 8px">${T("tw_frame")}</p>${choice("frame", ["theme", "hairline", "none"], value => T(`frame_${value}`))}</div>
+      <div>
+        <label class="toggle-row"><span>${T("tw_compact")}</span><span class="switch"><input type="checkbox" data-tweak-toggle="compact" ${tw.compact ? "checked" : ""}><i></i></span></label>
+        <label class="toggle-row"><span>${T("tw_texture")}</span><span class="switch"><input type="checkbox" data-tweak-toggle="texture" ${tw.texture ? "checked" : ""}><i></i></span></label>
+      </div>
+    </div>`;
+}
+
+// Sample lessons from what the person entered, with the real bell times.
+function previewSample() {
+  const bell = computeBell();
+  const names = state.subjects.map(subject => String(subject.name || "").trim()).filter(Boolean);
+  const fallback = [tr("previewSubject")];
+  const lessons = bell.slots.slice(0, 7).map((slot, index) => {
+    const list = names.length ? names : fallback;
+    return { subject: list[index % list.length], start: slot.start, end: slot.end, room: state.defaultRoom || (index === 0 ? "204" : "") };
+  });
+  const values = { tasks: "4", exams: "2", load: String(lessons.length), streak: "5", lessons_left: String(lessons.length), gpa: "—", attendance: "—" };
+  return {
+    group: state.group || "10-A",
+    lessons,
+    tiles: state.layout.statTiles.slice(0, 3).map(id => [catalogText(state.lang, `tile_${id}`), values[id] || "—"])
+  };
+}
+
+function paintCatalog() {
+  if (!catalogReady()) return;
+  const tweaks = sanitizeTweaks(state.styleTweaks);
+  el.styleCustomizer.querySelectorAll("[data-theme-canvas]").forEach(canvas => {
+    drawThemeCard(canvas, canvas.dataset.themeCanvas, tweaks, state.lang);
+  });
+  const preview = el.styleCustomizer.querySelector("[data-catalog-canvas]");
+  if (preview) drawWidgetPreview(preview, state.theme, tweaks, state.previewFamily, previewSample(), state.lang);
 }
 
 function renderDayChips() {
@@ -779,6 +905,8 @@ function renderTimetable() {
   }).join("");
 }
 
+let sheetReturnFocus = null;
+
 function openSheet(day, index) {
   const bell = computeBell();
   const slot = bell.slots[index] || { start: "--:--", end: "--:--" };
@@ -809,13 +937,27 @@ function openSheet(day, index) {
   requestAnimationFrame(() => el.sheetBackdrop.classList.add("show"));
   el.sheetBackdrop.setAttribute("aria-hidden", "false");
   document.body.style.overflow = "hidden";
+  // Focus moves into the picker and comes back to the tapped cell when it closes.
+  sheetReturnFocus = document.activeElement;
+  const picked = el.sheetList.querySelector(".sheet-option.selected") || el.sheetList.querySelector("button");
+  if (picked) picked.focus({ preventScroll: true });
+  syncTelegramNav();
 }
 
 function closeSheet() {
   el.sheetBackdrop.classList.remove("show");
   el.sheetBackdrop.setAttribute("aria-hidden", "true");
   document.body.style.overflow = "";
+  const sheet = state.sheet;
   state.sheet = null;
+  syncTelegramNav();
+  // A redrawn grid replaced the tapped cell: focus its new copy instead.
+  let target = sheetReturnFocus && document.contains(sheetReturnFocus) ? sheetReturnFocus : null;
+  if (!target && sheet) {
+    target = el.timetable.querySelector(`[data-slot-day="${sheet.day}"][data-slot-index="${sheet.index}"]`);
+  }
+  if (target) target.focus({ preventScroll: true });
+  sheetReturnFocus = null;
   window.setTimeout(() => {
     if (!el.sheetBackdrop.classList.contains("show")) el.sheetBackdrop.classList.add("hidden");
   }, 190);
@@ -828,8 +970,9 @@ function applySubjectToSlot(subjectId) {
   while (list.length <= index) list.push(null);
   list[index] = subjectId || null;
   state.timetables[week][day] = list;
-  closeSheet();
+  // Redraw first, so closing the picker can focus the updated cell.
   renderTimetable();
+  closeSheet();
 }
 
 function copyPreviousDay(day) {
@@ -849,7 +992,8 @@ function clearDay(day) {
 }
 
 function addSubject() {
-  state.subjectSeq += 1;
+  // A draft or a saved timetable may hold ids above the counter.
+  state.subjectSeq = Math.max(Number(state.subjectSeq) || 0, nextSubjectSeq(state.subjects)) + 1;
   const id = `subj_${state.subjectSeq}`;
   const color = PALETTE[state.colorCursor % PALETTE.length];
   state.colorCursor += 1;
@@ -953,6 +1097,15 @@ function validateAll() {
       return false;
     }
   }
+  // The server refuses a timetable without lessons: say so before sending.
+  const weeks = state.sameWeeks ? [1] : [1, 2];
+  const hasLesson = weeks.some(week => state.activeDays.some(day =>
+    (state.timetables[week] && state.timetables[week][day] || []).slice(0, dayCount(day)).some(Boolean)));
+  if (!hasLesson) {
+    goTo(4);
+    alertUser(tr("invalidTimetable"));
+    return false;
+  }
   return true;
 }
 
@@ -1031,11 +1184,12 @@ function buildConfig() {
     tasks: [],
     exams: [],
     attendance: {},
-    grades: state.gradeEntries.split(",").map(value => Number(value.trim()))
-      .filter(value => Number.isFinite(value) && value >= 0 && value <= state.gradeScale),
+    grades: parseGradeList(state.gradeEntries, state.gradeScale),
     settings: {
       language: state.lang,
       theme: state.theme,
+      // Tweaks go with a catalog style only; a classic style keeps its own look.
+      ...(isCatalogTheme(state.theme) ? { styleTweaks: sanitizeTweaks(state.styleTweaks) } : {}),
       accent: state.accent,
       bgStyle: state.bgStyle,
       cardRadius: state.cardRadius,
@@ -1065,8 +1219,12 @@ function buildConfig() {
 // wizard stuck in the "submitting" state. An abort rejects like a network
 // failure, which the callers already handle.
 function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
-  return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+  return fetch(url, { ...options, signal: timeoutSignal(timeoutMs) });
 }
+
+// An Android delivery uploads a multi-megabyte APK after a cold start of the
+// server; 20 s cut it off while the files were still on their way.
+const GENERATE_TIMEOUT_MS = 90000;
 
 async function trackMiniAppSession() {
   const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
@@ -1115,9 +1273,14 @@ async function generateWidget() {
         initData: tg && tg.initData ? tg.initData : "",
         config: buildConfig()
       })
-    });
+    }, GENERATE_TIMEOUT_MS);
 
     const data = await response.json().catch(() => ({}));
+    if (response.status === 409) {
+      haptics.warning();
+      alertUser(tr("generateBusy"));
+      return;
+    }
     if (!response.ok || !data.ok) {
       throw new Error(response.status === 401 ? "initData" : data.error || "server_error");
     }
@@ -1192,15 +1355,27 @@ function applyTimetablePart(config) {
     note: String(subject.note || ""), url: String(subject.url || ""),
     color: safeColor(subject.color)
   }));
-  state.subjectSeq = state.subjects.length;
+  // Ids may have gaps (subj_1, subj_3): the next one must not repeat an existing id.
+  state.subjectSeq = nextSubjectSeq(state.subjects);
+  state.colorCursor = state.subjects.length;
   state.timetables[1] = schedule.timetable || {};
   state.timetables[2] = schedule.timetableB || {};
+}
+
+// A classic style, a catalog style, or (while the catalog is still loading) an id
+// that looks like one: checked again once the catalog has loaded.
+function knownTheme(id) {
+  if (THEMES.some(theme => theme.id === id)) return true;
+  if (catalogReady()) return isCatalogTheme(id);
+  return typeof id === "string" && /^[a-z0-9_]{2,40}$/.test(id);
 }
 
 // Step 5: how the widget looks.
 function applyDesignPart(config) {
   const settings = config.settings || {};
-  state.theme = THEMES.some(theme => theme.id === settings.theme) ? settings.theme : "aurora";
+  state.theme = knownTheme(settings.theme) ? settings.theme : "aurora";
+  state.styleTweaks = sanitizeTweaks(settings.styleTweaks || DEFAULT_TWEAKS);
+  if (isCatalogTheme(state.theme)) state.themeTab = "new";
   state.accent = Object.prototype.hasOwnProperty.call(ACCENT_COLORS, settings.accent) ? settings.accent : "blue";
   state.bgStyle = settings.bgStyle === "clean" ? "clean" : "glow";
   state.cardRadius = ["sharp", "rounded", "pill"].includes(settings.cardRadius) ? settings.cardRadius : "rounded";
@@ -1256,7 +1431,7 @@ async function loadAdminTools() {
     });
     if (!response.ok) return false;
     const data = await response.json();
-    if (data.ok && Array.isArray(data.users)) {
+    if (data.ok && Number.isFinite(data.total)) {
       devTools.enable({ total: data.total, activeToday: data.activeToday });
       // The bot's "Test in the builder" button opens the panel on its tests, once.
       if (params.get("dev") === "tests") {
@@ -1397,7 +1572,16 @@ el.styleCustomizer.addEventListener("click", event => {
   const lockMoveButton = event.target.closest("[data-lock-move]");
   const shareButton = event.target.closest("[data-share-preset]");
   const importButton = event.target.closest("[data-import-preset]");
+  const tabButton = event.target.closest("[data-theme-tab]");
+  const tweakButton = event.target.closest("[data-tweak]");
+  const familyButton = event.target.closest("[data-preview-family]");
   if (themeButton) state.theme = themeButton.dataset.theme;
+  else if (tabButton) state.themeTab = tabButton.dataset.themeTab === "classic" ? "classic" : "new";
+  else if (tweakButton) {
+    state.styleTweaks = sanitizeTweaks({ ...state.styleTweaks, [tweakButton.dataset.tweak]: tweakButton.dataset.value });
+  } else if (familyButton) {
+    state.previewFamily = ["small", "medium", "large"].includes(familyButton.dataset.previewFamily) ? familyButton.dataset.previewFamily : "medium";
+  }
   else if (accentButton) state.accent = accentButton.dataset.accent;
   else if (bgButton) state.bgStyle = bgButton.dataset.bgStyle;
   else if (radiusButton) state.cardRadius = radiusButton.dataset.radius;
@@ -1434,6 +1618,13 @@ el.styleCustomizer.addEventListener("click", event => {
 });
 
 el.styleCustomizer.addEventListener("change", event => {
+  const tweakToggle = event.target.closest("[data-tweak-toggle]");
+  if (tweakToggle) {
+    state.styleTweaks = sanitizeTweaks({ ...state.styleTweaks, [tweakToggle.dataset.tweakToggle]: tweakToggle.checked });
+    haptics.tap();
+    renderStyleCustomizer();
+    return;
+  }
   const toggle = event.target.closest("[data-layout-toggle]");
   const blockToggle = event.target.closest("[data-block-toggle]");
   const columnSelect = event.target.closest("[data-block-column]");
@@ -1512,7 +1703,10 @@ el.styleCustomizer.addEventListener("change", event => {
   } else {
     return;
   }
-  renderStyleCustomizer();
+  // Text fields change on blur, often because another field was tapped: a full
+  // redraw would remove that field and close the keyboard.
+  const typed = event.target.matches("input[type=text], input[type=number], input:not([type]), textarea");
+  renderStyleCustomizer({ previewOnly: typed });
 });
 
 el.groupInput.addEventListener("input", () => {
@@ -1546,6 +1740,8 @@ el.sameCounts.addEventListener("change", () => {
 });
 
 el.countArea.addEventListener("input", event => {
+  // An emptied field is someone typing a new number, not a request for 1 lesson.
+  if (String(event.target.value || "").trim() === "") return;
   if (event.target.matches("[data-global-count]")) {
     state.globalCount = clampInt(event.target.value, 1, 12, 6);
   } else if (event.target.matches("[data-day-count]")) {
@@ -2049,11 +2245,26 @@ function restoreDraft(draft) {
   return true;
 }
 
+function scrollToStylePicker() {
+  const picker = document.getElementById("stylePicker");
+  if (picker) picker.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 async function offerDraft() {
   const [draft] = await Promise.all([draftStore.load().catch(() => null), loadMyTimetable()]);
   // Someone who already went on to step 2 while the cloud answered is making a new timetable.
   if (draft && hasContent(draft.config) && state.step === 1) {
-    showDraftBanner(draft);
+    if (OPEN_STYLES && restoreDraft(draft)) {
+      // Opened from the "new styles" message: the saved timetable, straight at the styles.
+      hideDraftBanner();
+      draftPaused = false;
+      await loadCatalog();
+      state.themeTab = "new";
+      goTo(5);
+      scrollToStylePicker();
+    } else {
+      showDraftBanner(draft);
+    }
   } else {
     autoFillMyTimetable();
     draftPaused = false;
@@ -2133,6 +2344,10 @@ goTo(1);
 trackMiniAppSession();
 loadAdminTools();
 offerDraft();
+loadCatalog().then(() => {
+  if (!knownTheme(state.theme)) state.theme = "aurora";
+  if (state.step === 5) renderStyleCustomizer();
+});
 
 const bootSkeleton = document.getElementById("bootSkeleton");
 if (bootSkeleton) bootSkeleton.classList.add("hidden");
