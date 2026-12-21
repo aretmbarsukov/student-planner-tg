@@ -132,7 +132,13 @@
     { "id": "amg_g63", "emoji": "⭐", "name": "Mercedes-AMG G 63", "accent": "#DC2626", "file": "bg/amg_g63.jpg", "w": 1344, "h": 756, "focus": [0.635, 0.566, 0.228, 0.366] },
     { "id": "audi_rs6", "emoji": "⭕", "name": "Audi RS 6 Avant", "accent": "#EF4444", "file": "bg/audi_rs6.jpg", "w": 1344, "h": 756, "focus": [0.563, 0.549, 0.299, 0.374] },
     { "id": "nissan_gtr", "emoji": "🔴", "name": "Nissan GT-R R35", "accent": "#E11D48", "file": "bg/nissan_gtr.jpg", "w": 1344, "h": 756, "focus": [0.560, 0.573, 0.277, 0.343] },
-    { "id": "lambo_huracan", "emoji": "🐂", "name": "Lamborghini Huracán", "accent": "#D4A73C", "file": "bg/lambo_huracan.jpg", "w": 1344, "h": 756, "focus": [0.600, 0.579, 0.304, 0.307] }
+    { "id": "lambo_huracan", "emoji": "🐂", "name": "Lamborghini Huracán", "accent": "#D4A73C", "file": "bg/lambo_huracan.jpg", "w": 1344, "h": 756, "focus": [0.600, 0.579, 0.304, 0.307] },
+    { "id": "bmw_m5_f10", "emoji": "🔷", "name": "BMW M5 F10", "accent": "#5B8DEF", "file": "bg/bmw_m5_f10.jpg", "w": 1344, "h": 756, "focus": [0.609, 0.554, 0.286, 0.351] },
+    { "id": "cls_63", "emoji": "⚪", "name": "Mercedes-AMG CLS 63 S", "accent": "#C4CAD4", "file": "bg/cls_63.jpg", "w": 1344, "h": 756, "focus": [0.612, 0.556, 0.281, 0.351] },
+    { "id": "bmw_m5_e60", "emoji": "💠", "name": "BMW M5 E60", "accent": "#60A5FA", "file": "bg/bmw_m5_e60.jpg", "w": 1344, "h": 756, "focus": [0.610, 0.554, 0.283, 0.352] },
+    { "id": "bmw_m5_g90", "emoji": "🌊", "name": "BMW M5 G90", "accent": "#0EA5E9", "file": "bg/bmw_m5_g90.jpg", "w": 1344, "h": 756, "focus": [0.612, 0.553, 0.282, 0.353] },
+    { "id": "porsche_gt3_rs", "emoji": "🦎", "name": "Porsche 911 GT3 RS", "accent": "#84CC16", "file": "bg/porsche_gt3_rs.jpg", "w": 1344, "h": 756, "focus": [0.608, 0.561, 0.289, 0.344] },
+    { "id": "porsche_turbo_s", "emoji": "🌀", "name": "Porsche 911 Turbo S", "accent": "#F97316", "file": "bg/porsche_turbo_s.jpg", "w": 1344, "h": 756, "focus": [0.607, 0.554, 0.290, 0.351] }
   ],
   "themes": [
     {

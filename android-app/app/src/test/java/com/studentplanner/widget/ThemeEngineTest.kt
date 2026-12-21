@@ -218,7 +218,7 @@ class ThemeEngineTest {
     fun carBackgroundsMatchTheIphone() {
         val presets = golden.getAsJsonArray("presets")
         val ours = ThemeEngine.bgPresets(pack)
-        assertEquals(6, ours.size)
+        assertEquals(12, ours.size)
         assertEquals(presets.size(), ours.size)
         presets.forEachIndexed { index, element ->
             val expected = element.asJsonObject
@@ -231,7 +231,7 @@ class ThemeEngineTest {
             expected.getAsJsonArray("focus").forEachIndexed { i, v -> near(v.asDouble, actual.focus[i], "${actual.id} focus $i") }
         }
         val cases = golden.getAsJsonArray("photos")
-        assertEquals(36, cases.size())
+        assertEquals(72, cases.size())
         for (element in cases) {
             val case = element.asJsonObject
             val family = case.get("family").asString

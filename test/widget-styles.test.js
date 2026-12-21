@@ -118,11 +118,11 @@ test("a car button picks the car style with that car and keeps the other tweaks"
   assert.equal(nextStyle(next, "lay", "card").tweaks.layout, "card");
 });
 
-test("the car tab shows the 6 cars two per row and marks the chosen one", () => {
+test("the car tab shows the 12 cars two per row and marks the chosen one", () => {
   const style = styles.sanitizeStyle(CAR);
   const rows = tabKeyboard("uk", "auto", style).inline_keyboard;
-  const cars = rows.slice(0, 3).map(row => row.map(button => button.text));
-  assert.deepEqual(cars.map(row => row.length), [2, 2, 2]);
+  const cars = rows.slice(0, 6).map(row => row.map(button => button.text));
+  assert.deepEqual(cars.map(row => row.length), [2, 2, 2, 2, 2, 2]);
   assert.deepEqual(cars.flat().filter(text => text.startsWith("✅")), ["✅ 🏁 Porsche 911 GT3"]);
   assert.ok(rows.flat().every(button => !button.callback_data || Buffer.byteLength(button.callback_data) <= 64));
   assert.match(describeStyle("uk", style), /Porsche 911 GT3 · Затемнення фону: Високе/);
@@ -242,7 +242,8 @@ test("the car pictures are served by exact name only", async () => {
 
 test("every car of the pack has its picture next to the pack", () => {
   const pack = JSON.parse(fs.readFileSync(config.THEME_PACK_PATH, "utf8"));
-  assert.deepEqual(pack.bgPresets.map(car => car.id), ["bmw_m5", "porsche_gt3", "amg_g63", "audi_rs6", "nissan_gtr", "lambo_huracan"]);
+  assert.deepEqual(pack.bgPresets.map(car => car.id), ["bmw_m5", "porsche_gt3", "amg_g63", "audi_rs6", "nissan_gtr", "lambo_huracan",
+    "bmw_m5_f10", "cls_63", "bmw_m5_e60", "bmw_m5_g90", "porsche_gt3_rs", "porsche_turbo_s"]);
   for (const car of pack.bgPresets) {
     const file = path.join(path.dirname(config.THEME_PACK_PATH), car.file);
     assert.ok(fs.statSync(file).size < 200 * 1024, car.file);

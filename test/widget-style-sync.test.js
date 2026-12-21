@@ -14,7 +14,7 @@ const TOKEN = "Abcdefghijklmnopqrstuv";
 const STYLE_URL = `${ORIGIN}/api/widget-style/${TOKEN}`;
 const NOW = new Date(2026, 11, 16, 10, 0).getTime();
 const LATER = NOW + 31 * 60 * 1000;
-const CARS = ["bmw_m5", "porsche_gt3", "amg_g63", "audi_rs6", "nissan_gtr", "lambo_huracan"];
+const CARS = require("../shared/widget-themes.json").bgPresets.map(car => car.id);
 
 const PRESET = {
   ...normalizeConfig({
