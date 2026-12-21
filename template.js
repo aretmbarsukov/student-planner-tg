@@ -510,16 +510,61 @@ function isCatalogTheme(pack, id) {
   return Boolean(pack && pack.themes.some(theme => theme.id === id));
 }
 
+const CATALOG_BG_DIMS = ["low", "medium", "high"];
+const CATALOG_LAYOUTS = ["card", "full"];
+const CATALOG_BG_FILE = /^bg\/[a-z0-9_]{2,40}\.jpg$/;
+
+/** The car backgrounds of the pack (bgPresets), checked. A new car is one entry plus its picture. */
+function catalogBgPresets(pack) {
+  const list = pack && Array.isArray(pack.bgPresets) ? pack.bgPresets : [];
+  const result = [];
+  for (const raw of list.slice(0, 64)) {
+    if (!raw || typeof raw !== "object" || !/^[a-z0-9_]{2,40}$/.test(String(raw.id || ""))) continue;
+    if (!CATALOG_BG_FILE.test(String(raw.file || "")) || !CATALOG_HEX.test(String(raw.accent || ""))) continue;
+    const w = Math.trunc(Number(raw.w));
+    const h = Math.trunc(Number(raw.h));
+    if (!(w > 0 && w <= 4096 && h > 0 && h <= 4096)) continue;
+    const focus = Array.isArray(raw.focus) && raw.focus.length === 4 && raw.focus.every(v => Number.isFinite(Number(v)))
+      ? raw.focus.map(v => catalogClamp(Number(v), 0, 1))
+      : [0.25, 0.25, 0.5, 0.5];
+    if (focus[2] <= 0 || focus[3] <= 0) continue;
+    result.push({
+      id: raw.id,
+      emoji: String(raw.emoji || ""),
+      name: String(raw.name || raw.id).slice(0, 60),
+      accent: String(raw.accent).toUpperCase(),
+      file: raw.file,
+      w,
+      h,
+      focus
+    });
+  }
+  return result;
+}
+
+function catalogBgPreset(pack, id) {
+  return catalogBgPresets(pack).find(preset => preset.id === id) || null;
+}
+
+/** Catalog style ids of one menu: "new" (the 12) or "auto" (the car collection). */
+function catalogThemeIdsOf(pack, category) {
+  return pack ? pack.themes.filter(theme => (theme.category || "new") === category).map(theme => theme.id) : [];
+}
+
 function sanitizeStyleTweaks(raw, pack = null) {
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const accents = pack && pack.tweaks && pack.tweaks.accents ? Object.keys(pack.tweaks.accents)
     : ["blue", "indigo", "emerald", "amber", "rose", "teal"];
+  const presets = catalogBgPresets(pack).map(preset => preset.id);
   return {
     accent: accents.includes(source.accent) ? source.accent : "theme",
     glass: ["soft", "normal", "strong"].includes(source.glass) ? source.glass : "normal",
     compact: source.compact === true,
     frame: ["theme", "hairline", "none"].includes(source.frame) ? source.frame : "theme",
-    texture: source.texture !== false
+    texture: source.texture !== false,
+    bgPreset: presets.includes(source.bgPreset) ? source.bgPreset : (presets[0] || ""),
+    bgDim: CATALOG_BG_DIMS.includes(source.bgDim) ? source.bgDim : "medium",
+    layout: CATALOG_LAYOUTS.includes(source.layout) ? source.layout : "card"
   };
 }
 
@@ -544,9 +589,11 @@ function resolveCatalogTheme(pack, id, rawTweaks = {}) {
     .slice(0, 8)
     .map(color => color.toUpperCase());
 
+  // A car style takes the car's colour unless the person picked an accent of their own.
+  const preset = theme.bgPreset === true ? catalogBgPreset(pack, tweaks.bgPreset) : null;
   const accentHex = tweaks.accent !== "theme" && pack.tweaks && pack.tweaks.accents
     ? catalogColor(pack.tweaks.accents[tweaks.accent]).c
-    : null;
+    : (preset ? preset.accent : null);
   if (accentHex) {
     const original = palette.accent.c;
     for (const key of ["time", "label", "cardLabel", "sub"]) {
@@ -578,8 +625,17 @@ function resolveCatalogTheme(pack, id, rawTweaks = {}) {
     .slice(0, 6)
     .map(color => color.toUpperCase());
   const radius = theme.radius && typeof theme.radius === "object" ? theme.radius : {};
+  const dims = pack.bgDim && typeof pack.bgDim === "object" ? pack.bgDim : {};
+  const dimAlpha = Number(dims[tweaks.bgDim]);
   return {
     id: theme.id,
+    category: theme.category === "auto" ? "auto" : "new",
+    // The car picture under this style, or null; the phone loads and caches the file.
+    bgPreset: preset,
+    scrim: preset ? {
+      c: catalogColor(dims.color, "#080A0F").c,
+      a: Number.isFinite(dimAlpha) ? catalogClamp(dimAlpha, 0, 0.9) : 0.45
+    } : null,
     n: Number(theme.n) || 0,
     emoji: String(theme.emoji || ""),
     name: theme.name && typeof theme.name === "object" ? theme.name : {},
@@ -641,6 +697,11 @@ function catalogDayName(pack, lang, weekday, day, month) {
   return `${name}, ${String(day).padStart(2, "0")}${sep}${String(month).padStart(2, "0")}`;
 }
 
+function catalogBgPresetName(pack, id) {
+  const preset = catalogBgPreset(pack, id);
+  return preset ? preset.name : id;
+}
+
 function catalogThemeName(pack, id, lang) {
   const theme = pack && pack.themes.find(item => item.id === id);
   if (!theme || !theme.name) return id;
@@ -690,7 +751,8 @@ function catalogClassicTokens(resolved) {
 // ---- Drawing commands --------------------------------------------------------
 // rect {x,y,w,h,c,a} · rrect {x,y,w,h,r,c,a} · rrstroke {x,y,w,h,r,lw,c,a} ·
 // poly {pts,c,a} · path {pts,lw,c,a} (open polyline) · oval {x,y,w,h,c,a} ·
-// tile {x,y,w,h,tw,th,ops} (ops repeated over the area) · photo {} (the person's photo).
+// tile {x,y,w,h,tw,th,ops} (ops repeated over the area) · photo {} (the person's photo, aspect-fill)
+// or photo {x,y,w,h} (the car picture drawn into exactly that rect, which may reach past the widget).
 
 function catalogOp(type, fields) {
   const op = { t: type };
@@ -858,10 +920,76 @@ function catalogFrameOps(frame, x, y, w, h, r, inset) {
   return [];
 }
 
+/**
+ * Where the car picture goes for one size. Never stretched: one scale for both sides.
+ * cover fills the widget around the centre; focus fills it around the preset focus rect
+ * (kept whole where it can be); contain shows the whole picture across the width.
+ */
+function catalogPhotoRect(pack, preset, family, w, h) {
+  const crop = (pack && pack.bgCrop) || {};
+  const key = CATALOG_FAMILIES.includes(family) ? family : "large";
+  const mode = ["cover", "focus", "contain"].includes(crop[key]) ? crop[key] : "cover";
+  const iw = preset.w;
+  const ih = preset.h;
+  const cover = Math.max(w / iw, h / ih);
+  if (mode === "contain") {
+    const scale = w / iw;
+    const dh = ih * scale;
+    return { mode, x: 0, y: (h - dh) / 2, w: w, h: dh };
+  }
+  if (mode === "focus") {
+    const pad = Number.isFinite(Number(crop.focusPad)) ? catalogClamp(Number(crop.focusPad), 0, 0.5) : 0.08;
+    const [fx, fy, fw, fh] = preset.focus;
+    const boxW = Math.min(1, fw + 2 * pad * fw) * iw;
+    const boxH = Math.min(1, fh + 2 * pad * fh) * ih;
+    const scale = Math.max(cover, Math.min(w / boxW, h / boxH));
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const cx = (fx + fw / 2) * iw * scale;
+    const cy = (fy + fh / 2) * ih * scale;
+    const x = catalogClamp(w / 2 - cx, w - dw, 0);
+    const y = catalogClamp(h / 2 - cy, h - dh, 0);
+    return { mode, x, y, w: dw, h: dh };
+  }
+  const dw = iw * cover;
+  const dh = ih * cover;
+  return { mode, x: (w - dw) / 2, y: (h - dh) / 2, w: dw, h: dh };
+}
+
+/** The car picture, its fade into the base colour (contain) and the scrim that keeps text readable. */
+function catalogPresetPhotoOps(pack, resolved, family, w, h) {
+  const rect = catalogPhotoRect(pack, resolved.bgPreset, family, w, h);
+  const ops = [catalogOp("photo", { x: rect.x, y: rect.y, w: rect.w, h: rect.h })];
+  if (rect.mode === "contain") {
+    const crop = (pack && pack.bgCrop) || {};
+    const fade = Number.isFinite(Number(crop.fade)) ? catalogClamp(Number(crop.fade), 0, 0.5) : 0.16;
+    const band = rect.h * fade;
+    const steps = 8;
+    const colors = resolved.background.colors;
+    const angle = resolved.background.angle;
+    // The base gradient runs top to bottom, so its colour at a row is the mix at y / h.
+    const colorAt = y => (Math.abs(angle - 180) < 0.001 ? catalogMix(colors, catalogClamp(y / h, 0, 1)) : colors[0]);
+    for (let i = 0; i < steps; i++) {
+      const a = 1 - i / steps;
+      const top = rect.y + band * i / steps;
+      const bottom = rect.y + rect.h - band * (i + 1) / steps;
+      const stepH = band / steps + 0.5;
+      ops.push(catalogOp("rect", { x: 0, y: top, w, h: stepH, c: colorAt(top), a }));
+      ops.push(catalogOp("rect", { x: 0, y: bottom, w, h: stepH, c: colorAt(bottom), a }));
+    }
+  }
+  ops.push(catalogOp("rect", { x: 0, y: 0, w, h, c: resolved.scrim.c, a: resolved.scrim.a }));
+  return ops;
+}
+
 /** The whole widget background: fill, texture, glass sheen and the outer frame. */
 function catalogSurfaceOps(pack, resolved, w, h, opts = {}) {
   const ops = [];
-  if (opts.photo) {
+  if (resolved.bgPreset) {
+    // A car style: the base gradient, then the picture once the phone has it.
+    ops.push(...catalogGradientOps(resolved.background.colors, resolved.background.angle, w, h));
+    if (opts.photo) ops.push(...catalogPresetPhotoOps(pack, resolved, opts.family || "large", w, h));
+  } else if (opts.photo) {
     ops.push(catalogOp("photo", {}));
     ops.push(catalogOp("rect", { x: 0, y: 0, w, h, c: resolved.background.colors[0], a: 0.55 }));
   } else {
@@ -1334,6 +1462,8 @@ const I18N = {
     updateFailed: "Не вдалося перевірити оновлення. Перевір інтернет і спробуй пізніше.",
     updateUnavailable: "Цей скрипт не оновлюється сам. Створи віджет у боті заново, і далі оновлення приходитимуть самі.",
     updatedNotice: "✨ Скрипт оновився сам. Розклад, завдання й оцінки на місці.",
+    styleLinked: "✅ Віджет під'єднано до бота: стиль з меню «🎨 Оформлення віджета» підтягуватиметься сам. Розклад збережено.",
+    styleLinkFailed: "Не вдалося під'єднати стиль. Перевір інтернет і спробуй ще раз із бота.",
     backupCreatedMsg: "Резервну копію збережено.",
     backupRestoredMsg: "Дані відновлено з резервної копії.",
     noBackupMsg: "Резервну копію ще не створено.",
@@ -1784,6 +1914,8 @@ const I18N = {
     updateFailed: "Не удалось проверить обновление. Проверь интернет и попробуй позже.",
     updateUnavailable: "Этот скрипт не обновляется сам. Создай виджет в боте заново, и дальше обновления будут приходить сами.",
     updatedNotice: "✨ Скрипт обновился сам. Расписание, задания и оценки на месте.",
+    styleLinked: "✅ Виджет подключён к боту: стиль из меню «🎨 Оформление виджета» будет подтягиваться сам. Расписание сохранено.",
+    styleLinkFailed: "Не удалось подключить стиль. Проверь интернет и попробуй ещё раз из бота.",
     backupCreatedMsg: "Резервная копия сохранена.",
     backupRestoredMsg: "Данные восстановлены из резервной копии.",
     noBackupMsg: "Резервная копия ещё не создана.",
@@ -2232,6 +2364,8 @@ const I18N = {
     updateFailed: "Could not check for updates. Check the internet and try again later.",
     updateUnavailable: "This script does not update itself. Create the widget in the bot again, and updates will then arrive by themselves.",
     updatedNotice: "✨ The script updated itself. Your timetable, tasks and grades are kept.",
+    styleLinked: "✅ The widget is linked to the bot: the style from “🎨 Widget look” now comes over by itself. Your timetable is kept.",
+    styleLinkFailed: "Could not link the style. Check the internet and try again from the bot.",
     backupCreatedMsg: "Backup saved.",
     backupRestoredMsg: "Data restored from backup.",
     noBackupMsg: "No backup has been created yet.",
@@ -2680,6 +2814,8 @@ const I18N = {
     updateFailed: "No se pudo buscar actualizaciones. Revisa internet e inténtalo más tarde.",
     updateUnavailable: "Este script no se actualiza solo. Crea el widget otra vez en el bot y las actualizaciones llegarán solas.",
     updatedNotice: "✨ El script se actualizó solo. Tu horario, tareas y notas se conservan.",
+    styleLinked: "✅ El widget está vinculado al bot: el estilo de «🎨 Aspecto del widget» llegará solo. Tu horario se conserva.",
+    styleLinkFailed: "No se pudo vincular el estilo. Revisa internet e inténtalo de nuevo desde el bot.",
     backupCreatedMsg: "Copia de seguridad guardada.",
     backupRestoredMsg: "Datos restaurados desde la copia de seguridad.",
     noBackupMsg: "No existe ninguna copia de seguridad previa.",
@@ -3343,6 +3479,7 @@ function createEmptyStore(todayISO, lang = "uk") {
       language: lang,
       theme: "aurora",
       styleTweaks: sanitizeStyleTweaks(null),
+      styleSync: null,
       accent: "blue",
       bgStyle: "glow",
       cardRadius: "rounded",
@@ -3436,6 +3573,14 @@ function migrateFromLegacyV1(raw, todayISO, now) {
 
 // One damaged entry must not cost the whole saved timetable.
 const isRecord = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const STYLE_TOKEN = /^[A-Za-z0-9_-]{22,64}$/;
+
+// { token, appliedAt, localAt, checkedAt }: times in ms; null without a token.
+function sanitizeStyleSync(raw) {
+  if (!isRecord(raw) || !STYLE_TOKEN.test(String(raw.token || ""))) return null;
+  const time = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.trunc(Number(value)) : 0);
+  return { token: raw.token, appliedAt: time(raw.appliedAt), localAt: time(raw.localAt), checkedAt: time(raw.checkedAt) };
+}
 const records = list => (Array.isArray(list) ? list.filter(isRecord) : []);
 
 // The same colors the bot writes: #RRGGBB, also from #RGB or RRGGBB.
@@ -3580,6 +3725,8 @@ function validateAndSanitizeStore(raw, todayISO) {
     base.settings.theme = allowedThemes.includes(s.theme) ? s.theme : "aurora";
     // Tweaks on top of a catalog style; kept when the style or the timetable changes.
     base.settings.styleTweaks = sanitizeStyleTweaks(s.styleTweaks, CATALOG);
+    // The link to the style the person picks in the bot; never part of the timetable.
+    base.settings.styleSync = sanitizeStyleSync(s.styleSync);
     base.settings.accent = ACCENTS[s.accent] ? s.accent : "blue";
     base.settings.bgStyle = s.bgStyle === "clean" ? "clean" : "glow";
     base.settings.cardRadius = ["sharp", "rounded", "pill"].includes(s.cardRadius) ? s.cardRadius : "rounded";
@@ -3658,6 +3805,9 @@ function carryPersonalData(store, previous) {
   store.exams = [...previous.exams.filter(exam => !fromBuilder(exam) && !newIds.has(exam.id)), ...store.exams];
   if (Object.keys(store.attendance).length === 0) store.attendance = previous.attendance;
   if (Object.keys(store.schedule.overrides).length === 0) store.schedule.overrides = previous.schedule.overrides;
+  if (!store.settings.styleSync && previous.settings && previous.settings.styleSync) {
+    store.settings.styleSync = previous.settings.styleSync;
+  }
   return store;
 }
 
@@ -3733,6 +3883,9 @@ function createManualBackup(store) {
 }
 
 function loadCustomBgImage(settings) {
+  // A car style shows its car (cached on the phone); the person's own photo is for the other styles.
+  const res = resolveCatalogTheme(CATALOG, settings.theme, settings.styleTweaks);
+  if (res && res.bgPreset) return readCachedBgPreset(res.bgPreset);
   if (!settings.useBgImage) return null;
   try {
     if (fm.fileExists(BG_IMAGE_PATH)) {
@@ -7287,7 +7440,8 @@ function catalogDrawOps(ctx, ops, w, h, photo) {
         for (let tx = op.x; tx < op.x + op.w; tx += op.tw) ctx.drawImageInRect(tile, new Rect(tx, ty, op.tw, op.th));
       }
     } else if (op.t === "photo" && photo) {
-      ctx.drawImageInRect(photo, catalogCoverRect(photo, w, h));
+      // A car picture comes with its own rect (cropped by the engine); the person's photo fills the widget.
+      ctx.drawImageInRect(photo, op.w > 0 && op.h > 0 ? new Rect(op.x, op.y, op.w, op.h) : catalogCoverRect(photo, w, h));
     }
   }
 }
@@ -7303,7 +7457,8 @@ function catalogImage(w, h, ops, photo = null) {
 
 function catalogSurfaceImage(res, family, bgImage) {
   const size = getWidgetSize(family);
-  return catalogImage(size.width, size.height, catalogSurfaceOps(CATALOG, res, size.width, size.height, { photo: Boolean(bgImage) }), bgImage);
+  return catalogImage(size.width, size.height,
+    catalogSurfaceOps(CATALOG, res, size.width, size.height, { photo: Boolean(bgImage), family }), bgImage);
 }
 
 // Same roles get the monospaced face on Android (CatalogWidget.typeface).
@@ -7764,6 +7919,13 @@ function renderCatalogWidget(family, store, now, targetDate, isViewingToday, sta
 }
 
 
+// The menu line of the current look: a car style names the car.
+function styleLabel(lang, settings) {
+  const res = resolveCatalogTheme(CATALOG, settings.theme, settings.styleTweaks);
+  if (res && res.bgPreset) return `🏎 ${res.bgPreset.name}`;
+  return themeLabel(lang, settings.theme);
+}
+
 function themeLabel(lang, id) {
   if (isCatalogTheme(CATALOG, id)) {
     const theme = CATALOG.themes.find(item => item.id === id);
@@ -7772,11 +7934,15 @@ function themeLabel(lang, id) {
   return t(lang, "themes")[id] || id;
 }
 
-function styleTweaksSummary(lang, raw) {
+function styleTweaksSummary(lang, raw, themeId = "") {
   const tw = sanitizeStyleTweaks(raw, CATALOG);
   const T = key => catalogText(CATALOG, lang, key);
+  const res = resolveCatalogTheme(CATALOG, themeId, tw);
+  const car = Boolean(res && res.bgPreset);
   return [
-    tw.accent === "theme" ? T("tw_accent_theme") : T(`accent_${tw.accent}`),
+    car ? `${T("tw_dim")}: ${T(`dim_${tw.bgDim}`)}` : "",
+    tw.accent === "theme" ? T(car ? "tw_accent_car" : "tw_accent_theme") : T(`accent_${tw.accent}`),
+    T(`layout_${tw.layout}`),
     T(`glass_${tw.glass}`),
     T(`frame_${tw.frame}`),
     tw.compact ? T("tw_compact") : ""
@@ -7787,16 +7953,26 @@ function styleTweaksSummary(lang, raw) {
 async function editStyleTweaks(store, lang) {
   const T = key => catalogText(CATALOG, lang, key);
   const tw = sanitizeStyleTweaks(store.settings.styleTweaks, CATALOG);
+  const res = resolveCatalogTheme(CATALOG, store.settings.theme, tw);
+  const car = Boolean(res && res.bgPreset);
+  const accentTheme = car ? "tw_accent_car" : "tw_accent_theme";
   const menu = new Alert();
   menu.title = T("tweaks");
-  menu.addAction(`${T("tw_accent")}: ${tw.accent === "theme" ? T("tw_accent_theme") : T(`accent_${tw.accent}`)}`);
+  // The car lines come first and are numbered after the usual five.
+  const extra = car ? ["car", "dim"] : [];
+  extra.forEach(id => menu.addAction(id === "car"
+    ? `${T("tw_car")}: ${res.bgPreset.name}`
+    : `${T("tw_dim")}: ${T(`dim_${tw.bgDim}`)}`));
+  menu.addAction(`${T("tw_accent")}: ${tw.accent === "theme" ? T(accentTheme) : T(`accent_${tw.accent}`)}`);
   menu.addAction(`${T("tw_glass")}: ${T(`glass_${tw.glass}`)}`);
   menu.addAction(`${T("tw_frame")}: ${T(`frame_${tw.frame}`)}`);
   menu.addAction(`${T("tw_compact")}: ${T(tw.compact ? "on" : "off")}`);
   menu.addAction(`${T("tw_texture")}: ${T(tw.texture ? "on" : "off")}`);
+  menu.addAction(`${T("tw_layout")}: ${T(`layout_${tw.layout}`)}`);
   menu.addCancelAction(t(lang, "cancel"));
-  const choice = await menu.presentSheet();
-  if (choice < 0) return;
+  const picked = await menu.presentSheet();
+  if (picked < 0) return;
+  const choice = picked - extra.length;
   const pick = async (title, values, label) => {
     const sheet = new Alert();
     sheet.title = title;
@@ -7805,9 +7981,17 @@ async function editStyleTweaks(store, lang) {
     const index = await sheet.presentSheet();
     return index >= 0 ? values[index] : null;
   };
-  if (choice === 0) {
+  if (choice < 0 && extra[picked] === "car") {
+    const presets = catalogBgPresets(CATALOG);
+    const value = await pick(T("tw_car"), presets.map(preset => preset.id),
+      id => { const preset = presets.find(item => item.id === id); return `${preset.emoji} ${preset.name}`.trim(); });
+    if (value) tw.bgPreset = value;
+  } else if (choice < 0) {
+    const value = await pick(T("tw_dim"), ["low", "medium", "high"], id => T(`dim_${id}`));
+    if (value) tw.bgDim = value;
+  } else if (choice === 0) {
     const value = await pick(T("tw_accent"), ["theme", ...Object.keys(CATALOG.tweaks.accents)],
-      id => (id === "theme" ? T("tw_accent_theme") : T(`accent_${id}`)));
+      id => (id === "theme" ? T(accentTheme) : T(`accent_${id}`)));
     if (value) tw.accent = value;
   } else if (choice === 1) {
     const value = await pick(T("tw_glass"), ["soft", "normal", "strong"], id => T(`glass_${id}`));
@@ -7817,11 +8001,17 @@ async function editStyleTweaks(store, lang) {
     if (value) tw.frame = value;
   } else if (choice === 3) {
     tw.compact = !tw.compact;
-  } else {
+  } else if (choice === 4) {
     tw.texture = !tw.texture;
+  } else {
+    const value = await pick(T("tw_layout"), ["card", "full"], id => T(`layout_${id}`));
+    if (value) tw.layout = value;
   }
   store.settings.styleTweaks = tw;
+  markLocalStyleEdit(store);
   saveStore(store);
+  // A new car is downloaded now, while the app is open, so the widget has it offline.
+  await ensureBgPreset(store.settings);
 }
 
 function renderWidget(store, now, familyOverride = null) {
@@ -7873,7 +8063,7 @@ function renderWidget(store, now, familyOverride = null) {
   let widget;
   if (String(family).startsWith("accessory")) {
     widget = renderLockScreenWidget(renderStore, renderNow, state, isNight, family, C);
-  } else if (C.catalog && ["small", "medium", "large", "extraLarge"].includes(family)) {
+  } else if (C.catalog && C.catalog.tweaks.layout !== "full" && ["small", "medium", "large", "extraLarge"].includes(family)) {
     // Catalog styles keep their own layout; the week recap is a line of the large size.
     widget = renderCatalogWidget(family === "extraLarge" ? "large" : family, renderStore, renderNow, targetDate,
       isViewingToday, state, C, bgImage, celebration, debugState);
@@ -9423,25 +9613,45 @@ async function openPersonalizationSection(store) {
       },
       {
         title: "Apple Theme",
-        sub: themeLabel(lang, s.theme),
+        sub: styleLabel(lang, s),
         tap: async () => {
           const classic = [
             "system", "minimal_light", "minimal_dark", "oled", "swiss_grid",
             "paper", "latte", "sakura", "mint", "cyber", "matrix", "rgb_gamer",
             "nord", "aurora", "sunset", "ocean", "solaris"
           ];
-          const catalogIds = catalogThemeIds(CATALOG);
+          const catalogIds = catalogThemeIdsOf(CATALOG, "new");
+          const autoTheme = catalogThemeIdsOf(CATALOG, "auto")[0];
+          const cars = autoTheme ? catalogBgPresets(CATALOG) : [];
           let keys = classic;
           if (catalogIds.length) {
-            // Two groups: the 12 new styles first, the classic ones as before.
+            // Three groups: the 12 new styles, the cars, then the classic ones as before.
             const group = new Alert();
             group.title = "Theme";
             group.addAction(catalogText(CATALOG, lang, "menu_new"));
+            if (cars.length) group.addAction(catalogText(CATALOG, lang, "menu_auto"));
             group.addAction(catalogText(CATALOG, lang, "menu_classic"));
             group.addCancelAction(t(lang, "cancel"));
             const picked = await group.presentSheet();
             if (picked < 0) return;
             if (picked === 0) keys = catalogIds;
+            if (picked === 1 && cars.length) {
+              const sheet = new Alert();
+              sheet.title = catalogText(CATALOG, lang, "menu_auto");
+              cars.forEach(car => sheet.addAction(`${car.emoji} ${car.name}`.trim()));
+              sheet.addCancelAction(t(lang, "cancel"));
+              const index = await sheet.presentSheet();
+              if (index < 0) return;
+              // Only the look changes: the car and its colour; the timetable stays as it is.
+              s.theme = autoTheme;
+              s.styleTweaks = { ...sanitizeStyleTweaks(s.styleTweaks, CATALOG), bgPreset: cars[index].id };
+              markLocalStyleEdit(store);
+              saveStore(store);
+              await ensureBgPreset(s);
+              render();
+              table.reload();
+              return;
+            }
           }
           const al = new Alert();
           al.title = "Theme";
@@ -9450,6 +9660,7 @@ async function openPersonalizationSection(store) {
           const idx = await al.presentSheet();
           if (idx >= 0) {
             s.theme = keys[idx];
+            markLocalStyleEdit(store);
             saveStore(store);
             render();
             table.reload();
@@ -9458,7 +9669,7 @@ async function openPersonalizationSection(store) {
       },
       ...(isCatalogTheme(CATALOG, s.theme) ? [{
         title: catalogText(CATALOG, lang, "tweaks"),
-        sub: styleTweaksSummary(lang, s.styleTweaks),
+        sub: styleTweaksSummary(lang, s.styleTweaks, s.theme),
         tap: async () => {
           await editStyleTweaks(store, lang);
           render();
@@ -10861,12 +11072,146 @@ async function showUpdateNotice(lang) {
 }
 
 // ============================================================================
+// WIDGET STYLE FROM THE BOT & CAR BACKGROUNDS
+// ============================================================================
+// The timetable lives only on this phone. The look (theme + tweaks) the person picks in
+// the bot is kept on the server under a link token and comes over by itself; a style
+// change never asks for the timetable again and never touches it.
+
+const STYLE_SYNC_MS = 30 * 60 * 1000;
+const STYLE_TIMEOUT_S = 8;
+const STYLE_TIMEOUT_IN_APP_S = 20;
+const MAX_BG_BYTES = 2 * 1024 * 1024;
+const BG_CACHE_DIR = fm.joinPath(LIB_DIR, "student-planner-bg-cache");
+const STYLE_SPLIT_BACKUP_PATH = fm.joinPath(LIB_DIR, STATE_FILENAME.replace(/\.json$/i, "-before-style-split.json"));
+const CLASSIC_THEME_IDS = [
+  "system", "minimal_light", "minimal_dark", "oled", "swiss_grid", "paper",
+  "latte", "sakura", "mint", "cyber", "matrix", "rgb_gamer", "nord",
+  "aurora", "sunset", "ocean", "solaris", "light", "dark", "graphite"
+];
+
+function styleOriginReady() {
+  return /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(UPDATE_ORIGIN);
+}
+
+// One copy of the saved data, made once by the first version that keeps the style apart.
+function ensureStyleSplitBackup() {
+  try {
+    if (fm.fileExists(STATE_PATH) && !fm.fileExists(STYLE_SPLIT_BACKUP_PATH)) {
+      fm.writeString(STYLE_SPLIT_BACKUP_PATH, fm.readString(STATE_PATH));
+    }
+  } catch (e) {}
+}
+
+// A new file name in the pack means a new picture, so the cache needs no version of its own.
+function bgCachePath(preset) {
+  return fm.joinPath(BG_CACHE_DIR, preset.file.replace(/^bg\//, ""));
+}
+
+function readCachedBgPreset(preset) {
+  try {
+    const path = bgCachePath(preset);
+    if (fm.fileExists(path)) return fm.readImage(path);
+  } catch (e) {}
+  return null;
+}
+
+// Downloads the car picture once; every later run, offline too, reads the local copy.
+// true when a new picture was saved.
+async function ensureBgPreset(settings) {
+  const res = resolveCatalogTheme(CATALOG, settings.theme, settings.styleTweaks);
+  if (!res || !res.bgPreset || !styleOriginReady()) return false;
+  const path = bgCachePath(res.bgPreset);
+  try {
+    if (fm.fileExists(path)) return false;
+    const req = new Request(`${UPDATE_ORIGIN}/${res.bgPreset.file}`);
+    req.timeoutInterval = config.runsInWidget ? STYLE_TIMEOUT_S : STYLE_TIMEOUT_IN_APP_S;
+    const data = await req.load();
+    const status = req.response ? req.response.statusCode : 0;
+    if (status !== 200 || !data) return false;
+    const size = data.getBytes().length;
+    if (size < 1024 || size > MAX_BG_BYTES) return false;
+    const image = Image.fromData(data);
+    if (!image || !image.size || image.size.width < 64 || image.size.height < 64) return false;
+    if (!fm.fileExists(BG_CACHE_DIR)) fm.createDirectory(BG_CACHE_DIR, true);
+    fm.write(path, data);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// A choice made on the phone wins over an older one from the bot.
+function markLocalStyleEdit(store) {
+  if (store.settings.styleSync) store.settings.styleSync.localAt = Date.now();
+}
+
+// The bot's style when it is newer than this phone's; the timetable is not touched.
+function applyRemoteStyle(store, answer) {
+  const sync = store.settings.styleSync;
+  if (!sync || !isRecord(answer) || answer.ok !== true || !isRecord(answer.style)) return false;
+  const updatedAt = Number(answer.updatedAt);
+  if (!Number.isFinite(updatedAt) || updatedAt <= Math.max(sync.appliedAt || 0, sync.localAt || 0)) return false;
+  const theme = answer.style.theme;
+  if (!CLASSIC_THEME_IDS.includes(theme) && !isCatalogTheme(CATALOG, theme)) return false;
+  store.settings.theme = theme;
+  store.settings.styleTweaks = sanitizeStyleTweaks(answer.style.tweaks, CATALOG);
+  sync.appliedAt = Math.trunc(updatedAt);
+  return true;
+}
+
+// Results: "skipped", "same", "applied" or "failed".
+async function syncWidgetStyle(store, { force = false } = {}) {
+  const sync = store.settings.styleSync;
+  if (!sync || !styleOriginReady()) return "skipped";
+  const nowMs = Date.now();
+  const checked = sync.checkedAt || 0;
+  if (!force && checked <= nowMs && nowMs - checked < STYLE_SYNC_MS) return "skipped";
+  let result = "failed";
+  try {
+    const req = new Request(`${UPDATE_ORIGIN}/api/widget-style/${encodeURIComponent(sync.token)}`);
+    req.timeoutInterval = config.runsInWidget ? STYLE_TIMEOUT_S : STYLE_TIMEOUT_IN_APP_S;
+    const text = await req.loadString();
+    const status = req.response ? req.response.statusCode : 0;
+    if (status === 200) result = applyRemoteStyle(store, JSON.parse(text)) ? "applied" : "same";
+  } catch (e) {}
+  sync.checkedAt = nowMs;
+  try { saveStore(store); } catch (e) {}
+  return result;
+}
+
+// true when the widget should be drawn again with a new style or picture.
+async function refreshWidgetStyle(store, options = {}) {
+  const result = await syncWidgetStyle(store, options);
+  const fetched = await ensureBgPreset(store.settings);
+  return result === "applied" || fetched;
+}
+
+// The bot's "🔄 Get the widget" link opens the script with ?styleToken=…
+async function linkStyleFromBot(store, token) {
+  const lang = store.settings.language;
+  if (!STYLE_TOKEN.test(String(token || ""))) return;
+  store.settings.styleSync = { token, appliedAt: 0, localAt: 0, checkedAt: 0 };
+  saveStore(store);
+  const result = await syncWidgetStyle(store, { force: true });
+  await ensureBgPreset(store.settings);
+  const al = new Alert();
+  al.title = t(lang, result === "applied" || result === "same" ? "styleLinked" : "styleLinkFailed");
+  al.addAction(t(lang, "ok"));
+  try {
+    await al.presentAlert();
+  } catch (e) {}
+}
+
+// ============================================================================
 // MAIN APPLICATION ROUTER
 // ============================================================================
 
 async function main() {
   const now = new Date();
+  ensureStyleSplitBackup();
   const store = loadStore(now);
+  const linkToken = args.queryParameters ? args.queryParameters.styleToken : null;
 
   const actionId = args.widgetAction?.id || args.queryParameters?.action || null;
   let openStatsAfter = false;
@@ -10900,10 +11245,16 @@ async function main() {
     const widget = renderWidget(store, now);
     Script.setWidget(widget);
     // After the widget is ready, so a slow or sleeping server cannot hold it back.
-    await Promise.all([updateScript(), syncReminders(store, now)]);
+    const [, , restyled] = await Promise.all([updateScript(), syncReminders(store, now), refreshWidgetStyle(store)]);
+    // A new style from the bot (or the car picture, now cached) shows at once, not at the next refresh.
+    if (restyled) Script.setWidget(renderWidget(store, new Date()));
     Script.complete();
     return;
   }
+
+  if (linkToken) await linkStyleFromBot(store, linkToken);
+  // The bot's style, checked at every start of the app; runs next to the menu.
+  const styling = refreshWidgetStyle(store, { force: !linkToken });
 
   // Runs while the person uses the menu; awaited before the script ends.
   const updating = updateScript();
@@ -10916,7 +11267,7 @@ async function main() {
   if (!store.isConfigured) {
     const done = await runSetupWizard(store);
     if (!done) {
-      await updating;
+      await Promise.all([updating, styling]);
       Script.complete();
       return;
     }
@@ -10929,7 +11280,7 @@ async function main() {
   await openMainMenu(store, now);
   // Tasks, exams or the timetable may have changed in the menu.
   await syncReminders(store, new Date());
-  await updating;
+  await Promise.all([updating, styling]);
   Script.complete();
 }
 

@@ -12,6 +12,9 @@ import java.util.concurrent.TimeUnit
 
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
+        // The look picked in the bot, at most every 30 minutes; the timetable is not touched.
+        StyleSync.ensureSplitBackup(applicationContext)
+        runCatching { StyleSync.sync(applicationContext) }
         val manager = AppWidgetManager.getInstance(applicationContext)
         val provider = ComponentName(applicationContext, StudentPlannerWidgetProvider::class.java)
         StudentPlannerWidgetProvider().onUpdate(

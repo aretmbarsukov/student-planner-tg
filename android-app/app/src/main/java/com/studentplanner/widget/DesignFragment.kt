@@ -328,6 +328,8 @@ class DesignFragment : Fragment(), Refreshable {
     private sealed class ThemeItem {
         data class Header(val text: String) : ThemeItem()
         data class Theme(val palette: ThemePalette) : ThemeItem()
+        /** One car of the "Cars / Blueprints" collection: the car style with this car. */
+        data class Car(val preset: ThemeEngine.BgPreset, val theme: ThemeEngine.Theme) : ThemeItem()
     }
 
     /**
@@ -339,10 +341,21 @@ class DesignFragment : Fragment(), Refreshable {
         val lang = store.language
         val pack = ThemePack.get()
         val items = mutableListOf<ThemeItem>()
-        val catalog = ThemePalettes.catalog()
+        val catalog = ThemePalettes.catalog().filter { it.catalog?.category != "auto" }
+        val tweaks = store.styleTweaks
+        val autoTheme = ThemeEngine.themeIdsOf(pack, "auto").firstOrNull()
+        val cars = if (autoTheme != null) ThemeEngine.bgPresets(pack) else emptyList()
         if (catalog.isNotEmpty()) {
             items.add(ThemeItem.Header(ThemeEngine.text(pack, lang, "menu_new")))
             catalog.forEach { items.add(ThemeItem.Theme(it)) }
+            // The third group: the cars, two per row, each with its own colour.
+            if (cars.isNotEmpty()) {
+                items.add(ThemeItem.Header(ThemeEngine.text(pack, lang, "menu_auto")))
+                cars.forEach { preset ->
+                    ThemePack.resolve(autoTheme!!, tweaks.copy(bgPreset = preset.id, accent = "theme").toJson())
+                        ?.let { items.add(ThemeItem.Car(preset, it)) }
+                }
+            }
             items.add(ThemeItem.Header(ThemeEngine.text(pack, lang, "menu_classic")))
         }
         ThemePalettes.ALL.forEach { items.add(ThemeItem.Theme(it)) }
@@ -399,6 +412,27 @@ class DesignFragment : Fragment(), Refreshable {
                     (holder.itemView as TextView).text = item.text
                     return
                 }
+                if (item is ThemeItem.Car) {
+                    val vh = holder as ThemeVH
+                    vh.card.setContentPadding(0, 0, 0, 0)
+                    vh.card.setCardBackgroundColor(Color.TRANSPARENT)
+                    vh.picture.visibility = View.VISIBLE
+                    vh.picture.setImageBitmap(catalogPreview(item.theme, lang, item.preset))
+                    vh.picture.contentDescription = item.preset.name
+                    vh.name.visibility = View.GONE
+                    vh.dots.visibility = View.GONE
+                    val selected = current == item.theme.id && store.styleTweaks.bgPreset == item.preset.id
+                    vh.card.strokeWidth = if (selected) dp(3) else dp(1)
+                    vh.card.strokeColor = if (selected) Color.parseColor(item.preset.accent) else Color.parseColor("#2A303C")
+                    vh.card.setOnClickListener {
+                        // Only the look changes: the car and its colour; the timetable stays.
+                        store.themeId = item.theme.id
+                        store.styleTweaks = store.styleTweaks.copy(bgPreset = item.preset.id)
+                        StyleSync.markLocalEdit(requireContext())
+                        onSettingChanged(store, rebuild = true)
+                    }
+                    return
+                }
                 val palette = (item as ThemeItem.Theme).palette
                 val vh = holder as ThemeVH
                 val theme = palette.catalog
@@ -429,6 +463,7 @@ class DesignFragment : Fragment(), Refreshable {
                 vh.card.strokeColor = if (selected) Color.parseColor(palette.accent) else Color.parseColor(palette.border)
                 vh.card.setOnClickListener {
                     store.themeId = palette.id
+                    StyleSync.markLocalEdit(requireContext())
                     onSettingChanged(store, rebuild = true)
                 }
             }
@@ -436,7 +471,7 @@ class DesignFragment : Fragment(), Refreshable {
     }
 
     /** A medium-size picture of a catalog style with its emoji and name, drawn like the widget. */
-    private fun catalogPreview(theme: ThemeEngine.Theme, lang: String): android.graphics.Bitmap {
+    private fun catalogPreview(theme: ThemeEngine.Theme, lang: String, car: ThemeEngine.BgPreset? = null): android.graphics.Bitmap {
         val w = 160.0
         val h = 74.0
         val scale = resources.displayMetrics.density
@@ -448,7 +483,9 @@ class DesignFragment : Fragment(), Refreshable {
         }
         canvas.clipPath(clip)
         val pack = ThemePack.get()
-        CatalogWidget.drawOps(canvas, ThemeEngine.surfaceOps(pack, theme, w, h), scale)
+        // A car card shows its car, cropped like the 4x2 widget.
+        val photo = car?.let { BgPresetImages.load(requireContext(), it, (w * scale * 1.2).toInt()) }
+        CatalogWidget.drawOps(canvas, ThemeEngine.surfaceOps(pack, theme, w, h, photo != null, "medium"), scale, photo, w, h)
         canvas.save()
         canvas.translate(92f, 12f)
         CatalogWidget.drawOps(canvas, ThemeEngine.cardOps(theme, 56.0, 50.0, "inner"), scale)
@@ -459,11 +496,11 @@ class DesignFragment : Fragment(), Refreshable {
             return Color.argb((value.a * 255).toInt(), Color.red(rgb), Color.green(rgb), Color.blue(rgb))
         }
         paint.textSize = 18f
-        canvas.drawText(theme.emoji, 12f, 32f, paint)
+        canvas.drawText(car?.emoji ?: theme.emoji, 12f, 32f, paint)
         paint.typeface = CatalogWidget.typeface(theme, "title")
         paint.textSize = 10.5f
         paint.color = tc(theme.color("textPrimary"))
-        val name = android.text.TextUtils.ellipsize(theme.name(lang), paint, 76f, android.text.TextUtils.TruncateAt.END)
+        val name = android.text.TextUtils.ellipsize(car?.name ?: theme.name(lang), paint, 76f, android.text.TextUtils.TruncateAt.END)
         canvas.drawText(name.toString(), 12f, 52f, paint)
         paint.typeface = CatalogWidget.typeface(theme, "time")
         paint.textSize = 9f
@@ -490,14 +527,29 @@ class DesignFragment : Fragment(), Refreshable {
         val pack = ThemePack.get()
         fun t(key: String) = ThemeEngine.text(pack, lang, key)
         val tweaks = store.styleTweaks
+        val car = ThemePack.resolve(store.themeId, tweaks.toJson())?.bgPreset
         fun save(value: ThemeEngine.Tweaks) {
             store.styleTweaks = value
+            StyleSync.markLocalEdit(requireContext())
             onSettingChanged(store, rebuild = true)
         }
         section(container, t("tweaks"))
+        if (car != null) {
+            // Low / medium / high: how dark the layer over the drawing lines is.
+            container.addView(hint(t("tw_dim")))
+            container.addView(chipRow(
+                listOf("low", "medium", "high").map { it to t("dim_$it") },
+                tweaks.bgDim
+            ) { value -> save(store.styleTweaks.copy(bgDim = value)) })
+        }
+        container.addView(hint(t("tw_layout")))
+        container.addView(chipRow(
+            listOf("card", "full").map { it to t("layout_$it") },
+            tweaks.layout
+        ) { value -> save(store.styleTweaks.copy(layout = value)) })
         container.addView(hint(t("tw_accent")))
         container.addView(chipRow(
-            listOf("theme" to t("tw_accent_theme")) +
+            listOf("theme" to t(if (car != null) "tw_accent_car" else "tw_accent_theme")) +
                 ThemeEngine.accents(pack).keys.map { it to t("accent_$it") },
             tweaks.accent
         ) { value -> save(tweaks.copy(accent = value)) })

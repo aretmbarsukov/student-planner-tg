@@ -36,7 +36,7 @@
     },
     "glass": { "soft": 0.65, "normal": 1, "strong": 1.5 },
     "compactScale": 0.88,
-    "defaults": { "accent": "theme", "glass": "normal", "compact": false, "frame": "theme", "texture": true }
+    "defaults": { "accent": "theme", "glass": "normal", "compact": false, "frame": "theme", "texture": true, "bgPreset": "bmw_m5", "bgDim": "medium", "layout": "card" }
   },
   "layout": {
     "small": {
@@ -63,7 +63,8 @@
       "inTimer": "через {t}", "leftTimer": "ще {t}", "next": "НАСТУПНИЙ УРОК", "now": "ЗАРАЗ", "break": "ПЕРЕРВА", "later": "ДАЛІ:", "nowCard": "ЗАРАЗ:",
       "inMin": "через {n} хв", "leftMin": "ще {n} хв", "tomorrow": "Завтра", "dayOff": "Вихідний",
       "noLessons": "Уроків немає", "endOfDay": "Уроки закінчились", "vacation": "КАНІКУЛИ", "daysLeft": "ще {n} дн.",
-      "room": "каб. {r}", "today": "СЬОГОДНІ", "nothingLater": "Більше уроків немає", "day": "ДЕНЬ"
+      "room": "каб. {r}", "today": "СЬОГОДНІ", "nothingLater": "Більше уроків немає", "day": "ДЕНЬ",
+      "menu_auto": "🏎 Авто / Креслення", "tw_car": "Авто", "tw_dim": "Затемнення фону", "dim_low": "Низьке", "dim_medium": "Середнє", "dim_high": "Високе", "tw_accent_car": "Як в авто", "tw_layout": "Макет", "layout_card": "Картка «Далі»", "layout_full": "Повний (блоки)"
     },
     "ru": {
       "menu_new": "✨ Новые стили", "menu_classic": "🎨 Классические стили", "tweaks": "Настройки стиля", "tw_accent": "Акцент", "tw_accent_theme": "Как в теме", "tw_glass": "Прозрачность стекла", "glass_soft": "Прозрачнее", "glass_normal": "Обычная", "glass_strong": "Плотнее", "tw_compact": "Компактный режим", "tw_frame": "Рамка", "frame_theme": "Как в теме", "frame_hairline": "Тонкая", "frame_none": "Без рамки", "tw_texture": "Текстура фона", "on": "Включено", "off": "Выключено", "accent_blue": "Синий", "accent_indigo": "Индиго", "accent_emerald": "Изумрудный", "accent_amber": "Янтарный", "accent_rose": "Розовый", "accent_teal": "Бирюзовый",
@@ -71,7 +72,8 @@
       "inTimer": "через {t}", "leftTimer": "ещё {t}", "next": "СЛЕДУЮЩИЙ УРОК", "now": "СЕЙЧАС", "break": "ПЕРЕМЕНА", "later": "ДАЛЬШЕ:", "nowCard": "СЕЙЧАС:",
       "inMin": "через {n} мин", "leftMin": "ещё {n} мин", "tomorrow": "Завтра", "dayOff": "Выходной",
       "noLessons": "Уроков нет", "endOfDay": "Уроки закончились", "vacation": "КАНИКУЛЫ", "daysLeft": "ещё {n} дн.",
-      "room": "каб. {r}", "today": "СЕГОДНЯ", "nothingLater": "Больше уроков нет", "day": "ДЕНЬ"
+      "room": "каб. {r}", "today": "СЕГОДНЯ", "nothingLater": "Больше уроков нет", "day": "ДЕНЬ",
+      "menu_auto": "🏎 Авто / Чертежи", "tw_car": "Авто", "tw_dim": "Затемнение фона", "dim_low": "Низкое", "dim_medium": "Среднее", "dim_high": "Высокое", "tw_accent_car": "Как у авто", "tw_layout": "Макет", "layout_card": "Карточка «Далее»", "layout_full": "Полный (блоки)"
     },
     "en": {
       "menu_new": "✨ New styles", "menu_classic": "🎨 Classic styles", "tweaks": "Style settings", "tw_accent": "Accent", "tw_accent_theme": "From the style", "tw_glass": "Glass opacity", "glass_soft": "More see-through", "glass_normal": "Normal", "glass_strong": "More solid", "tw_compact": "Compact mode", "tw_frame": "Frame", "frame_theme": "From the style", "frame_hairline": "Thin", "frame_none": "No frame", "tw_texture": "Background texture", "on": "On", "off": "Off", "accent_blue": "Blue", "accent_indigo": "Indigo", "accent_emerald": "Emerald", "accent_amber": "Amber", "accent_rose": "Rose", "accent_teal": "Teal",
@@ -79,7 +81,8 @@
       "inTimer": "in {t}", "leftTimer": "{t} left", "next": "NEXT LESSON", "now": "NOW", "break": "BREAK", "later": "LATER:", "nowCard": "NOW:",
       "inMin": "in {n} min", "leftMin": "{n} min left", "tomorrow": "Tomorrow", "dayOff": "Day off",
       "noLessons": "No lessons", "endOfDay": "Lessons are over", "vacation": "HOLIDAYS", "daysLeft": "{n} days left",
-      "room": "rm. {r}", "today": "TODAY", "nothingLater": "No more lessons", "day": "DAY"
+      "room": "rm. {r}", "today": "TODAY", "nothingLater": "No more lessons", "day": "DAY",
+      "menu_auto": "🏎 Cars / Blueprints", "tw_car": "Car", "tw_dim": "Background dim", "dim_low": "Low", "dim_medium": "Medium", "dim_high": "High", "tw_accent_car": "Car colour", "tw_layout": "Layout", "layout_card": "“Next” card", "layout_full": "Full (blocks)"
     },
     "es": {
       "menu_new": "✨ Estilos nuevos", "menu_classic": "🎨 Estilos clásicos", "tweaks": "Ajustes del estilo", "tw_accent": "Acento", "tw_accent_theme": "Del estilo", "tw_glass": "Opacidad del cristal", "glass_soft": "Más transparente", "glass_normal": "Normal", "glass_strong": "Más opaco", "tw_compact": "Modo compacto", "tw_frame": "Marco", "frame_theme": "Del estilo", "frame_hairline": "Fino", "frame_none": "Sin marco", "tw_texture": "Textura de fondo", "on": "Activado", "off": "Desactivado", "accent_blue": "Azul", "accent_indigo": "Índigo", "accent_emerald": "Esmeralda", "accent_amber": "Ámbar", "accent_rose": "Rosa", "accent_teal": "Turquesa",
@@ -87,7 +90,8 @@
       "inTimer": "en {t}", "leftTimer": "quedan {t}", "next": "SIGUIENTE CLASE", "now": "AHORA", "break": "RECREO", "later": "DESPUÉS:", "nowCard": "AHORA:",
       "inMin": "en {n} min", "leftMin": "quedan {n} min", "tomorrow": "Mañana", "dayOff": "Día libre",
       "noLessons": "Sin clases", "endOfDay": "Las clases terminaron", "vacation": "VACACIONES", "daysLeft": "quedan {n} días",
-      "room": "aula {r}", "today": "HOY", "nothingLater": "No hay más clases", "day": "DÍA"
+      "room": "aula {r}", "today": "HOY", "nothingLater": "No hay más clases", "day": "DÍA",
+      "menu_auto": "🏎 Coches / Planos", "tw_car": "Coche", "tw_dim": "Oscurecer el fondo", "dim_low": "Bajo", "dim_medium": "Medio", "dim_high": "Alto", "tw_accent_car": "Del coche", "tw_layout": "Diseño", "layout_card": "Tarjeta «Siguiente»", "layout_full": "Completo (bloques)"
     }
   },
   "weekdays": {
@@ -117,6 +121,19 @@
     { "emoji": "✍️", "keys": ["мова", "язык", "літерат", "литерат", "укр", "русск", "rus", "literat", "lengua", "language", "grammar"] }
   ],
   "defaultSubjectIcon": "📘",
+  "bgDim": { "about": "Alpha of the scrim (color) drawn over a car background before any text.", "color": "#080A0F", "low": 0.30, "medium": 0.45, "high": 0.60 },
+  "bgCrop": {
+    "about": "How a 16:9 car background fills each size. cover: aspect-fill around the centre. focus: aspect-fill that keeps the preset focus rect [x, y, w, h as parts of the image] whole, with focusPad around it. contain: the whole image across the width on the base colour, faded into it over fade x image height at the top and bottom. Never stretched.",
+    "small": "focus", "medium": "cover", "large": "contain", "focusPad": 0.08, "fade": 0.16
+  },
+  "bgPresets": [
+    { "id": "bmw_m5", "emoji": "🔵", "name": "BMW M5", "accent": "#3B82F6", "file": "bg/bmw_m5.jpg", "w": 1344, "h": 756, "focus": [0.607, 0.553, 0.291, 0.352] },
+    { "id": "porsche_gt3", "emoji": "🏁", "name": "Porsche 911 GT3", "accent": "#E11D48", "file": "bg/porsche_gt3.jpg", "w": 1344, "h": 756, "focus": [0.577, 0.563, 0.291, 0.345] },
+    { "id": "amg_g63", "emoji": "⭐", "name": "Mercedes-AMG G 63", "accent": "#DC2626", "file": "bg/amg_g63.jpg", "w": 1344, "h": 756, "focus": [0.635, 0.566, 0.228, 0.366] },
+    { "id": "audi_rs6", "emoji": "⭕", "name": "Audi RS 6 Avant", "accent": "#EF4444", "file": "bg/audi_rs6.jpg", "w": 1344, "h": 756, "focus": [0.563, 0.549, 0.299, 0.374] },
+    { "id": "nissan_gtr", "emoji": "🔴", "name": "Nissan GT-R R35", "accent": "#E11D48", "file": "bg/nissan_gtr.jpg", "w": 1344, "h": 756, "focus": [0.560, 0.573, 0.277, 0.343] },
+    { "id": "lambo_huracan", "emoji": "🐂", "name": "Lamborghini Huracán", "accent": "#D4A73C", "file": "bg/lambo_huracan.jpg", "w": 1344, "h": 756, "focus": [0.600, 0.579, 0.304, 0.307] }
+  ],
   "themes": [
     {
       "id": "amber_glass", "n": 1, "emoji": "🍯", "category": "new",
@@ -333,6 +350,24 @@
         "border": { "c": "#FFFFFF", "a": 0.08 },
         "innerCard": { "c": "#0E0F12", "a": 0.74 }, "iconTile": { "c": "#2A2C32", "a": 0.9 },
         "indicatorActive": "#F0B040", "indicatorInactive": { "c": "#FFFFFF", "a": 0.22 }
+      },
+      "radius": { "widget": 22, "inner": 13 }
+    },
+    {
+      "id": "auto_blueprint", "n": 13, "emoji": "🏎", "category": "auto", "bgPreset": true,
+      "name": { "uk": "Авто / Креслення", "ru": "Авто / Чертежи", "en": "Cars / Blueprints", "es": "Coches / Planos" },
+      "contrast": "dark",
+      "background": { "type": "gradient", "colors": ["#080A0F", "#141923"], "angle": 180 },
+      "texture": { "type": "none" },
+      "frame": { "style": "hairline", "colors": ["#D7DCE5"], "alpha": 0.22, "width": 1 },
+      "innerFrame": { "style": "hairline", "colors": ["#D7DCE5"], "alpha": 0.18, "width": 0.8 },
+      "font": "default",
+      "palette": {
+        "textPrimary": "#FFFFFF", "textSecondary": "#A3AAB8", "textMuted": "#8C93A2",
+        "label": "#A3AAB8", "cardLabel": "#A3AAB8", "time": "#FFFFFF", "accent": "#3B82F6",
+        "border": { "c": "#D7DCE5", "a": 0.22 },
+        "innerCard": { "c": "#141821", "a": 0.70 }, "iconTile": { "c": "#1E2431", "a": 0.85 },
+        "indicatorActive": "#3B82F6", "indicatorInactive": { "c": "#FFFFFF", "a": 0.28 }
       },
       "radius": { "widget": 22, "inner": 13 }
     }

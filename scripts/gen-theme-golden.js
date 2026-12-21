@@ -83,8 +83,43 @@ function buildGolden() {
       footer: engine.catalogText(pack, lang, "footer", { date: "14.12", n: 6 }),
       missing: engine.catalogText(pack, lang, "no_such_key"),
       day: engine.catalogDayName(pack, lang, 1, 4, 12)
-    }))
+    })),
+    // The car collection: the checked registry, then where each picture goes and what lies over it.
+    presets: engine.catalogBgPresets(pack),
+    photos: buildPhotos(engine, pack)
   };
+}
+
+const PHOTO_SIZES = [
+  { family: "small", w: 170, h: 170 },
+  { family: "small", w: 155, h: 155 },
+  { family: "medium", w: 364, h: 170 },
+  { family: "medium", w: 329, h: 155 },
+  { family: "large", w: 364, h: 382 },
+  { family: "large", w: 300, h: 460 }
+];
+
+function buildPhotos(engine, pack) {
+  const theme = engine.catalogThemeIdsOf(pack, "auto")[0];
+  const dims = ["low", "medium", "high"];
+  const result = [];
+  engine.catalogBgPresets(pack).forEach((preset, index) => {
+    const tweaks = { bgPreset: preset.id, bgDim: dims[index % dims.length], accent: index === 5 ? "teal" : "theme" };
+    const res = engine.resolveCatalogTheme(pack, theme, tweaks);
+    for (const size of PHOTO_SIZES) {
+      result.push({
+        theme,
+        tweaks: engine.sanitizeStyleTweaks(tweaks, pack),
+        accent: res.palette.accent,
+        indicatorActive: res.palette.indicatorActive,
+        scrim: res.scrim,
+        ...size,
+        rect: engine.catalogPhotoRect(pack, res.bgPreset, size.family, size.w, size.h),
+        ops: engine.catalogPresetPhotoOps(pack, res, size.family, size.w, size.h)
+      });
+    }
+  });
+  return result;
 }
 
 function goldenText() {

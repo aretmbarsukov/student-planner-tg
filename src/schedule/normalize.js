@@ -5,7 +5,19 @@ const { boundedString } = require("../utils/strings");
 const { detectLang, tr } = require("../i18n");
 const helpers = require("./helpers");
 const { dayNumber, normalizeVacations, normalizeWeekAnchor } = require("./calendar");
-const { catalogThemeIds, sanitizeStyleTweaks } = require("./themes");
+const { widgetThemeIds, sanitizeStyleTweaks } = require("./themes");
+
+const STYLE_TOKEN = /^[A-Za-z0-9_-]{22,64}$/;
+const HTTPS_ORIGIN = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
+
+/** { token, server } that links a widget to its style on the server, or null. */
+function normalizeStyleSync(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const token = typeof raw.token === "string" ? raw.token : "";
+  const server = typeof raw.server === "string" ? raw.server : "";
+  if (!STYLE_TOKEN.test(token) || !HTTPS_ORIGIN.test(server)) return null;
+  return { token, server };
+}
 const {
   SUBJECT_COLORS, normalizeWord, registerDay, toDayNumber, parseTime, toMinutes,
   minutesToHHMM, normalizeColor, looksLikeFree, makeSubjectId, createSubjectRegistry,
@@ -311,13 +323,7 @@ function normalizeConfig(raw, lang) {
 
   const settingsSource = source.settings && typeof source.settings === "object" ? source.settings : {};
   const gradeScale = GRADE_SCALES.includes(Number(settingsSource.gradeScale)) ? Number(settingsSource.gradeScale) : 10;
-  const allowedThemes = [
-    "system", "minimal_light", "minimal_dark", "oled", "aurora", "sunset",
-    "mint", "paper", "nord", "cyber", "latte", "swiss_grid", "sakura",
-    "matrix", "rgb_gamer", "ocean", "solaris", "light", "dark", "graphite",
-    // The 12 catalog styles (shared/widget-themes.json).
-    ...catalogThemeIds()
-  ];
+  const allowedThemes = widgetThemeIds();
   const allowedAccents = ["blue", "indigo", "emerald", "amber", "rose", "teal"];
   const blockIds = ["timeline", "tasks", "exams", "next_day", "free_windows"];
   const statTileIds = ["tasks", "exams", "load", "streak", "lessons_left", "gpa", "attendance"];
@@ -421,6 +427,8 @@ function normalizeConfig(raw, lang) {
       ...(settingsSource.styleTweaks && typeof settingsSource.styleTweaks === "object"
         ? { styleTweaks: sanitizeStyleTweaks(settingsSource.styleTweaks) }
         : {}),
+      // The link to the look picked in the bot; only when the server put one in.
+      ...(normalizeStyleSync(settingsSource.styleSync) ? { styleSync: normalizeStyleSync(settingsSource.styleSync) } : {}),
       accent: allowedAccents.includes(settingsSource.accent) ? settingsSource.accent : "blue",
       bgStyle: settingsSource.bgStyle === "clean" ? "clean" : "glow",
       cardRadius: ["sharp", "rounded", "pill"].includes(settingsSource.cardRadius)

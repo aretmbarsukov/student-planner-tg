@@ -116,6 +116,9 @@ function mainKeyboard(lang, ctx = null) {
   if (WEBAPP_URL) {
     keyboard.webApp(tr(lang, "openBuilder"), `${WEBAPP_URL}?lang=${lang}&platform=${platform}`).row();
   }
+  // The look apart from the timetable: changing it never asks for the lessons again.
+  keyboard.text(tr(lang, "widgetLook"), "ws:home").row();
+  keyboard.text(tr(lang, "widgetGet"), "ws:get").row();
   keyboard.text(tr(lang, "aiPromptButton"), `prompt:${lang}`).row();
   keyboard.text("🍎 iPhone", "platform:ios").text("🤖 Android", "platform:android").row();
   if (platform === "android") keyboard.text(tr(lang, "updateApp"), "apk:update").row();

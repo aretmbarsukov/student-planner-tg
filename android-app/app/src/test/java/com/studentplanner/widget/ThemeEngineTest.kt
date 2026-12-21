@@ -108,7 +108,8 @@ class ThemeEngineTest {
     @Test
     fun resolvedThemesMatchTheIphone() {
         val cases = golden.getAsJsonArray("themes")
-        assertEquals(36, cases.size())
+        // 12 new styles and the car style, three sets of tweaks each.
+        assertEquals(39, cases.size())
         for (element in cases) {
             val case = element.asJsonObject
             val id = case.get("id").asString
@@ -202,10 +203,68 @@ class ThemeEngineTest {
 
     @Test
     fun brokenTweaksFallBackToTheDefaults() {
-        val raw = JsonParser.parseString("""{"accent":"neon","glass":7,"compact":"yes","frame":"thick","texture":0}""")
-        assertEquals(ThemeEngine.Tweaks(), ThemeEngine.sanitizeTweaks(raw, pack))
-        assertEquals(ThemeEngine.Tweaks(), ThemeEngine.sanitizeTweaks(null, pack))
-        assertEquals(ThemeEngine.Tweaks(), ThemeEngine.sanitizeTweaks(JsonArray(), pack))
+        val raw = JsonParser.parseString(
+            """{"accent":"neon","glass":7,"compact":"yes","frame":"thick","texture":0,"bgPreset":"trabant","bgDim":9,"layout":"bento"}"""
+        )
+        // The first car of the pack is the default one.
+        val defaults = ThemeEngine.Tweaks(bgPreset = "bmw_m5")
+        assertEquals(defaults, ThemeEngine.sanitizeTweaks(raw, pack))
+        assertEquals(defaults, ThemeEngine.sanitizeTweaks(null, pack))
+        assertEquals(defaults, ThemeEngine.sanitizeTweaks(JsonArray(), pack))
+        assertEquals(ThemeEngine.Tweaks(), ThemeEngine.sanitizeTweaks(null, null))
+    }
+
+    @Test
+    fun carBackgroundsMatchTheIphone() {
+        val presets = golden.getAsJsonArray("presets")
+        val ours = ThemeEngine.bgPresets(pack)
+        assertEquals(6, ours.size)
+        assertEquals(presets.size(), ours.size)
+        presets.forEachIndexed { index, element ->
+            val expected = element.asJsonObject
+            val actual = ours[index]
+            assertEquals(expected.get("id").asString, actual.id)
+            assertEquals(expected.get("accent").asString, actual.accent)
+            assertEquals(expected.get("file").asString, actual.file)
+            assertEquals(expected.get("w").asInt, actual.w)
+            assertEquals(expected.get("h").asInt, actual.h)
+            expected.getAsJsonArray("focus").forEachIndexed { i, v -> near(v.asDouble, actual.focus[i], "${actual.id} focus $i") }
+        }
+        val cases = golden.getAsJsonArray("photos")
+        assertEquals(36, cases.size())
+        for (element in cases) {
+            val case = element.asJsonObject
+            val family = case.get("family").asString
+            val w = case.get("w").asDouble
+            val h = case.get("h").asDouble
+            val tweaks = case.getAsJsonObject("tweaks")
+            val where = "${tweaks.get("bgPreset").asString} $family ${w}x$h"
+            val theme = ThemeEngine.resolve(pack, case.get("theme").asString, tweaks) ?: error("$where: not resolved")
+            assertEquals(where, tweaks, theme.tweaks.toJson())
+            color(case.getAsJsonObject("accent"), theme.color("accent"), "$where accent")
+            color(case.getAsJsonObject("indicatorActive"), theme.color("indicatorActive"), "$where active dot")
+            color(case.getAsJsonObject("scrim"), theme.scrim!!, "$where scrim")
+            val rect = case.getAsJsonObject("rect")
+            val preset = theme.bgPreset!!
+            val place = ThemeEngine.photoRect(pack, preset, family, w, h)
+            assertEquals("$where mode", rect.get("mode").asString, place.mode)
+            near(rect.get("x").asDouble, place.x, "$where x")
+            near(rect.get("y").asDouble, place.y, "$where y")
+            near(rect.get("w").asDouble, place.w, "$where w")
+            near(rect.get("h").asDouble, place.h, "$where h")
+            // Never stretched; it covers the widget except in "contain".
+            assertEquals("$where aspect", preset.w.toDouble() / preset.h, place.w / place.h, 0.0001)
+            if (place.mode != "contain") {
+                assertTrue("$where covers", place.x <= 0.0 && place.y <= 0.0 && place.x + place.w >= w - 0.001 && place.y + place.h >= h - 0.001)
+            }
+            ops(case.getAsJsonArray("ops"), ThemeEngine.presetPhotoOps(pack, theme, family, w, h), "$where ops")
+        }
+        assertEquals(listOf("auto_blueprint"), ThemeEngine.themeIdsOf(pack, "auto"))
+        assertEquals(12, ThemeEngine.themeIdsOf(pack, "new").size)
+        // No picture yet: the car style still draws its own dark gradient.
+        val car = ThemeEngine.resolve(pack, "auto_blueprint")!!
+        assertTrue(ThemeEngine.surfaceOps(pack, car, 300.0, 150.0, photo = false).none { it.t == "photo" })
+        assertEquals(1, ThemeEngine.surfaceOps(pack, car, 300.0, 150.0, photo = true, family = "medium").count { it.t == "photo" })
     }
 
     @Test

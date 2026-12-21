@@ -23,8 +23,23 @@ export function catalogReady() {
   return Boolean(engine);
 }
 
+/** The "new" catalog styles only: the car style has its own tab. */
 export function catalogIds() {
-  return engine ? engine.catalogThemeIds(engine.THEME_PACK) : [];
+  return engine ? engine.catalogThemeIdsOf(engine.THEME_PACK, "new") : [];
+}
+
+/** The car style's id, or "" when the pack has none. */
+export function autoThemeId() {
+  return engine ? engine.catalogThemeIdsOf(engine.THEME_PACK, "auto")[0] || "" : "";
+}
+
+/** The car backgrounds: [{ id, emoji, name, accent, file, ... }]. */
+export function carPresets() {
+  return engine ? engine.catalogBgPresets(engine.THEME_PACK) : [];
+}
+
+export function isCarTheme(id) {
+  return Boolean(id) && id === autoThemeId();
 }
 
 export function isCatalogTheme(id) {
@@ -51,7 +66,37 @@ export function catalogAccents() {
 export function sanitizeTweaks(raw) {
   return engine
     ? engine.sanitizeStyleTweaks(raw, engine.THEME_PACK)
-    : { accent: "theme", glass: "normal", compact: false, frame: "theme", texture: true };
+    : { accent: "theme", glass: "normal", compact: false, frame: "theme", texture: true, bgPreset: "", bgDim: "medium", layout: "card" };
+}
+
+// ---- Car pictures ------------------------------------------------------------
+
+// file -> HTMLImageElement; loaded once, then every preview draws from memory.
+const bgImages = new Map();
+let onBgLoaded = null;
+
+/** Called when a car picture arrives, so the previews can be drawn again with it. */
+export function onCarPictureLoaded(callback) {
+  onBgLoaded = callback;
+}
+
+function bgImage(preset) {
+  if (!preset || !/^bg\/[a-z0-9_]{2,40}\.jpg$/.test(preset.file)) return null;
+  let image = bgImages.get(preset.file);
+  if (!image) {
+    image = new Image();
+    image.decoding = "async";
+    image.addEventListener("load", () => onBgLoaded && onBgLoaded(), { once: true });
+    image.src = `/${preset.file}`;
+    bgImages.set(preset.file, image);
+  }
+  return image.complete && image.naturalWidth > 0 ? image : null;
+}
+
+/** Background ops: with the car picture when it is loaded, else the plain gradient. */
+function surfaceOps(pack, res, w, h, family) {
+  const image = res.bgPreset ? bgImage(res.bgPreset) : null;
+  return { ops: engine.catalogSurfaceOps(pack, res, w, h, { photo: Boolean(image), family }), image };
 }
 
 // ---- Drawing ---------------------------------------------------------------
@@ -61,10 +106,13 @@ function rgba(hex, alpha) {
   return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${alpha})`;
 }
 
-function drawOps(ctx, ops) {
+function drawOps(ctx, ops, image = null) {
   for (const op of ops) {
     ctx.save();
-    if (op.t === "rect") {
+    if (op.t === "photo") {
+      // Placed by the engine: never stretched, same crop as on the phones.
+      if (image && op.w > 0 && op.h > 0) ctx.drawImage(image, op.x, op.y, op.w, op.h);
+    } else if (op.t === "rect") {
       ctx.fillStyle = rgba(op.c, op.a);
       ctx.fillRect(op.x, op.y, op.w, op.h);
     } else if (op.t === "oval") {
@@ -191,14 +239,15 @@ export function drawThemeCard(canvas, id, tweaks, lang) {
   const h = 84;
   const ctx = prepare(canvas, w, h);
   clipWidget(ctx, w, h, 16);
-  drawOps(ctx, engine.catalogSurfaceOps(engine.THEME_PACK, res, w, h));
+  const surface = surfaceOps(engine.THEME_PACK, res, w, h, "medium");
+  drawOps(ctx, surface.ops, surface.image);
   drawAt(ctx, 96, 14, engine.catalogCardOps(res, 50, 56, "inner"));
   const p = res.palette;
   ctx.font = "20px system-ui";
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
-  ctx.fillText(res.emoji, 13, 13);
-  text(ctx, catalogThemeName(id, lang), 13, 44, 78, 11, font(res, "title", 11), p.textPrimary);
+  ctx.fillText(res.bgPreset ? res.bgPreset.emoji || res.emoji : res.emoji, 13, 13);
+  text(ctx, res.bgPreset ? res.bgPreset.name : catalogThemeName(id, lang), 13, 44, 78, 11, font(res, "title", 11), p.textPrimary);
   text(ctx, "08:30", 13, 60, 60, 10, font(res, "time", 10), p.time);
   drawAt(ctx, 104, 30, engine.catalogDotsOps(res, ["done", "active", "todo", "todo"], 4, 3));
 }
@@ -218,7 +267,8 @@ export function drawWidgetPreview(canvas, id, tweaks, family, sample, lang) {
   canvas.style.aspectRatio = `${w} / ${h}`;
   const ctx = prepare(canvas, w, h);
   clipWidget(ctx, w, h, res.radius.widget);
-  drawOps(ctx, engine.catalogSurfaceOps(pack, res, w, h));
+  const surface = surfaceOps(pack, res, w, h, family);
+  drawOps(ctx, surface.ops, surface.image);
   const p = res.palette;
   const T = (key, vars) => engine.catalogText(pack, lang, key, vars);
   const sizes = engine.catalogLayout(pack, family, res.tweaks.compact);

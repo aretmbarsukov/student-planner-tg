@@ -27,6 +27,7 @@ const { startConfigDelivery, sendAppUpdate, isApkUpdateRunning, errorSummary } =
 const { createJsonParts } = require("./jsonParts");
 const { BoundedMap } = require("../utils/boundedMap");
 const { registerStyleBroadcast } = require("./broadcastStyles");
+const { registerWidgetStyleMenu } = require("./widgetStyle");
 
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 // Telegram retries an update for at most a few hours; this covers far more than that.
@@ -111,6 +112,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
 
   // Only on an admin's confirmation, never on start or deploy.
   registerStyleBroadcast(bot);
+  registerWidgetStyleMenu(bot);
 
   bot.command("export_users", async ctx => {
     if (!canSeeUsers(ctx)) {

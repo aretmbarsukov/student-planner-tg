@@ -44,6 +44,7 @@ object ConfigSchema {
             settings.objectOrRemove("celebration")
             settings.objectOrRemove("lockScreen")
             settings.objectOrRemove("styleTweaks")
+            settings.objectOrRemove("styleSync")
             settings.numberField("gpaTarget")
             settings.numberField("gradeScale")
             settings.numberField("attendanceLimit")

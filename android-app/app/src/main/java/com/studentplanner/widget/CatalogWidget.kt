@@ -332,7 +332,18 @@ object CatalogWidget {
                     canvas.drawPath(path, stroke)
                 }
                 "tile" -> drawTile(canvas, op, pxPerDp)
-                "photo" -> if (photo != null) drawPhoto(canvas, photo, w, h)
+                "photo" -> if (photo != null) {
+                    // A car picture comes with its own rect from the engine; the person's photo fills the widget.
+                    if (op.w > 0 && op.h > 0) {
+                        canvas.drawBitmap(
+                            photo, null,
+                            RectF(op.x.toFloat(), op.y.toFloat(), (op.x + op.w).toFloat(), (op.y + op.h).toFloat()),
+                            Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+                        )
+                    } else {
+                        drawPhoto(canvas, photo, w, h)
+                    }
+                }
             }
         }
     }
@@ -542,7 +553,7 @@ object CatalogWidget {
             addRoundRect(RectF(0f, 0f, widthDp.toFloat(), heightDp.toFloat()), theme.radiusWidget.toFloat(), theme.radiusWidget.toFloat(), Path.Direction.CW)
         }
         canvas.clipPath(clip)
-        drawOps(canvas, ThemeEngine.surfaceOps(pack, theme, widthDp, heightDp, photo != null), pxPerDp, photo, widthDp, heightDp)
+        drawOps(canvas, ThemeEngine.surfaceOps(pack, theme, widthDp, heightDp, photo != null, family), pxPerDp, photo, widthDp, heightDp)
 
         val p = theme
         var navTop = 0.0
@@ -827,6 +838,55 @@ object CatalogWidget {
         return min(density, fit).coerceAtLeast(1f)
     }
 
+    /** A car style shows its car (from the APK); the other styles the person's own photo, if any. */
+    private fun photoFor(
+        context: Context,
+        pack: JsonObject?,
+        theme: ThemeEngine.Theme,
+        family: String,
+        widthDp: Double,
+        heightDp: Double,
+        pxPerDp: Float,
+        photoUri: String
+    ): Bitmap? {
+        val preset = theme.bgPreset
+        if (preset != null) {
+            val place = ThemeEngine.photoRect(pack, preset, family, widthDp, heightDp)
+            return BgPresetImages.load(context, preset, (place.w * pxPerDp).roundToInt())
+        }
+        return if (photoUri.isNotBlank()) {
+            WidgetBackground.cachedPhoto(context, photoUri, (widthDp * pxPerDp).roundToInt(), (heightDp * pxPerDp).roundToInt())
+        } else null
+    }
+
+    /**
+     * Only the background of a catalog style (picture, scrim, frame), for the classic
+     * "full" layout drawn over it by the widget provider.
+     */
+    fun surfaceBitmap(
+        context: Context,
+        pack: JsonObject?,
+        theme: ThemeEngine.Theme,
+        family: String,
+        widthDp: Double,
+        heightDp: Double,
+        photoUri: String
+    ): Bitmap {
+        val scale = pixelScale(context.resources.displayMetrics.density, widthDp, heightDp)
+        val photo = photoFor(context, pack, theme, family, widthDp, heightDp, scale, photoUri)
+        val bitmap = Bitmap.createBitmap(
+            max(1, (widthDp * scale).roundToInt()),
+            max(1, (heightDp * scale).roundToInt()),
+            Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(bitmap)
+        canvas.scale(scale, scale)
+        val radius = theme.radiusWidget.toFloat()
+        canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, widthDp.toFloat(), heightDp.toFloat()), radius, radius, Path.Direction.CW) })
+        drawOps(canvas, ThemeEngine.surfaceOps(pack, theme, widthDp, heightDp, photo != null, family), scale, photo, widthDp, heightDp)
+        return bitmap
+    }
+
     /**
      * The widget for a catalog style. The caller sets the taps: catalog_root opens
      * the app, catalog_prev / catalog_today / catalog_next move the day.
@@ -847,9 +907,7 @@ object CatalogWidget {
     ): RemoteViews {
         val density = context.resources.displayMetrics.density
         val scale = pixelScale(density, widthDp, heightDp)
-        val photo = if (photoUri.isNotBlank()) {
-            WidgetBackground.cachedPhoto(context, photoUri, (widthDp * scale).roundToInt(), (heightDp * scale).roundToInt())
-        } else null
+        val photo = photoFor(context, pack, theme, family, widthDp, heightDp, scale, photoUri)
         val (bitmap, place) = draw(pack, theme, model, extras, lang, family, widthDp, heightDp, scale, photo)
         val views = RemoteViews(context.packageName, R.layout.widget_catalog)
         views.setImageViewBitmap(R.id.catalog_image, bitmap)

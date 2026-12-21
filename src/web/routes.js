@@ -22,6 +22,8 @@ const { buildScript, latestScript } = require("../schedule/generator");
 const { deliverBuilt } = require("../bot/actions");
 const { makeTestConfig } = require("../bot/ui");
 const { renderImportPage } = require("./importPage");
+const { renderStyleLinkPage } = require("./styleLinkPage");
+const widgetStyles = require("../data/widgetStyles");
 const { version: APP_VERSION } = require("../../package.json");
 
 // Express 4 does not await handlers: a rejected promise would be unhandled and end
@@ -103,6 +105,20 @@ function ownerCheck(initData, userId) {
   return null;
 }
 
+/**
+ * The config with the link to the person's widget style: the phone then fetches
+ * later style changes by itself. Only a public https server can be reached.
+ */
+function withStyleLink(config, userId) {
+  if (!/^https:\/\//.test(WEBAPP_URL || "")) return config;
+  const token = widgetStyles.ensureStyleToken(userId);
+  if (!token) return config;
+  const settings = config.settings && typeof config.settings === "object" && !Array.isArray(config.settings)
+    ? config.settings
+    : {};
+  return { ...config, settings: { ...settings, styleSync: { token, server: WEBAPP_URL.replace(/\/+$/, "") } } };
+}
+
 function registerRoutes(app, { bot }) {
   const publicReadLimiter = rateLimit({ windowMs: 60 * 1000, max: 120 });
   const apiWriteLimiter = rateLimit({ windowMs: 60 * 1000, max: 20 });
@@ -169,6 +185,48 @@ function registerRoutes(app, { bot }) {
     );
     res.set("Cache-Control", "no-store");
     return res.type("html").send(renderImportPage({ deepLink, copyText, nonce }));
+  });
+
+  // The widget asks here for the look picked in the bot. Only the style: the
+  // timetable never leaves the phone. The token is a bearer link: not logged.
+  app.get("/api/widget-style/:token", publicReadLimiter, guard(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.set("X-Robots-Tag", "noindex, nofollow");
+    if (!widgetStyles.TOKEN.test(req.params.token)) return res.status(404).json({ ok: false, error: "Not found" });
+    // After a sleep the saved styles come back from Telegram first.
+    await waitForRestore();
+    const record = widgetStyles.styleByToken(req.params.token);
+    if (!record) return res.status(404).json({ ok: false, error: "Not found" });
+    return res.json(widgetStyles.publicStyle(record));
+  }));
+
+  // "Apply style" in the builder: saves the look only, nothing is generated or sent.
+  app.post("/api/widget-style", apiWriteLimiter, guard(async (req, res) => {
+    const body = req.body || {};
+    const auth = getVerifiedMiniAppUser(body.initData, body.userId);
+    if (!auth.ok) return res.status(401).json({ ok: false, error: auth.error });
+    await waitForRestore();
+    const result = widgetStyles.saveWidgetStyle(auth.user.id, body.style);
+    if (!result.ok) return res.status(400).json({ ok: false, error: result.error });
+    res.set("Cache-Control", "no-store");
+    return res.json({ ok: true, changed: result.changed, style: result.record.style });
+  }));
+
+  // Opened from the bot's "🔄 Get the widget" button: links the phone to the style.
+  app.get("/style-link", publicReadLimiter, (req, res) => {
+    const token = typeof req.query.t === "string" ? req.query.t : "";
+    const lang = LANGS.includes(req.query.lang) ? req.query.lang : "uk";
+    const origin = WEBAPP_URL || `${req.protocol}://${req.get("host")}`;
+    res.set("Cache-Control", "no-store");
+    res.set("X-Robots-Tag", "noindex, nofollow");
+    if (!widgetStyles.TOKEN.test(token)) {
+      return res.status(400).type("html").send("<!doctype html><html><body><p>Invalid link.</p></body></html>");
+    }
+    res.set(
+      "Content-Security-Policy",
+      "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    );
+    return res.type("html").send(renderStyleLinkPage({ token, origin, lang }));
   });
 
   app.post("/api/session", sessionLimiter, (req, res) => {
@@ -395,7 +453,7 @@ function registerRoutes(app, { bot }) {
       const lang = LANGS.includes(body.lang) ? body.lang : detectLang(body.lang);
       const platform = body.platform === "android" ? "android" : "ios";
 
-      const built = await buildScript(config, lang);
+      const built = await buildScript(withStyleLink(config, auth.user.id), lang);
       if (!hasLessons(built.normalized)) {
         return res.status(400).json({ ok: false, error: "config has no lessons" });
       }
@@ -406,6 +464,9 @@ function registerRoutes(app, { bot }) {
       generatesInProgress.add(chatId);
       let outcome;
       try {
+        // The bot's "🎨 Widget look" menu starts from the style the widget got.
+        const { theme, styleTweaks } = built.normalized.settings;
+        widgetStyles.saveWidgetStyle(auth.user.id, { theme, tweaks: styleTweaks });
         trackUser(auth.user, lang, platform);
         userPlatforms.set(Number(auth.user.id), platform);
         outcome = await deliverToMiniAppUser({ chatId, built, lang, platform, user: auth.user });

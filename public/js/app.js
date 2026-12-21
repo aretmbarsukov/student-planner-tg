@@ -6,7 +6,8 @@ import { createDraftStore } from "./draft.js";
 import { makeDraft, hasContent, MY_TIMETABLE_KEYS } from "./draft-core.js";
 import {
   loadCatalog, catalogReady, catalogIds, isCatalogTheme, catalogText, catalogThemeName, catalogEmoji,
-  catalogAccents, sanitizeTweaks, drawThemeCard, drawWidgetPreview
+  catalogAccents, sanitizeTweaks, drawThemeCard, drawWidgetPreview,
+  autoThemeId, carPresets, isCarTheme, onCarPictureLoaded
 } from "./catalog-preview.js";
 import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS, GRADE_SCALES } from "./constants.js";
 import {
@@ -23,6 +24,7 @@ const params = new URLSearchParams(window.location.search);
 // The "new styles" button of the bot opens the builder right at the style picker.
 const OPEN_STYLES = params.get("open") === "styles";
 const DEFAULT_TWEAKS = { accent: "theme", glass: "normal", compact: false, frame: "theme", texture: true };
+const THEME_TABS = ["new", "auto", "classic"];
 
 
 function detectInitialLang() {
@@ -496,6 +498,8 @@ function renderStyleCustomizer({ previewOnly = false } = {}) {
     <div class="card" id="stylePicker">
       <div class="card-head"><div><h2>${escapeHtml(tr("themeTitle"))}</h2></div></div>
       ${themePickerHtml()}
+      ${tg && tg.initData ? `<button type="button" class="btn secondary block apply-style" data-apply-style ${state.applyingStyle ? "disabled" : ""}>${escapeHtml(tr("applyStyle"))}</button>
+      <p class="hint">${escapeHtml(tr("applyStyleHint"))}</p>` : ""}
     </div>
     ${catalogTheme ? styleTweaksHtml() : ""}
     <div class="card customizer-grid">
@@ -625,12 +629,22 @@ function themePickerHtml() {
       </button>`).join("")}</div>`;
   // Without the engine (an old server or no network) only the classic styles are offered.
   if (!catalogReady()) return classicGrid;
-  const tab = state.themeTab === "classic" ? "classic" : "new";
-  const tabs = `<div class="choice-grid theme-tabs" role="tablist">
-      <button type="button" role="tab" aria-selected="${tab === "new"}" class="choice-card${tab === "new" ? " selected" : ""}" data-theme-tab="new">${escapeHtml(catalogText(state.lang, "menu_new"))}</button>
-      <button type="button" role="tab" aria-selected="${tab === "classic"}" class="choice-card${tab === "classic" ? " selected" : ""}" data-theme-tab="classic">${escapeHtml(catalogText(state.lang, "menu_classic"))}</button>
+  const cars = autoThemeId() ? carPresets() : [];
+  const tabIds = THEME_TABS.filter(id => id !== "auto" || cars.length);
+  const tab = tabIds.includes(state.themeTab) ? state.themeTab : "new";
+  const tabLabel = { new: "menu_new", auto: "menu_auto", classic: "menu_classic" };
+  // The third tab, «🏎 Cars / Blueprints», sits between the new and the classic styles.
+  const tabs = `<div class="choice-grid theme-tabs" role="tablist">${tabIds.map(id => `
+      <button type="button" role="tab" aria-selected="${tab === id}" class="choice-card${tab === id ? " selected" : ""}" data-theme-tab="${id}">${escapeHtml(catalogText(state.lang, tabLabel[id]))}</button>`).join("")}
     </div>`;
   if (tab === "classic") return tabs + classicGrid;
+  if (tab === "auto") {
+    const chosen = isCarTheme(state.theme) ? sanitizeTweaks(state.styleTweaks).bgPreset : "";
+    return `${tabs}<div class="theme-grid">${cars.map(car => `<button type="button" class="theme-card catalog-card${car.id === chosen ? " selected" : ""}" data-car="${escapeHtml(car.id)}">
+        <canvas data-car-canvas="${escapeHtml(car.id)}" aria-hidden="true"></canvas>
+        <span class="theme-name">${escapeHtml(`${car.emoji} ${car.name}`.trim())}</span>
+      </button>`).join("")}</div>`;
+  }
   return `${tabs}<div class="theme-grid">${catalogIds().map(id => `<button type="button" class="theme-card catalog-card${id === state.theme ? " selected" : ""}" data-theme="${id}">
         <canvas data-theme-canvas="${id}" aria-hidden="true"></canvas>
         <span class="theme-name">${escapeHtml(`${catalogEmoji(id)} ${catalogThemeName(id, state.lang)}`.trim())}</span>
@@ -642,11 +656,14 @@ function styleTweaksHtml() {
   const T = key => escapeHtml(catalogText(state.lang, key));
   const choice = (name, values, label) => `<div class="choice-grid">${values.map(value => `<button type="button" class="choice-card${tw[name] === value ? " selected" : ""}" data-tweak="${name}" data-value="${value}">${label(value)}</button>`).join("")}</div>`;
   const accents = catalogAccents();
+  const car = isCarTheme(state.theme);
   return `<div class="card customizer-grid">
       <h2>${T("tweaks")}</h2>
+      ${car ? `<div><p class="hint" style="margin:0 0 8px">${T("tw_dim")}</p>${choice("bgDim", ["low", "medium", "high"], value => T(`dim_${value}`))}</div>` : ""}
+      <div><p class="hint" style="margin:0 0 8px">${T("tw_layout")}</p>${choice("layout", ["card", "full"], value => T(`layout_${value}`))}</div>
       <div><p class="hint" style="margin:0 0 8px">${T("tw_accent")}</p>
         <div class="accent-grid">
-          <button type="button" class="accent-choice${tw.accent === "theme" ? " selected" : ""}" data-tweak="accent" data-value="theme"><i class="accent-swatch theme-accent"></i><span>${T("tw_accent_theme")}</span></button>
+          <button type="button" class="accent-choice${tw.accent === "theme" ? " selected" : ""}" data-tweak="accent" data-value="theme"><i class="accent-swatch theme-accent"></i><span>${T(car ? "tw_accent_car" : "tw_accent_theme")}</span></button>
           ${Object.entries(accents).map(([id, color]) => `<button type="button" class="accent-choice${tw.accent === id ? " selected" : ""}" data-tweak="accent" data-value="${escapeHtml(id)}"><i class="accent-swatch" style="background:${safeColor(color)}"></i><span>${T(`accent_${id}`)}</span></button>`).join("")}
         </div>
       </div>
@@ -681,6 +698,10 @@ function paintCatalog() {
   const tweaks = sanitizeTweaks(state.styleTweaks);
   el.styleCustomizer.querySelectorAll("[data-theme-canvas]").forEach(canvas => {
     drawThemeCard(canvas, canvas.dataset.themeCanvas, tweaks, state.lang);
+  });
+  // Each car card in its own colour, whatever accent the current style has.
+  el.styleCustomizer.querySelectorAll("[data-car-canvas]").forEach(canvas => {
+    drawThemeCard(canvas, autoThemeId(), { ...tweaks, bgPreset: canvas.dataset.carCanvas, accent: "theme" }, state.lang);
   });
   const preview = el.styleCustomizer.querySelector("[data-catalog-canvas]");
   if (preview) drawWidgetPreview(preview, state.theme, tweaks, state.previewFamily, previewSample(), state.lang);
@@ -1247,6 +1268,37 @@ async function trackMiniAppSession() {
   }
 }
 
+/**
+ * "Apply style": saves only the look on the server (user_widget_style). Nothing is
+ * generated or sent, the timetable on the phone stays; a linked widget fetches it.
+ */
+async function applyStyleOnly() {
+  const user = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+  if (state.applyingStyle || !user || !tg.initData) return;
+  state.applyingStyle = true;
+  haptics.tap();
+  try {
+    const style = {
+      theme: state.theme,
+      tweaks: isCatalogTheme(state.theme) ? sanitizeTweaks(state.styleTweaks) : DEFAULT_TWEAKS
+    };
+    const response = await fetchWithTimeout("/api/widget-style", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: user.id, initData: tg.initData, style })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || "server_error");
+    haptics.success();
+    alertUser(tr("applyStyleDone"));
+  } catch (_error) {
+    haptics.error();
+    alertUser(tr("applyStyleFailed"));
+  } finally {
+    state.applyingStyle = false;
+  }
+}
+
 async function generateWidget() {
   if (state.submitting) return;
   if (!validateAll()) return;
@@ -1375,7 +1427,7 @@ function applyDesignPart(config) {
   const settings = config.settings || {};
   state.theme = knownTheme(settings.theme) ? settings.theme : "aurora";
   state.styleTweaks = sanitizeTweaks(settings.styleTweaks || DEFAULT_TWEAKS);
-  if (isCatalogTheme(state.theme)) state.themeTab = "new";
+  if (isCatalogTheme(state.theme)) state.themeTab = isCarTheme(state.theme) ? "auto" : "new";
   state.accent = Object.prototype.hasOwnProperty.call(ACCENT_COLORS, settings.accent) ? settings.accent : "blue";
   state.bgStyle = settings.bgStyle === "clean" ? "clean" : "glow";
   state.cardRadius = ["sharp", "rounded", "pill"].includes(settings.cardRadius) ? settings.cardRadius : "rounded";
@@ -1575,8 +1627,18 @@ el.styleCustomizer.addEventListener("click", event => {
   const tabButton = event.target.closest("[data-theme-tab]");
   const tweakButton = event.target.closest("[data-tweak]");
   const familyButton = event.target.closest("[data-preview-family]");
+  const carButton = event.target.closest("[data-car]");
+  const applyButton = event.target.closest("[data-apply-style]");
+  if (applyButton) {
+    applyStyleOnly();
+    return;
+  }
   if (themeButton) state.theme = themeButton.dataset.theme;
-  else if (tabButton) state.themeTab = tabButton.dataset.themeTab === "classic" ? "classic" : "new";
+  else if (carButton && autoThemeId()) {
+    state.theme = autoThemeId();
+    state.styleTweaks = sanitizeTweaks({ ...state.styleTweaks, bgPreset: carButton.dataset.car });
+  }
+  else if (tabButton) state.themeTab = THEME_TABS.includes(tabButton.dataset.themeTab) ? tabButton.dataset.themeTab : "new";
   else if (tweakButton) {
     state.styleTweaks = sanitizeTweaks({ ...state.styleTweaks, [tweakButton.dataset.tweak]: tweakButton.dataset.value });
   } else if (familyButton) {
@@ -2347,6 +2409,10 @@ offerDraft();
 loadCatalog().then(() => {
   if (!knownTheme(state.theme)) state.theme = "aurora";
   if (state.step === 5) renderStyleCustomizer();
+});
+// A car picture arrived: draw the cards and the preview again with it.
+onCarPictureLoaded(() => {
+  if (state.step === 5) paintCatalog();
 });
 
 const bootSkeleton = document.getElementById("bootSkeleton");

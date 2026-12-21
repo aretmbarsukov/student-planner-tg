@@ -39,7 +39,12 @@ object ThemeEngine {
         val glass: String = "normal",
         val compact: Boolean = false,
         val frame: String = "theme",
-        val texture: Boolean = true
+        val texture: Boolean = true,
+        /** The car of a car style (bgPresets); "" when the pack has none. */
+        val bgPreset: String = "",
+        val bgDim: String = "medium",
+        /** "card": the catalog layout with the "next" card; "full": the classic layout with blocks. */
+        val layout: String = "card"
     ) {
         fun toJson(): JsonObject = JsonObject().apply {
             addProperty("accent", accent)
@@ -47,8 +52,26 @@ object ThemeEngine {
             addProperty("compact", compact)
             addProperty("frame", frame)
             addProperty("texture", texture)
+            addProperty("bgPreset", bgPreset)
+            addProperty("bgDim", bgDim)
+            addProperty("layout", layout)
         }
     }
+
+    /** One car background of the pack: a new car is one entry in bgPresets plus its picture. */
+    data class BgPreset(
+        val id: String,
+        val emoji: String,
+        val name: String,
+        val accent: String,
+        val file: String,
+        val w: Int,
+        val h: Int,
+        val focus: List<Double>
+    )
+
+    /** Where a car picture goes: may reach past the widget, never stretched. */
+    data class PhotoRect(val mode: String, val x: Double, val y: Double, val w: Double, val h: Double)
 
     data class Theme(
         val id: String,
@@ -72,7 +95,12 @@ object ThemeEngine {
         val highlight: TColor,
         val radiusWidget: Double,
         val radiusInner: Double,
-        val tweaks: Tweaks
+        val tweaks: Tweaks,
+        val category: String = "new",
+        /** The car under a car style, or null. */
+        val bgPreset: BgPreset? = null,
+        /** The dark layer over the car picture, before any text. */
+        val scrim: TColor? = null
     ) {
         fun color(key: String): TColor = palette[key] ?: TColor(if (isLight) "#1E1E1E" else "#FFFFFF", 1.0)
         fun name(lang: String): String = names[lang] ?: names["en"] ?: names["uk"] ?: id
@@ -117,6 +145,10 @@ object ThemeEngine {
         "border", "innerCard", "iconTile", "indicatorActive", "indicatorInactive"
     )
     private val GLOW_LAYERS = listOf(2.0 to 0.10, 1.2 to 0.18, 0.6 to 0.30)
+    private val BG_DIMS = listOf("low", "medium", "high")
+    private val LAYOUTS = listOf("card", "full")
+    private val BG_FILE = Regex("^bg/[a-z0-9_]{2,40}\\.jpg$")
+    private val ID = Regex("^[a-z0-9_]{2,40}$")
     private const val NEON_CHUNKS = 22
     private val WORD_SPLIT = Regex("[^\\p{L}\\p{N}]+")
     val DEFAULT_ACCENTS = listOf("blue", "indigo", "emerald", "amber", "rose", "teal")
@@ -215,6 +247,47 @@ object ThemeEngine {
 
     fun isCatalog(pack: JsonObject?, id: String): Boolean = themeIds(pack).contains(id)
 
+    /** Catalog style ids of one menu: "new" (the 12) or "auto" (the car collection). */
+    fun themeIdsOf(pack: JsonObject?, category: String): List<String> =
+        themeObjects(pack).filter { (it.str("category") ?: "new") == category }.mapNotNull { it.str("id") }
+
+    /** The car backgrounds of the pack, checked like catalogBgPresets in template.js. */
+    fun bgPresets(pack: JsonObject?): List<BgPreset> {
+        val list = pack?.arr("bgPresets") ?: return emptyList()
+        val result = mutableListOf<BgPreset>()
+        for (element in list.take(64)) {
+            if (!element.isJsonObject) continue
+            val raw = element.asJsonObject
+            val id = raw.str("id") ?: continue
+            val file = raw.str("file") ?: continue
+            val accent = raw.str("accent") ?: continue
+            if (!ID.matches(id) || !BG_FILE.matches(file) || !HEX.matches(accent)) continue
+            val w = raw.num("w")?.toInt() ?: continue
+            val h = raw.num("h")?.toInt() ?: continue
+            if (w <= 0 || w > 4096 || h <= 0 || h > 4096) continue
+            val focusArray = raw.arr("focus")
+            val focus = if (focusArray != null && focusArray.size() == 4 &&
+                focusArray.all { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+            ) focusArray.map { clamp(it.asDouble, 0.0, 1.0) } else listOf(0.25, 0.25, 0.5, 0.5)
+            if (focus[2] <= 0 || focus[3] <= 0) continue
+            result.add(
+                BgPreset(
+                    id = id,
+                    emoji = raw.str("emoji").orEmpty(),
+                    name = (raw.str("name") ?: id).take(60),
+                    accent = accent.uppercase(),
+                    file = file,
+                    w = w,
+                    h = h,
+                    focus = focus
+                )
+            )
+        }
+        return result
+    }
+
+    fun bgPreset(pack: JsonObject?, id: String): BgPreset? = bgPresets(pack).firstOrNull { it.id == id }
+
     fun accents(pack: JsonObject?): Map<String, String> {
         val source = pack?.obj("tweaks")?.obj("accents") ?: return DEFAULT_ACCENTS.associateWith { "#0A84FF" }
         return source.entrySet().associate { (key, value) -> key to color(value).c }
@@ -230,12 +303,19 @@ object ThemeEngine {
             source.get("compact").asJsonPrimitive.isBoolean && source.get("compact").asBoolean
         val textureOff = source.has("texture") && source.get("texture").isJsonPrimitive &&
             source.get("texture").asJsonPrimitive.isBoolean && !source.get("texture").asBoolean
+        val presets = bgPresets(pack).map { it.id }
+        val preset = source.str("bgPreset")
+        val dim = source.str("bgDim")
+        val layout = source.str("layout")
         return Tweaks(
             accent = if (accent != null && accentIds.contains(accent)) accent else "theme",
             glass = if (glass in listOf("soft", "normal", "strong")) glass!! else "normal",
             compact = compact,
             frame = if (frame in listOf("theme", "hairline", "none")) frame!! else "theme",
-            texture = !textureOff
+            texture = !textureOff,
+            bgPreset = if (preset != null && presets.contains(preset)) preset else presets.firstOrNull().orEmpty(),
+            bgDim = if (dim in BG_DIMS) dim!! else "medium",
+            layout = if (layout in LAYOUTS) layout!! else "card"
         )
     }
 
@@ -288,9 +368,13 @@ object ThemeEngine {
         palette["sub"] = if (source.has("sub") && !source.get("sub").isJsonNull) color(source.get("sub")) else palette.getValue("textSecondary")
         val dotColors = hexList(source.arr("dotColors"), 8)
 
+        // A car style takes the car's colour unless the person picked an accent of their own.
+        val isCarStyle = theme.has("bgPreset") && theme.get("bgPreset").isJsonPrimitive &&
+            theme.get("bgPreset").asJsonPrimitive.isBoolean && theme.get("bgPreset").asBoolean
+        val preset = if (isCarStyle) bgPreset(pack, tweaks.bgPreset) else null
         val accentHex = if (tweaks.accent != "theme" && pack?.obj("tweaks")?.obj("accents") != null) {
             color(pack.obj("tweaks")!!.obj("accents")!!.get(tweaks.accent)).c
-        } else null
+        } else preset?.accent
         if (accentHex != null) {
             val original = palette.getValue("accent").c
             for (key in listOf("time", "label", "cardLabel", "sub")) {
@@ -347,7 +431,14 @@ object ThemeEngine {
             highlight = color(defaults.get("highlight"), "#FFFFFF"),
             radiusWidget = radius.num("widget")?.let { clamp(it, 0.0, 40.0) } ?: 22.0,
             radiusInner = radius.num("inner")?.let { clamp(it, 0.0, 30.0) } ?: 13.0,
-            tweaks = tweaks
+            tweaks = tweaks,
+            category = if (theme.str("category") == "auto") "auto" else "new",
+            bgPreset = preset,
+            scrim = preset?.let {
+                val dims = pack?.obj("bgDim")
+                val alpha = dims?.num(tweaks.bgDim)
+                TColor(color(dims?.get("color"), "#080A0F").c, if (alpha != null) clamp(alpha, 0.0, 0.9) else 0.45)
+            }
         )
     }
 
@@ -558,10 +649,72 @@ object ThemeEngine {
         else -> emptyList()
     }
 
+    /**
+     * Where the car picture goes for one size, as catalogPhotoRect in template.js: cover fills
+     * the widget around the centre, focus around the preset focus rect, contain shows it all.
+     */
+    fun photoRect(pack: JsonObject?, preset: BgPreset, family: String, w: Double, h: Double): PhotoRect {
+        val crop = pack?.obj("bgCrop")
+        val key = if (family in listOf("small", "medium", "large")) family else "large"
+        val mode = crop?.str(key)?.takeIf { it in listOf("cover", "focus", "contain") } ?: "cover"
+        val iw = preset.w.toDouble()
+        val ih = preset.h.toDouble()
+        val cover = max(w / iw, h / ih)
+        if (mode == "contain") {
+            val scale = w / iw
+            val dh = ih * scale
+            return PhotoRect(mode, 0.0, (h - dh) / 2, w, dh)
+        }
+        if (mode == "focus") {
+            val pad = crop?.num("focusPad")?.let { clamp(it, 0.0, 0.5) } ?: 0.08
+            val (fx, fy, fw, fh) = preset.focus
+            val boxW = min(1.0, fw + 2 * pad * fw) * iw
+            val boxH = min(1.0, fh + 2 * pad * fh) * ih
+            val scale = max(cover, min(w / boxW, h / boxH))
+            val dw = iw * scale
+            val dh = ih * scale
+            val cx = (fx + fw / 2) * iw * scale
+            val cy = (fy + fh / 2) * ih * scale
+            return PhotoRect(mode, clamp(w / 2 - cx, w - dw, 0.0), clamp(h / 2 - cy, h - dh, 0.0), dw, dh)
+        }
+        val dw = iw * cover
+        val dh = ih * cover
+        return PhotoRect(mode, (w - dw) / 2, (h - dh) / 2, dw, dh)
+    }
+
+    /** The car picture, its fade into the base colour (contain) and the scrim over it. */
+    fun presetPhotoOps(pack: JsonObject?, theme: Theme, family: String, w: Double, h: Double): List<Op> {
+        val preset = theme.bgPreset ?: return emptyList()
+        val place = photoRect(pack, preset, family, w, h)
+        val ops = mutableListOf(Op("photo", x = round2(place.x), y = round2(place.y), w = round2(place.w), h = round2(place.h)))
+        if (place.mode == "contain") {
+            val fade = pack?.obj("bgCrop")?.num("fade")?.let { clamp(it, 0.0, 0.5) } ?: 0.16
+            val band = place.h * fade
+            val steps = 8
+            fun colorAt(y: Double): String =
+                if (kotlin.math.abs(theme.bgAngle - 180) < 0.001) mix(theme.bgColors, clamp(y / h, 0.0, 1.0)) else theme.bgColors[0]
+            for (i in 0 until steps) {
+                val a = 1.0 - i.toDouble() / steps
+                val top = place.y + band * i / steps
+                val bottom = place.y + place.h - band * (i + 1) / steps
+                val stepH = band / steps + 0.5
+                ops.add(rect(0.0, top, w, stepH, colorAt(top), a))
+                ops.add(rect(0.0, bottom, w, stepH, colorAt(bottom), a))
+            }
+        }
+        val scrim = theme.scrim ?: TColor("#080A0F", 0.45)
+        ops.add(rect(0.0, 0.0, w, h, scrim.c, scrim.a))
+        return ops
+    }
+
     /** The whole widget background: fill, texture, glass sheen and the outer frame. */
-    fun surfaceOps(pack: JsonObject?, theme: Theme, w: Double, h: Double, photo: Boolean = false): List<Op> {
+    fun surfaceOps(pack: JsonObject?, theme: Theme, w: Double, h: Double, photo: Boolean = false, family: String = "large"): List<Op> {
         val ops = mutableListOf<Op>()
-        if (photo) {
+        if (theme.bgPreset != null) {
+            // A car style: the base gradient, then the picture when the app has it.
+            ops.addAll(gradientOps(theme.bgColors, theme.bgAngle, w, h))
+            if (photo) ops.addAll(presetPhotoOps(pack, theme, family, w, h))
+        } else if (photo) {
             ops.add(Op("photo"))
             ops.add(rect(0.0, 0.0, w, h, theme.bgColors[0], 0.55))
         } else {

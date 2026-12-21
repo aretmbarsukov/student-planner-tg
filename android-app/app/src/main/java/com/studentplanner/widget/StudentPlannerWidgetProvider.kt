@@ -153,7 +153,8 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             val options = runCatching { manager.getAppWidgetOptions(appWidgetId) }.getOrNull()
             val size = WidgetSizing.detect(options, layout.widgetSize)
             val palette = resolvePalette(context, store)
-            palette.catalog?.let { theme ->
+            // "full" layout: the classic widget with blocks, over the catalog style's own background.
+            palette.catalog?.takeIf { it.tweaks.layout != "full" }?.let { theme ->
                 try {
                     renderCatalog(context, manager, appWidgetId, store, theme, options, size)
                     return
@@ -267,9 +268,17 @@ class StudentPlannerWidgetProvider : AppWidgetProvider() {
             store: ConfigStore
         ) {
             val (width, height) = WidgetSizing.backgroundSize(options, size)
-            val bitmap = WidgetBackground.bitmap(
-                context, width, height, palette, store.bgStyle, store.cardRadius, store.backgroundImageUri
-            )
+            // A catalog style in the "full" layout keeps its background: car, scrim and frame.
+            val catalogBitmap = palette.catalog?.let { catalog ->
+                runCatching {
+                    CatalogWidget.surfaceBitmap(
+                        context, ThemePack.get(), catalog, CatalogWidget.family(size),
+                        width.coerceIn(60, 500).toDouble(), height.coerceIn(60, 800).toDouble(), store.backgroundImageUri
+                    )
+                }.getOrNull()
+            }
+            val bitmap = catalogBitmap
+                ?: WidgetBackground.bitmap(context, width, height, palette, store.bgStyle, store.cardRadius, store.backgroundImageUri)
             views.setImageViewBitmap(R.id.widget_bg, bitmap)
             val radius = store.cardRadius
             val navPill = WidgetBackground.cardBitmap(context, 32, 32, palette, "pill", palette.pill)

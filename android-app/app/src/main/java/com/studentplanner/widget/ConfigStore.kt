@@ -81,6 +81,7 @@ internal inline fun <T> typedPref(def: T, read: () -> T): T = try {
  * always agree.
  */
 class ConfigStore(context: Context) {
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
@@ -753,6 +754,8 @@ class ConfigStore(context: Context) {
             } else {
                 styleTweaks = previousTweaks
             }
+            // The bot's link to the person's look: kept apart from the timetable (StyleSync).
+            StyleSync.linkFromConfig(appContext, settings?.child("styleSync"))
             if (settings != null) {
                 settings.primitive("theme")?.asString?.let { themeId = it }
                 settings.primitive("language")?.asString?.let { language = it }

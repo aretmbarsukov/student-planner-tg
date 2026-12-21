@@ -171,6 +171,8 @@ function installScriptable(g, opts) {
     static fromBase64String(text) { return new Data(String(text)); }
     toRawString() { return this.text; }
     toBase64String() { return this.text; }
+    // One "byte" per character: enough to check size limits.
+    getBytes() { return Array.from({ length: String(this.text).length }, () => 0); }
   }
 
   class LinearGradient {
@@ -563,6 +565,8 @@ function installScriptable(g, opts) {
     writeString(path, text) { expectString(text, "writeString"); S.files.set(path, text); }
     readImage(path) { return S.images.has(path) ? new Image(1200, 2600) : null; }
     writeImage(path, image) { expect(image, Image, "writeImage"); S.images.add(path); }
+    // Binary files (downloaded pictures) are kept as images: readImage gives them back.
+    write(path, data) { expect(data, Data, "write"); S.images.add(path); }
     remove(path) { S.files.delete(path); S.images.delete(path); }
     listContents() { return [...S.files.keys(), ...S.images].map(path => path.split("/").pop()); }
     fileName(path) { return String(path).split("/").pop(); }
@@ -609,6 +613,14 @@ function installScriptable(g, opts) {
     }
     async loadJSON() {
       return JSON.parse(await this.loadString());
+    }
+    // A binary answer: { bytes: n } gives Data of n bytes.
+    async load() {
+      S.requests.push(this.url);
+      const answer = opts.network[this.url];
+      if (!answer || answer.error) throw new Error("The request timed out.");
+      this.response = { url: this.url, statusCode: answer.status || 200, headers: {} };
+      return new Data("x".repeat(answer.bytes || String(answer.body || "").length));
     }
   }
   g.Request = Request;
@@ -840,7 +852,9 @@ async function runScript({
     files: Object.fromEntries([...state.files].filter(([path]) => path.startsWith(`${LIB}/`))
       .map(([path, text]) => [path.replace(`${LIB}/`, ""), text])),
     documents: Object.fromEntries([...state.files].filter(([path]) => path.startsWith("/docs/"))
-      .map(([path, text]) => [path.replace("/docs/", ""), text]))
+      .map(([path, text]) => [path.replace("/docs/", ""), text])),
+    // Saved pictures, by path inside the library.
+    images: [...state.images].filter(path => path.startsWith(`${LIB}/`)).map(path => path.replace(`${LIB}/`, ""))
   };
 }
 

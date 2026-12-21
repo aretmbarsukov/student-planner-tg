@@ -1,17 +1,21 @@
 "use strict";
 
+const path = require("path");
 const express = require("express");
 const { webhookCallback } = require("grammy");
 const {
   PUBLIC_DIR,
   WEBAPP_URL,
   WEBHOOK_SECRET,
-  MAX_CONFIG_BYTES
+  MAX_CONFIG_BYTES,
+  THEME_PACK_PATH
 } = require("./config");
 const { registerRoutes } = require("./web/routes");
 const { themeEngineModule } = require("./schedule/themes");
 
 const WEBHOOK_TIMEOUT_MS = 30000;
+const BG_DIR = path.join(path.dirname(THEME_PACK_PATH), "bg");
+const BG_FILE = /^[a-z0-9_]{2,40}\.jpg$/;
 
 /**
  * Mounts the Telegram webhook. A slow update answers Telegram with 200 after the
@@ -60,7 +64,7 @@ function createApp({ bot = null } = {}) {
       "default-src 'none'; " +
         "script-src 'self' https://telegram.org; " +
         "style-src 'self' 'unsafe-inline'; " +
-        "img-src data: https:; " +
+        "img-src 'self' data: https:; " +
         "font-src 'self'; " +
         "connect-src 'self'; " +
         "base-uri 'none'; " +
@@ -86,6 +90,16 @@ function createApp({ bot = null } = {}) {
       console.error("Theme engine unavailable:", error.code || error.name);
       res.status(503).type("application/javascript").send("export const THEME_PACK = null;\n");
     }
+  });
+
+  // The car backgrounds of the "Cars / Blueprints" styles: the iPhone script
+  // downloads one once and keeps it; the builder draws its previews with them.
+  app.get("/bg/:file", (req, res) => {
+    if (!BG_FILE.test(req.params.file)) return res.status(404).json({ ok: false, error: "Not found" });
+    res.set("Cache-Control", "public, max-age=604800");
+    return res.sendFile(path.join(BG_DIR, req.params.file), error => {
+      if (error && !res.headersSent) res.status(404).json({ ok: false, error: "Not found" });
+    });
   });
 
   app.use(express.static(PUBLIC_DIR));

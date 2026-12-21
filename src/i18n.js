@@ -6,7 +6,9 @@ const STRINGS = {
   uk: {
     greeting: name => `👋 <b>Привіт${name ? `, ${name}` : ""}!</b>\n\nЯ створю для тебе готовий віджет розкладу для iPhone та Android. Обери дію нижче 👇`,
     greetingQuestions: "❓ Є питання? Просто напиши його сюди.",
-    openBuilder: "🎨 Відкрити конструктор",
+    openBuilder: "✏️ Редагувати розклад",
+    widgetLook: "🎨 Оформлення віджета",
+    widgetGet: "🔄 Оновити / Отримати віджет",
     aiPromptButton: "📸 Фото + AI-промпт",
     languageChanged: "Мову змінено на українську.",
     accessDenied: "⛔ Ця дія доступна лише адміністратору бота.",
@@ -81,7 +83,9 @@ const STRINGS = {
   ru: {
     greeting: name => `👋 <b>Привет${name ? `, ${name}` : ""}!</b>\n\nЯ создам для тебя готовый виджет расписания для iPhone и Android. Выбери действие ниже 👇`,
     greetingQuestions: "❓ Есть вопрос? Просто напиши его сюда.",
-    openBuilder: "🎨 Открыть конструктор",
+    openBuilder: "✏️ Редактировать расписание",
+    widgetLook: "🎨 Оформление виджета",
+    widgetGet: "🔄 Обновить / Получить виджет",
     aiPromptButton: "📸 Фото + AI-промпт",
     languageChanged: "Язык изменён на русский.",
     accessDenied: "⛔ Это действие доступно только администратору бота.",
@@ -156,7 +160,9 @@ const STRINGS = {
   en: {
     greeting: name => `👋 <b>Hi${name ? `, ${name}` : ""}!</b>\n\nI'll build a ready-to-use schedule widget for your iPhone or Android. Pick an action below 👇`,
     greetingQuestions: "❓ Got a question? Just type it here.",
-    openBuilder: "🎨 Open builder",
+    openBuilder: "✏️ Edit timetable",
+    widgetLook: "🎨 Widget look",
+    widgetGet: "🔄 Update / Get the widget",
     aiPromptButton: "📸 Photo + AI Prompt",
     languageChanged: "Language changed to English.",
     accessDenied: "⛔ This action is available to the bot admin only.",
@@ -231,7 +237,9 @@ Long-press an empty area of the Home Screen → “+” → search <b>Scriptable
   es: {
     greeting: name => `👋 <b>¡Hola${name ? `, ${name}` : ""}!</b>\n\nTe crearé un widget de horario listo para tu iPhone o Android. Elige una opción abajo 👇`,
     greetingQuestions: "❓ ¿Tienes alguna pregunta? Escríbela aquí.",
-    openBuilder: "🎨 Abrir el editor",
+    openBuilder: "✏️ Editar horario",
+    widgetLook: "🎨 Aspecto del widget",
+    widgetGet: "🔄 Actualizar / Obtener widget",
     aiPromptButton: "📸 Foto + prompt para IA",
     languageChanged: "Idioma cambiado a español.",
     accessDenied: "⛔ Esta acción solo está disponible para el administrador del bot.",

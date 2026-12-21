@@ -998,6 +998,8 @@ html[data-sp-dev-flags]::after {
     .catalog-preview.catalog-small { max-width: 190px; }
     .theme-tabs { margin-bottom: 10px; }
     .theme-tabs .choice-card { text-align: center; font-weight: 700; }
+    .theme-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .apply-style { margin-top: 12px; }
     .theme-card.catalog-card { padding: 6px; }
     .theme-card.catalog-card canvas { display: block; width: 100%; aspect-ratio: 160 / 84; border-radius: 12px; margin-bottom: 6px; }
     .accent-swatch.theme-accent { background: conic-gradient(#ff9f0a, #ff375f, #5e5ce6, #64d2ff, #30d158, #ff9f0a); }

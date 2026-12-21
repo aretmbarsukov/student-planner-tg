@@ -11,6 +11,7 @@ const {
 } = require("../data/users");
 const { readInbox, restoreInbox, onInboxChanged } = require("../data/inbox");
 const { readAnswers, restoreAnswers, onAnswersChanged } = require("../data/answers");
+const { readWidgetStyles, restoreWidgetStyles, onWidgetStylesChanged } = require("../data/widgetStyles");
 const { retryAfterMs } = require("../utils/http");
 
 // Free hosting wipes the disk on every sleep, restart and deploy. The user list,
@@ -125,6 +126,8 @@ function createUsersBackup({
     restoreLastReportAt(backup.lastReportAt);
     restoreInbox(backup.inbox);
     restoreAnswers(backup.answers);
+    // Copies saved before the widget styles existed have none: nothing to merge.
+    restoreWidgetStyles(backup.widgetStyles);
     messageId = message.message_id;
     pinned = true;
     knownFileId = message.document.file_unique_id;
@@ -219,7 +222,13 @@ function createUsersBackup({
 
   async function upload() {
     await syncWithSaved();
-    const snapshot = { users: readUsers(), lastReportAt: getLastReportAt(), inbox: readInbox(), answers: readAnswers() };
+    const snapshot = {
+      users: readUsers(),
+      lastReportAt: getLastReportAt(),
+      inbox: readInbox(),
+      answers: readAnswers(),
+      widgetStyles: readWidgetStyles()
+    };
     // Compact: indentation took about a third of the size.
     const json = `${JSON.stringify(snapshot)}\n`;
     const bytes = Buffer.byteLength(json, "utf8");
@@ -289,6 +298,7 @@ function createUsersBackup({
     onUsersChanged(onChange);
     onInboxChanged(onChange);
     onAnswersChanged(onChange);
+    onWidgetStylesChanged(onChange);
     return restoreWithRetries(retryDelaysMs);
   }
 

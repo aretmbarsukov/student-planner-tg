@@ -13,7 +13,8 @@ const ENGINE_EXPORTS = [
   "catalogPackOf", "catalogThemeIds", "isCatalogTheme", "sanitizeStyleTweaks", "resolveCatalogTheme",
   "catalogLayout", "catalogText", "catalogThemeName", "subjectIcon", "catalogClassicTokens",
   "catalogSurfaceOps", "catalogCardOps", "catalogDotsOps", "catalogDotsWidth", "catalogContrast", "catalogOver",
-  "catalogGeometry", "catalogListCapacity", "catalogCardCapacity", "catalogMix", "catalogDayName"
+  "catalogGeometry", "catalogListCapacity", "catalogCardCapacity", "catalogMix", "catalogDayName",
+  "catalogBgPresets", "catalogBgPreset", "catalogBgPresetName", "catalogThemeIdsOf", "catalogPhotoRect", "catalogPresetPhotoOps"
 ];
 
 let cachedPack = null;
@@ -67,6 +68,42 @@ function themeEngineModule() {
   return code;
 }
 
+// The classic styles drawn by the widget's own code, in menu order.
+const CLASSIC_THEME_IDS = [
+  "system", "minimal_light", "minimal_dark", "oled", "aurora", "sunset",
+  "mint", "paper", "nord", "cyber", "latte", "swiss_grid", "sakura",
+  "matrix", "rgb_gamer", "ocean", "solaris", "light", "dark", "graphite"
+];
+
+/** Every style a widget may have: the classic ones and the catalog (shared/widget-themes.json). */
+function widgetThemeIds() {
+  return [...CLASSIC_THEME_IDS, ...catalogThemeIds()];
+}
+
+/** Catalog style ids of one group ("new", "auto"), in menu order. */
+function catalogIdsOf(category) {
+  try {
+    const themes = loadThemePack().pack.themes;
+    return Array.isArray(themes)
+      ? themes.filter(theme => theme && theme.category === category).map(theme => String(theme.id))
+      : [];
+  } catch (_error) {
+    return [];
+  }
+}
+
+/** The ids of the car backgrounds (bgPresets), in menu order. */
+function bgPresetIds() {
+  try {
+    const list = loadThemePack().pack.bgPresets;
+    return Array.isArray(list)
+      ? list.map(item => String(item && item.id)).filter(id => /^[a-z0-9_]{2,40}$/.test(id)).slice(0, 64)
+      : [];
+  } catch (_error) {
+    return [];
+  }
+}
+
 /** Same rules as sanitizeStyleTweaks in template.js (the tests compare the two). */
 function sanitizeStyleTweaks(raw) {
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -77,12 +114,16 @@ function sanitizeStyleTweaks(raw) {
   } catch (_error) {
     // The classic accent list.
   }
+  const presets = bgPresetIds();
   return {
     accent: accents.includes(source.accent) ? source.accent : "theme",
     glass: ["soft", "normal", "strong"].includes(source.glass) ? source.glass : "normal",
     compact: source.compact === true,
     frame: ["theme", "hairline", "none"].includes(source.frame) ? source.frame : "theme",
-    texture: source.texture !== false
+    texture: source.texture !== false,
+    bgPreset: presets.includes(source.bgPreset) ? source.bgPreset : (presets[0] || ""),
+    bgDim: ["low", "medium", "high"].includes(source.bgDim) ? source.bgDim : "medium",
+    layout: ["card", "full"].includes(source.layout) ? source.layout : "card"
   };
 }
 
@@ -99,4 +140,7 @@ function loadThemeEngine() {
   return sandbox.__engine;
 }
 
-module.exports = { loadThemePack, catalogThemeIds, themeEngineModule, loadThemeEngine, sanitizeStyleTweaks, ENGINE_EXPORTS };
+module.exports = {
+  loadThemePack, catalogThemeIds, themeEngineModule, loadThemeEngine, sanitizeStyleTweaks, bgPresetIds, ENGINE_EXPORTS,
+  CLASSIC_THEME_IDS, widgetThemeIds, catalogIdsOf
+};

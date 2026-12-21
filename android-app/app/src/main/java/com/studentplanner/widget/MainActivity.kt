@@ -266,6 +266,7 @@ class MainActivity : ThemedActivity() {
         rebuildTabs()
         setUpUpdateBanner()
         UpdateCheckWorker.schedule(this)
+        StyleSync.ensureSplitBackup(this)
 
         // A recreated activity (screen turned, process restored) gets the same intent
         // again: importing it twice would overwrite what was changed since.
@@ -304,6 +305,22 @@ class MainActivity : ThemedActivity() {
         // Here and not only in onCreate: the app may stay in memory for days.
         AppUpdater.onAppStart(this)
         renderUpdateBanner()
+        syncStyleFromBot(force = false)
+    }
+
+    // Opening the app (also by a tap on the widget) checks again after two minutes, not thirty.
+    private val appStyleIntervalMs = 2L * 60 * 1000
+
+    /** The look picked in the bot; the timetable stays as it is. */
+    private fun syncStyleFromBot(force: Boolean, linked: Boolean = false) {
+        if (!StyleSync.isLinked(this)) return
+        lifecycleScope.launch {
+            val changed = withContext(Dispatchers.IO) {
+                runCatching { StyleSync.sync(applicationContext, force, appStyleIntervalMs) }.getOrDefault(false)
+            }
+            if (changed) refreshAll()
+            if (linked) Toast.makeText(this@MainActivity, AppStrings.t(store.language, "styleLinked"), Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -445,6 +462,18 @@ class MainActivity : ThemedActivity() {
         }
 
         val data = intent.data ?: return
+        if (data.scheme == "studentplanner" && data.host == "style") {
+            // Links the look from the bot; nothing of the timetable is read or replaced.
+            intent.data = null
+            val token = data.getQueryParameter("t")?.trim()
+            val server = data.getQueryParameter("server")?.trim()
+            if (StyleSync.link(this, token, server)) {
+                syncStyleFromBot(force = true, linked = true)
+            } else {
+                Toast.makeText(this, AppStrings.t(store.language, "styleLinkFailed"), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         if (data.scheme == "studentplanner" && data.host == "import") {
             // Any web page or chat can open this link: nothing is replaced without a yes.
             intent.data = null

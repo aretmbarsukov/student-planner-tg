@@ -56,9 +56,10 @@ function assertClean(result, label) {
 }
 
 test("the pack has the 12 styles with every field and colour", () => {
-  assert.deepEqual(pack.themes.map(theme => theme.id), IDS);
+  // The 12 "new" styles in order, then the car collection (test/auto-blueprint.test.js).
+  assert.deepEqual(pack.themes.filter(theme => theme.category === "new").map(theme => theme.id), IDS);
+  assert.deepEqual(pack.themes.map(theme => theme.category), [...IDS.map(() => "new"), "auto"]);
   for (const theme of pack.themes) {
-    assert.equal(theme.category, "new", theme.id);
     assert.ok(theme.emoji, theme.id);
     for (const lang of LANGS) assert.ok(theme.name[lang], `${theme.id} name ${lang}`);
     assert.ok(["dark", "light"].includes(theme.contrast), theme.id);
@@ -138,7 +139,10 @@ test("the config keeps tweaks only when they are given and cleans them", () => {
     schedule: { timetable: TIMETABLE },
     settings: { theme: "retro_8bit", styleTweaks: { accent: "neon", glass: "strong", compact: true, extra: "<b>" } }
   }, "uk");
-  assert.deepEqual(tuned.settings.styleTweaks, { accent: "theme", glass: "strong", compact: true, frame: "theme", texture: true });
+  assert.deepEqual(tuned.settings.styleTweaks, {
+    accent: "theme", glass: "strong", compact: true, frame: "theme", texture: true,
+    bgPreset: "bmw_m5", bgDim: "medium", layout: "card"
+  });
   // An unknown style is the default one, as before.
   assert.equal(normalizeConfig({ schedule: { timetable: TIMETABLE }, settings: { theme: "made_up" } }, "uk").settings.theme, "aurora");
 });
