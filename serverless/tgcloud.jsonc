@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  "schedules": {
+    // The daily report checks the local time itself (src/utils/reportZone.js).
+    "tick": { "task": "tick", "cron": "*/5 * * * *" }
+  },
+  // The Mini App: public/ copied by scripts/build.js. The headers are those of src/app.js.
+  "static": {
+    "source": "dist",
+    "headers": [
+      {
+        "path": "/*",
+        "set": {
+          "Referrer-Policy": "no-referrer",
+          "Cache-Control": "no-cache",
+          "Content-Security-Policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://web.telegram.org"
+        }
+      },
+      { "path": "/bg/*", "set": { "Cache-Control": "public, max-age=604800" } }
+    ]
+  }
+}

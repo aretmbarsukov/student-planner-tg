@@ -34,6 +34,25 @@ function saveSharedPreset(configJson) {
   }
   // 128 bits of entropy: share links are bearer tokens for personal data.
   const id = crypto.randomBytes(16).toString("base64url");
+  storePreset(id, configJson);
+  return id;
+}
+
+/** Takes over a link made by the bot on another host; false when it is not valid. */
+function importSharedPreset(preset) {
+  const { id, json } = preset || {};
+  if (!/^[A-Za-z0-9_-]{22}$/.test(String(id || "")) || typeof json !== "string" || json.length > MAX_PRESET_BYTES) return false;
+  try {
+    const config = JSON.parse(json);
+    if (!config || typeof config !== "object" || Array.isArray(config)) return false;
+  } catch {
+    return false;
+  }
+  storePreset(id, json);
+  return true;
+}
+
+function storePreset(id, configJson) {
   remember(id, { json: configJson, createdAt: Date.now() });
   try {
     fs.mkdirSync(PRESETS_DIR, { recursive: true, mode: 0o700 });
@@ -44,7 +63,6 @@ function saveSharedPreset(configJson) {
   } catch (error) {
     warn("Could not persist preset file:", error);
   }
-  return id;
 }
 
 function loadSharedPreset(id) {
@@ -119,6 +137,7 @@ module.exports = {
   MAX_PRESET_FILES,
   PRESETS_DIR,
   saveSharedPreset,
+  importSharedPreset,
   loadSharedPreset,
   sweepPresets,
   startPresetSweeper

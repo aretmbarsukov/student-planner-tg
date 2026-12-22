@@ -1,7 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
-const { WEBAPP_URL, BOT_TOKEN, LANGS } = require("../config");
+const { WEBAPP_URL, PHONES_URL, BOT_TOKEN, LANGS } = require("../config");
 const { verifyInitData } = require("../security/initData");
 const { isAdmin, isOwner } = require("../security/admin");
 const { detectLang } = require("../i18n");
@@ -110,13 +110,13 @@ function ownerCheck(initData, userId) {
  * later style changes by itself. Only a public https server can be reached.
  */
 function withStyleLink(config, userId) {
-  if (!/^https:\/\//.test(WEBAPP_URL || "")) return config;
+  if (!/^https:\/\//.test(PHONES_URL || "")) return config;
   const token = widgetStyles.ensureStyleToken(userId);
   if (!token) return config;
   const settings = config.settings && typeof config.settings === "object" && !Array.isArray(config.settings)
     ? config.settings
     : {};
-  return { ...config, settings: { ...settings, styleSync: { token, server: WEBAPP_URL.replace(/\/+$/, "") } } };
+  return { ...config, settings: { ...settings, styleSync: { token, server: PHONES_URL.replace(/\/+$/, "") } } };
 }
 
 function registerRoutes(app, { bot }) {
@@ -165,7 +165,7 @@ function registerRoutes(app, { bot }) {
       if (!json) {
         return res.status(404).type("html").send("<!doctype html><html><body><p>Посилання застаріло. Згенеруй розклад у боті ще раз.</p></body></html>");
       }
-      const origin = WEBAPP_URL || `${req.protocol}://${req.get("host")}`;
+      const origin = PHONES_URL || `${req.protocol}://${req.get("host")}`;
       deepLink = `studentplanner://import?id=${encodeURIComponent(id)}&server=${encodeURIComponent(origin)}`;
       copyText = json;
     } else if (/^[A-Za-z0-9_-]{1,12000}$/.test(raw)) {
@@ -216,7 +216,7 @@ function registerRoutes(app, { bot }) {
   app.get("/style-link", publicReadLimiter, (req, res) => {
     const token = typeof req.query.t === "string" ? req.query.t : "";
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : "uk";
-    const origin = WEBAPP_URL || `${req.protocol}://${req.get("host")}`;
+    const origin = PHONES_URL || `${req.protocol}://${req.get("host")}`;
     res.set("Cache-Control", "no-store");
     res.set("X-Robots-Tag", "noindex, nofollow");
     if (!widgetStyles.TOKEN.test(token)) {

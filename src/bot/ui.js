@@ -22,6 +22,9 @@ function rememberBotMenuMessage(chatId, messageId) {
   botMenuMessages.set(chatId, ids);
 }
 
+// The menus of a chat, for a host that keeps them between runs (serverless/).
+const botMenuMessageIds = chatId => [...(botMenuMessages.get(chatId) || [])];
+
 function isNotModified(error) {
   const description = String((error && (error.description || error.message)) || "");
   return /message is not modified/i.test(description);
@@ -297,6 +300,7 @@ async function sendGuide(api, chatId, lang) {
 
 module.exports = {
   rememberBotMenuMessage,
+  botMenuMessageIds,
   clearBotMenuMessages,
   sendBotMenuMessage,
   editBotMenuMessage,

@@ -2,7 +2,7 @@
 
 const fs = require("fs");
 const { InlineKeyboard, InputFile } = require("grammy");
-const { APK_URL, APK_PATH, GITHUB_REPO, WEBAPP_URL } = require("../config");
+const { APK_URL, APK_PATH, GITHUB_REPO, PHONES_URL } = require("../config");
 const { escapeHtml } = require("../utils/strings");
 const { tr } = require("../i18n");
 const { fetchWithRetry } = require("../utils/http");
@@ -150,7 +150,7 @@ function androidInstallText(lang, importLink) {
 async function sendAndroidPlanner(api, chatId, normalized, lang) {
   const configJson = JSON.stringify(normalized, null, 2);
   const presetId = saveSharedPreset(configJson);
-  const httpsImportLink = WEBAPP_URL ? `${WEBAPP_URL}/import?id=${presetId}` : "";
+  const httpsImportLink = PHONES_URL ? `${PHONES_URL}/import?id=${presetId}` : "";
   const keyboard = apkDownloadKeyboard(lang);
 
   const apkDelivered = await sendApk(api, chatId, keyboard);

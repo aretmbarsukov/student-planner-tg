@@ -8,9 +8,13 @@ const {
   WEBAPP_URL,
   WEBHOOK_SECRET,
   MAX_CONFIG_BYTES,
-  THEME_PACK_PATH
+  THEME_PACK_PATH,
+  BOT_HOST,
+  MINI_APP_URL,
+  INTERNAL_SYNC_SECRET
 } = require("./config");
 const { registerRoutes } = require("./web/routes");
+const { mountSync, mountMovedMiniApp } = require("./web/serverlessMode");
 const { themeEngineModule } = require("./schedule/themes");
 
 const WEBHOOK_TIMEOUT_MS = 30000;
@@ -34,7 +38,7 @@ function mountWebhook(app, bot, { secretToken, timeoutMilliseconds = WEBHOOK_TIM
   });
 }
 
-function createApp({ bot = null } = {}) {
+function createApp({ bot = null, botHost = BOT_HOST, miniAppUrl = MINI_APP_URL, syncSecret = INTERNAL_SYNC_SECRET } = {}) {
   const app = express();
 
   // Render/Fly/Railway terminate TLS in front of the app; trust exactly one hop
@@ -73,6 +77,8 @@ function createApp({ bot = null } = {}) {
     );
     next();
   });
+  const movedAway = botHost === "serverless";
+  if (movedAway) mountSync(app, { secret: syncSecret });
   app.use(express.json({ limit: MAX_CONFIG_BYTES }));
   app.use(express.urlencoded({ extended: false, limit: "64kb" }));
 
@@ -102,6 +108,7 @@ function createApp({ bot = null } = {}) {
     });
   });
 
+  if (movedAway) mountMovedMiniApp(app, { miniAppUrl });
   app.use(express.static(PUBLIC_DIR));
 
   app.get("/health", (_req, res) => {

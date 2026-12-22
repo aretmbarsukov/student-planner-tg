@@ -18,6 +18,18 @@ const WEBAPP_URL = (
   process.env.RENDER_EXTERNAL_URL ||
   (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "")
 ).trim().replace(/\/+$/, "");
+// The server that phones call: updates of the script, import and style links. It is
+// the Mini App's own server unless the Mini App is hosted elsewhere (serverless/);
+// an empty value there leaves all links to it out.
+const PHONES_URL = (process.env.PHONES_URL === undefined ? WEBAPP_URL : process.env.PHONES_URL)
+  .trim().replace(/\/+$/, "");
+// Where the bot runs. "serverless": on Telegram Serverless, and this server only
+// serves the phones; it then sets no webhook and sends nothing to anybody.
+const BOT_HOST = (process.env.BOT_HOST || "").trim().toLowerCase() === "serverless" ? "serverless" : "render";
+// Only used with BOT_HOST=serverless: the Mini App's address there, and the secret
+// that signs what the bot sends here.
+const MINI_APP_URL = (process.env.MINI_APP_URL || "").trim().replace(/\/+$/, "");
+const INTERNAL_SYNC_SECRET = (process.env.INTERNAL_SYNC_SECRET || "").trim();
 // Overridable so tests (and hosts with a mounted disk) never touch the repo's data/.
 const DATA_DIR = (process.env.DATA_DIR || "").trim()
   ? path.resolve(process.env.DATA_DIR.trim())
@@ -72,6 +84,10 @@ module.exports = {
   PORT,
   BOT_TOKEN,
   WEBAPP_URL,
+  PHONES_URL,
+  BOT_HOST,
+  MINI_APP_URL,
+  INTERNAL_SYNC_SECRET,
   DATA_DIR,
   USERS_PATH,
   ADMIN_USERNAME,

@@ -60,6 +60,28 @@ function deliveryLogPath(dataDir, campaign) {
 }
 
 /**
+ * Sends one message, again after a passing failure. Resolves with "sent", "blocked"
+ * or "failed". `sleep` also gets whether Telegram itself asked to wait (429).
+ */
+async function sendToOne({ api, id, text, options, sleep = sleepFor, onRetry = () => {} }) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await api.sendMessage(id, text, options);
+      return "sent";
+    } catch (error) {
+      const verdict = classifyError(error);
+      if (verdict.kind !== "retry" || attempt === MAX_ATTEMPTS) {
+        if (verdict.kind === "blocked") return "blocked";
+        console.error("Broadcast send failed:", error.error_code || error.name || "error");
+        return "failed";
+      }
+      onRetry();
+      await sleep(verdict.waitMs !== null ? verdict.waitMs : 1000 * 2 ** (attempt - 1), verdict.waitMs !== null);
+    }
+  }
+}
+
+/**
  * Sends message(recipient) to every recipient, one after another.
  * Returns { total, sent, skipped, blocked, failed, retries, ms }.
  */
@@ -85,23 +107,7 @@ async function runBroadcast({
     }
     seen.add(id);
     const { text, options } = message(recipient);
-    let outcome = "failed";
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      try {
-        await api.sendMessage(id, text, options);
-        outcome = "sent";
-        break;
-      } catch (error) {
-        const verdict = classifyError(error);
-        if (verdict.kind !== "retry" || attempt === MAX_ATTEMPTS) {
-          outcome = verdict.kind === "blocked" ? "blocked" : "failed";
-          if (outcome === "failed") console.error("Broadcast send failed:", error.error_code || error.name || "error");
-          break;
-        }
-        report.retries++;
-        await sleep(verdict.waitMs !== null ? verdict.waitMs : 1000 * 2 ** (attempt - 1));
-      }
-    }
+    const outcome = await sendToOne({ api, id, text, options, sleep, onRetry: () => { report.retries++; } });
     report[outcome]++;
     if (outcome === "sent" && log) {
       log.add(id);
@@ -115,4 +121,4 @@ async function runBroadcast({
   return report;
 }
 
-module.exports = { runBroadcast, classifyError, createDeliveryLog, deliveryLogPath, DEFAULT_DELAY_MS };
+module.exports = { runBroadcast, sendToOne, classifyError, createDeliveryLog, deliveryLogPath, DEFAULT_DELAY_MS };

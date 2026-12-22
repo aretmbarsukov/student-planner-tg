@@ -5,7 +5,7 @@
 // the phone and is never asked again. A linked widget fetches the new look itself.
 
 const { InlineKeyboard } = require("grammy");
-const { WEBAPP_URL } = require("../config");
+const { PHONES_URL } = require("../config");
 const { langForContext, replaceBotMenu } = require("./ui");
 const { escapeHtml } = require("../utils/strings");
 const widgetStyles = require("../data/widgetStyles");
@@ -268,8 +268,8 @@ function nextStyle(style, kind, value) {
 const TAB_OF = { t: null, car: "auto", lay: "layout", dim: "dim", acc: "accent" };
 
 function styleLinkUrl(token, lang) {
-  if (!/^https:\/\//.test(WEBAPP_URL || "")) return null;
-  return `${WEBAPP_URL.replace(/\/+$/, "")}/style-link?t=${encodeURIComponent(token)}&lang=${encodeURIComponent(lang)}`;
+  if (!/^https:\/\//.test(PHONES_URL || "")) return null;
+  return `${PHONES_URL.replace(/\/+$/, "")}/style-link?t=${encodeURIComponent(token)}&lang=${encodeURIComponent(lang)}`;
 }
 
 function registerWidgetStyleMenu(bot) {

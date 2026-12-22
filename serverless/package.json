@@ -1,0 +1,19 @@
+{
+  "name": "student-planner-serverless",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Student Planner bot on Telegram Serverless. The CLI is a development tool only.",
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "0.3.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "deploy": "npm run build && tgcloud push",
+    "status": "tgcloud status",
+    "run": "tgcloud run"
+  }
+}

@@ -89,13 +89,13 @@ const isMissed = (record, nowMs = Date.now()) => Boolean(record) &&
   nowMs - Date.parse(record.at) <= RETRY_MAX_AGE_MS;
 
 // Answers people's questions and keeps them for the owner.
-function createQuestionDesk({ assistant }) {
+// `memory` keeps the last exchanges of each person.
+function createQuestionDesk({ assistant, memory = new BoundedMap(2000) }) {
   const questionLimits = [
     createLimiter({ max: 10, windowMs: HOUR }),
     createLimiter({ max: 30, windowMs: 24 * HOUR })
   ];
   const ownerLimit = createLimiter({ max: 5, windowMs: HOUR });
-  const memory = new BoundedMap(2000);
   const inProgress = new Set();
   const answeredAlbums = new BoundedMap(1000);
 
@@ -239,10 +239,10 @@ function createQuestionDesk({ assistant }) {
 
   // Answers the questions that the AI has missed, the newest first. Returns
   // false when some of them are left for another attempt.
-  async function answerMissed(api) {
+  async function answerMissed(api, limit = RETRY_PER_START) {
     if (!assistant.isEnabled()) return true;
     if (!(await waitForRestore())) return false;
-    const missed = listRecords().filter(record => isMissed(record)).slice(0, RETRY_PER_START);
+    const missed = listRecords().filter(record => isMissed(record)).slice(0, limit);
     for (const record of missed) {
       if (!(await answerMissedRecord(api, record))) return false;
     }
@@ -302,4 +302,4 @@ function createQuestionDesk({ assistant }) {
   return { register, ask, answerMissed, saveForOwner, isEnabled: () => assistant.isEnabled() };
 }
 
-module.exports = { createQuestionDesk };
+module.exports = { createQuestionDesk, isMissed };

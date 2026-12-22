@@ -4,7 +4,7 @@
 
 import { tg, inTelegram, haptics, initTelegramChrome, showAlert, confirmAction } from "./telegram.js";
 import { textForClaude } from "./inbox-copy.js";
-import { timeoutSignal } from "./util.js";
+import { apiFetch } from "./api.js";
 
 const REQUEST_TIMEOUT_MS = 20000;
 const MAX_REPLY_LENGTH = 3000;
@@ -69,7 +69,7 @@ function formatWhen(value) {
 }
 
 async function request(path, options) {
-  const response = await fetch(path, { ...options, signal: timeoutSignal(REQUEST_TIMEOUT_MS) });
+  const response = await apiFetch(path, options, REQUEST_TIMEOUT_MS);
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) throw Object.assign(new Error("Request failed"), { status: response.status, code: data.error });
   return data;

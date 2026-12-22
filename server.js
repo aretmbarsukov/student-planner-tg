@@ -23,17 +23,24 @@ const {
   ADMIN_USERNAME,
   ADMIN_IDS,
   OWNER_ID,
-  AI_ASSISTANT_ENABLED
+  AI_ASSISTANT_ENABLED,
+  BOT_HOST,
+  MINI_APP_URL,
+  INTERNAL_SYNC_SECRET
 } = require("./src/config");
+const { Api } = require("grammy");
 const { createBot } = require("./src/bot");
 const { createApp } = require("./src/app");
 const { trackRestore } = require("./src/data/restore");
 const { createUsersBackup } = require("./src/services/usersBackup");
 const { createDailyReport } = require("./src/services/dailyReport");
 const { createFeedbackAsker } = require("./src/services/feedback");
+const { isUsableSecret } = require("./src/security/syncSignature");
 const { tr } = require("./src/i18n");
 
-const bot = createBot();
+// With the bot on Telegram Serverless this process must not touch its webhook or chats.
+const SERVES_PHONES_ONLY = BOT_HOST === "serverless";
+const bot = SERVES_PHONES_ONLY ? null : createBot();
 const app = createApp({ bot });
 const WEBHOOK_ENABLED = Boolean(bot && WEBAPP_URL);
 // Hosts allow about 30 s after SIGTERM; one backup upload alone can take over 10 s.
@@ -86,6 +93,24 @@ function startOwnerServices() {
   process.once("SIGINT", shutdown);
 }
 
+// The styles survive a restart only in the saved copy, which the bot keeps up to date.
+function startPhonesOnly() {
+  console.log("ℹ️  BOT_HOST=serverless — the bot runs on Telegram Serverless, this server only serves the phones.");
+  if (!MINI_APP_URL) console.warn("⚠️  MINI_APP_URL is not set — old Mini App buttons will not lead to the new address.");
+  if (!isUsableSecret(INTERNAL_SYNC_SECRET)) console.warn("⚠️  INTERNAL_SYNC_SECRET is missing or shorter than 32 characters — new styles and import links will not arrive.");
+  if (!BOT_TOKEN || !OWNER_ID) {
+    console.warn("⚠️  BOT_TOKEN and ADMIN_IDS are needed to load the saved styles after a restart.");
+    return;
+  }
+  const backup = createUsersBackup({
+    api: new Api(BOT_TOKEN),
+    ownerId: Number(OWNER_ID),
+    botId: Number(BOT_TOKEN.split(":")[0]),
+    readOnly: true
+  });
+  trackRestore(backup.start(), backup.isReady);
+}
+
 if (require.main === module) {
   // Last line of defence: one failed promise must not stop the bot for everyone.
   // Only the message is logged, never the error object (it can hold user texts).
@@ -93,6 +118,7 @@ if (require.main === module) {
     console.error("Unhandled rejection:", reason && reason.message ? reason.message : String(reason));
   });
   if (bot) startOwnerServices();
+  else if (SERVES_PHONES_ONLY) startPhonesOnly();
   require("./src/data/presets").startPresetSweeper();
   app.listen(PORT, "0.0.0.0", async () => {
     console.log(`🌐 Mini App + API: http://localhost:${PORT}`);
@@ -124,7 +150,7 @@ if (require.main === module) {
         .catch(error => console.error("Bot polling failed:", error.message));
     }
   });
-} else if (!BOT_TOKEN) {
+} else if (!BOT_TOKEN && !SERVES_PHONES_ONLY) {
   console.warn(tr("en", "notConfigured"));
 }
 

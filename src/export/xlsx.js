@@ -1,6 +1,7 @@
 "use strict";
 
 const { readUsers } = require("../data/users");
+const { CSV_HEADER, userRow } = require("./csv");
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);

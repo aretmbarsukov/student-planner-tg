@@ -3,7 +3,8 @@
 // The open button stays hidden until the server confirms the user is an admin.
 
 import { tg, haptics, confirmAction } from "./telegram.js";
-import { escapeHtml, timeoutSignal } from "./util.js";
+import { apiFetch } from "./api.js";
+import { escapeHtml } from "./util.js";
 
 const core = window.SPDevTools;
 
@@ -186,7 +187,7 @@ export function initDevTools({ tr, hooks }) {
   async function ping() {
     const started = performance.now();
     try {
-      const response = await fetch("/health", { cache: "no-store", signal: timeoutSignal(8000) });
+      const response = await apiFetch("/health", { cache: "no-store" }, 8000);
       ui.ping = { ok: response.ok, ms: Math.round(performance.now() - started), at: Date.now(), status: response.status };
     } catch (error) {
       ui.ping = { ok: false, ms: null, at: Date.now(), status: error && error.name === "TimeoutError" ? "timeout" : "offline" };

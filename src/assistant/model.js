@@ -208,6 +208,10 @@ function limitPauseMs(headers) {
 // API", allows one request per 45 seconds and 100 a day for each IP address,
 // so its questions wait in line. Never throws: any failure becomes
 // "unavailable", and the caller passes the question to the author.
+// `state` holds the limits in use: a host that starts anew for each question
+// (serverless/) keeps it and passes it in again.
+const createAssistantState = () => ({ usage: { day: null, count: 0 }, groqPausedUntil: {}, nextSlotAt: 0, pausedUntil: 0 });
+
 function createAssistant({
   enabled = AI_ASSISTANT_ENABLED,
   groqKey = GROQ_API_KEY,
@@ -217,14 +221,11 @@ function createAssistant({
   fetchImpl = fetch,
   now = Date.now,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  state = createAssistantState(),
   logger = console
 } = {}) {
-  const usage = { day: null, count: 0 };
-  const groqPausedUntil = new Map();
   let line = Promise.resolve();
   let queued = 0;
-  let nextSlotAt = 0;
-  let pausedUntil = 0;
 
   // --- Groq -----------------------------------------------------------------
 
@@ -245,7 +246,7 @@ function createAssistant({
     }
     const pauseMs = response.status === 429 ? limitPauseMs(response.headers)
       : GROQ_BROKEN_STATUS.has(response.status) ? GROQ_BROKEN_PAUSE_MS : 0;
-    if (pauseMs > 0) groqPausedUntil.set(model, now() + pauseMs);
+    if (pauseMs > 0) state.groqPausedUntil[model] = now() + pauseMs;
     logger.warn(`AI assistant: ${label} refused:`, response.status);
     return null;
   }
@@ -253,7 +254,7 @@ function createAssistant({
   async function askGroq(messages) {
     if (!groqKey) return null;
     for (const option of groqModels) {
-      if (now() < (groqPausedUntil.get(option.model) || 0)) continue;
+      if (now() < (state.groqPausedUntil[option.model] || 0)) continue;
       const body = await postGroq(option, messages);
       if (body) return { body, label: option.label };
     }
@@ -264,22 +265,22 @@ function createAssistant({
 
   function takeRequest() {
     const day = Math.floor(now() / DAY_MS);
-    if (usage.day !== day) Object.assign(usage, { day, count: 0 });
-    if (usage.count >= maxPerDay) return false;
-    usage.count += 1;
+    if (state.usage.day !== day) state.usage = { day, count: 0 };
+    if (state.usage.count >= maxPerDay) return false;
+    state.usage.count += 1;
     return true;
   }
 
-  const expectedWait = () => Math.max(0, nextSlotAt - now()) + queued * REQUEST_INTERVAL_MS;
+  const expectedWait = () => Math.max(0, state.nextSlotAt - now()) + queued * REQUEST_INTERVAL_MS;
 
   async function waitForSlot() {
-    const ms = nextSlotAt - now();
+    const ms = state.nextSlotAt - now();
     if (ms > 0) await sleep(ms);
   }
 
   // Returns { body } or { error, canRetry }.
   async function sendOnce(messages) {
-    nextSlotAt = now() + REQUEST_INTERVAL_MS;
+    state.nextSlotAt = now() + REQUEST_INTERVAL_MS;
     let response;
     try {
       response = await fetchImpl(POLLINATIONS.url, {
@@ -296,9 +297,9 @@ function createAssistant({
     if (!LIMIT_STATUS.has(response.status)) return { error, canRetry: RETRYABLE_STATUS.has(response.status) };
 
     const waitMs = Number(response.headers.get("retry-after")) * 1000 || REQUEST_INTERVAL_MS;
-    nextSlotAt = now() + waitMs;
+    state.nextSlotAt = now() + waitMs;
     if (waitMs <= maxWaitMs) return { error, canRetry: true };
-    pausedUntil = now() + Math.min(waitMs, DAY_MS);
+    state.pausedUntil = now() + Math.min(waitMs, DAY_MS);
     return { error, canRetry: false };
   }
 
@@ -316,7 +317,7 @@ function createAssistant({
     queued += 1;
     const turn = line.then(async () => {
       try {
-        if (now() < pausedUntil) throw new Error("The free limit is used up");
+        if (now() < state.pausedUntil) throw new Error("The free limit is used up");
         await waitForSlot();
       } finally {
         queued -= 1;
@@ -343,7 +344,7 @@ function createAssistant({
     if (groq) return finish(groq.body, groq.label, prompt);
 
     const waitMs = expectedWait();
-    if (now() < pausedUntil || waitMs > maxWaitMs || !takeRequest()) return emptyResult("unavailable");
+    if (now() < state.pausedUntil || waitMs > maxWaitMs || !takeRequest()) return emptyResult("unavailable");
     if (onWait && waitMs > NOTICEABLE_WAIT_MS) onWait(waitMs);
     try {
       return finish(await sendInLine(prompt.messages), POLLINATIONS.label, prompt);
@@ -357,4 +358,4 @@ function createAssistant({
   return { isEnabled: () => enabled, ask };
 }
 
-module.exports = { createAssistant, buildPrompt, GROQ_MODELS, MISSING_SECTION };
+module.exports = { createAssistant, createAssistantState, buildPrompt, GROQ_MODELS, MISSING_SECTION };

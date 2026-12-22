@@ -48,11 +48,13 @@ async function downloadDocumentText(api, document) {
   return buffer.toString("utf8");
 }
 
-function registerHandlers(bot, { assistant = createAssistant() } = {}) {
+// The options replace what this process keeps in memory, for a host that has no
+// memory between updates (serverless/), and for the tests.
+function registerHandlers(bot, { assistant = createAssistant(), memory, jsonParts: givenParts, broadcast } = {}) {
   // Without an owner nobody could receive the questions the AI cannot answer.
-  const desk = OWNER_ID ? createQuestionDesk({ assistant }) : null;
+  const desk = OWNER_ID ? createQuestionDesk({ assistant, memory }) : null;
   // A long schedule arrives in several messages; this one says when its end never came.
-  const jsonParts = createJsonParts({
+  const jsonParts = givenParts || createJsonParts({
     onTimeout: (chatId, { lang }) => {
       bot.api.sendMessage(chatId, tr(lang, "jsonIncomplete"), { parse_mode: "HTML" })
         .catch(error => console.error("JSON hint failed:", error.description || error.message));
@@ -111,7 +113,7 @@ function registerHandlers(bot, { assistant = createAssistant() } = {}) {
   });
 
   // Only on an admin's confirmation, never on start or deploy.
-  registerStyleBroadcast(bot);
+  registerStyleBroadcast(bot, broadcast);
   registerWidgetStyleMenu(bot);
 
   bot.command("export_users", async ctx => {

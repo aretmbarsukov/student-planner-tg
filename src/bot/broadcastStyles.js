@@ -95,7 +95,8 @@ function reportText(report) {
 
 /**
  * Registers /broadcast_styles. Options are for the tests: a fake clock, sleep,
- * delivery log and recipient list.
+ * delivery log and recipient list. A host without a lasting process (serverless/)
+ * gives its saved `pending`, and `startRun` and `isRunning` for its own sending.
  */
 function registerStyleBroadcast(bot, options = {}) {
   const now = options.now || Date.now;
@@ -104,13 +105,14 @@ function registerStyleBroadcast(bot, options = {}) {
   const sleep = options.sleep;
   const delayMs = options.delayMs;
   // One confirmation per preview: the token of the button, its admin and its expiry.
-  const pending = new Map();
+  const pending = options.pending || new Map();
   let running = null;
+  const isRunning = options.isRunning || (() => Boolean(running));
 
   const allowed = ctx => isAdmin(ctx) && ctx.chat && ctx.chat.type === "private";
 
   async function showPreview(ctx) {
-    if (running) {
+    if (isRunning()) {
       await ctx.reply("⏳ Розсилка вже йде. Звіт прийде, коли вона закінчиться.");
       return;
     }
@@ -176,7 +178,7 @@ function registerStyleBroadcast(bot, options = {}) {
       await ctx.answerCallbackQuery({ text: "Час підтвердження минув. Набери /broadcast_styles ще раз.", show_alert: true });
       return;
     }
-    if (running) {
+    if (isRunning()) {
       await ctx.answerCallbackQuery({ text: "Розсилка вже йде.", show_alert: true });
       return;
     }
@@ -184,6 +186,10 @@ function registerStyleBroadcast(bot, options = {}) {
     await ctx.editMessageText("🚀 Розсилку запущено. Звіт прийде сюди, коли вона закінчиться.").catch(() => {});
     const adminChat = ctx.chat.id;
     console.log("Style broadcast started");
+    if (options.startRun) {
+      await options.startRun(adminChat);
+      return;
+    }
     // In the background: the webhook must answer Telegram quickly.
     running = runBroadcast({
       api: bot.api,
@@ -208,7 +214,7 @@ function registerStyleBroadcast(bot, options = {}) {
       });
   });
 
-  return { isRunning: () => Boolean(running), waitForRun: () => running || Promise.resolve() };
+  return { isRunning, waitForRun: () => running || Promise.resolve() };
 }
 
-module.exports = { registerStyleBroadcast, styleMessage, reportText, CAMPAIGN };
+module.exports = { registerStyleBroadcast, styleMessage, recipients, reportText, CAMPAIGN };

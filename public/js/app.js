@@ -1,5 +1,6 @@
 // Student Planner Mini App ? wizard state, rendering and Telegram integration.
 import { T } from "./i18n.js";
+import { apiFetch } from "./api.js";
 import { initAppearance } from "./appearance.js";
 import { initDevTools } from "./devtools.js";
 import { createDraftStore } from "./draft.js";
@@ -12,7 +13,7 @@ import {
 import { DAY_ORDER, PALETTE, THEMES, ACCENT_COLORS, BLOCK_IDS, LOCK_BLOCK_IDS, LOCK_BLOCK_DEFAULTS, GRADE_SCALES } from "./constants.js";
 import {
   clampInt, escapeHtml, safeColor, toMinutes, toHHMM,
-  pickLang, normalizeBirthday, encodePreset, decodePreset, timeoutSignal, parseGradeList, nextSubjectSeq
+  pickLang, normalizeBirthday, encodePreset, decodePreset, parseGradeList, nextSubjectSeq
 } from "./util.js";
 import {
   tg, haptics, initTelegramChrome, showBackButton, setMainButton,
@@ -1236,13 +1237,6 @@ function buildConfig() {
   };
 }
 
-// fetch() that aborts after `timeoutMs`, so a stalled network never leaves the
-// wizard stuck in the "submitting" state. An abort rejects like a network
-// failure, which the callers already handle.
-function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
-  return fetch(url, { ...options, signal: timeoutSignal(timeoutMs) });
-}
-
 // An Android delivery uploads a multi-megabyte APK after a cold start of the
 // server; 20 s cut it off while the files were still on their way.
 const GENERATE_TIMEOUT_MS = 90000;
@@ -1251,7 +1245,7 @@ async function trackMiniAppSession() {
   const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
   if (!tgUser || !tg || !tg.initData) return false;
   try {
-    const response = await fetchWithTimeout("/api/session", {
+    const response = await apiFetch("/api/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1282,7 +1276,7 @@ async function applyStyleOnly() {
       theme: state.theme,
       tweaks: isCatalogTheme(state.theme) ? sanitizeTweaks(state.styleTweaks) : DEFAULT_TWEAKS
     };
-    const response = await fetchWithTimeout("/api/widget-style", {
+    const response = await apiFetch("/api/widget-style", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId: user.id, initData: tg.initData, style })
@@ -1315,7 +1309,7 @@ async function generateWidget() {
   updateNav();
 
   try {
-    const response = await fetchWithTimeout("/api/generate", {
+    const response = await apiFetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1478,7 +1472,7 @@ async function loadAdminTools() {
   const user = adminUser();
   if (!user) return false;
   try {
-    const response = await fetchWithTimeout(`/api/admin/stats?userId=${encodeURIComponent(user.id)}`, {
+    const response = await apiFetch(`/api/admin/stats?userId=${encodeURIComponent(user.id)}`, {
       headers: { "x-telegram-init-data": tg.initData }
     });
     if (!response.ok) return false;
@@ -1502,7 +1496,7 @@ async function fetchAdminDiag() {
   const user = adminUser();
   if (!user) return null;
   try {
-    const response = await fetchWithTimeout(`/api/admin/diag?userId=${encodeURIComponent(user.id)}`, {
+    const response = await apiFetch(`/api/admin/diag?userId=${encodeURIComponent(user.id)}`, {
       headers: { "x-telegram-init-data": tg.initData }
     }, 10000);
     const data = await response.json().catch(() => ({}));
@@ -1519,7 +1513,7 @@ async function sendAdminTest(stateName, platforms) {
   const user = adminUser();
   if (!user) throw new Error("initData");
   const config = adminTestConfig();
-  const response = await fetchWithTimeout("/api/admin/test", {
+  const response = await apiFetch("/api/admin/test", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

@@ -2,7 +2,7 @@
 
 const fs = require("fs");
 const crypto = require("crypto");
-const { TEMPLATE_PATH, CONFIG_MARKER, BUILD_MARKER, ORIGIN_MARKER, THEME_PACK_MARKER, WEBAPP_URL } = require("../config");
+const { TEMPLATE_PATH, CONFIG_MARKER, BUILD_MARKER, ORIGIN_MARKER, THEME_PACK_MARKER, PHONES_URL } = require("../config");
 const { normalizeConfig } = require("./normalize");
 const { loadThemePack } = require("./themes");
 const { jsonForInlineScript } = require("../utils/strings");
@@ -35,7 +35,7 @@ async function loadTemplate() {
   const build = crypto.createHash("sha256").update(text).update("\n").update(themes.json).digest("hex").slice(0, 16);
   const code = text
     .replace(BUILD_MARKER, () => JSON.stringify(build))
-    .replace(ORIGIN_MARKER, () => JSON.stringify(WEBAPP_URL))
+    .replace(ORIGIN_MARKER, () => JSON.stringify(PHONES_URL))
     .replace(THEME_PACK_MARKER, () => jsonForInlineScript(themes.pack));
   cachedTemplate = { mtimeMs: stat.mtimeMs, size: stat.size, themeStamp: themes.stamp, build, code };
   return cachedTemplate;

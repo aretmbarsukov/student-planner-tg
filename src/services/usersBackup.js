@@ -65,6 +65,8 @@ function createUsersBackup({
   backgroundRetryMs = 60000,
   // Longer than the time a host keeps the old server running during a deploy.
   settleMs = 3 * 60 * 1000,
+  // Another host owns the saved copy: only the styles are read from it, for the phones.
+  readOnly = false,
   logger = console
 }) {
   let ready = false;
@@ -122,6 +124,10 @@ function createUsersBackup({
     }
     const file = await api.getFile(message.document.file_id, requestSignal());
     const backup = parseBackup(await fetchFile(file.file_path));
+    if (readOnly) {
+      restoreWidgetStyles(backup.widgetStyles);
+      return backup.users.length;
+    }
     const total = restoreUsers(backup.users);
     restoreLastReportAt(backup.lastReportAt);
     restoreInbox(backup.inbox);
@@ -169,6 +175,7 @@ function createUsersBackup({
       try {
         const result = await restoreOnce();
         ready = true;
+        if (readOnly) return result;
         if (dirty) scheduleUpload(debounceMs);
         setTimeout(() => {
           dirty = true;
@@ -271,7 +278,7 @@ function createUsersBackup({
     timer = null;
     running = running.then(async () => {
       if (!ready) return false;
-      if (!dirty) return true;
+      if (!dirty || readOnly) return true;
       dirty = false;
       try {
         await upload();
@@ -295,14 +302,22 @@ function createUsersBackup({
       dirty = true;
       if (ready) scheduleUpload(debounceMs);
     };
-    onUsersChanged(onChange);
-    onInboxChanged(onChange);
-    onAnswersChanged(onChange);
-    onWidgetStylesChanged(onChange);
+    if (!readOnly) {
+      onUsersChanged(onChange);
+      onInboxChanged(onChange);
+      onAnswersChanged(onChange);
+      onWidgetStylesChanged(onChange);
+    }
     return restoreWithRetries(retryDelaysMs);
   }
 
-  return { start, flush, isReady: () => ready };
+  // Saves everything now, for a host that calls this from a schedule (serverless/).
+  function saveNow() {
+    dirty = true;
+    return flush();
+  }
+
+  return { start, flush, saveNow, isReady: () => ready };
 }
 
 module.exports = { createUsersBackup, BACKUP_FILE_NAME };

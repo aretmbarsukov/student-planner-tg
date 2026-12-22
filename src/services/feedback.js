@@ -71,9 +71,9 @@ function createFeedbackAsker({
   keepAwake,
   now = Date.now,
   pauseMs = 100,
+  attempts = new Map(),
   logger = console
 }) {
-  const attempts = new Map();
   let busy = false;
   let lastPingAt = -Infinity;
 
