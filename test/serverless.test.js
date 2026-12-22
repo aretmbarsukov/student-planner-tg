@@ -601,6 +601,17 @@ test("serverless backup: takes over the pinned copy, then keeps it up to date", 
   assert.equal(host.named("sendDocument").length, 0, "the pinned message is edited, not sent again");
 });
 
+test("serverless broadcast: people reached before the move are not sent the message again", async () => {
+  const host = await createHost();
+  await host.run(message(PERSON, "/start"));
+  assert.equal(await host.markEveryoneReached(), 1);
+  await host.receive(message(ADMIN, "/broadcast_styles"), host.enqueue);
+  await host.drain();
+  const texts = host.named("sendMessage").map(call => call.payload.text);
+  // Only the admin, who has just come, is still waiting.
+  assert.ok(texts.some(text => /Надіслати це повідомлення <b>1<\/b>/.test(text)), texts.at(-1));
+});
+
 test("serverless backup: an unreadable or foreign pin is left alone", async () => {
   const host = await createHost({ answers: { getChat: () => ({ id: ADMIN, pinned_message: { message_id: 9, from: { id: ADMIN }, text: "note" } }) } });
   await host.run(message(PERSON, "/start"));

@@ -1,4 +1,5 @@
 .tgcloud/
+.tgcloud-*/
 node_modules/
 tgcloud/lib/generated/
 dist/

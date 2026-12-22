@@ -466,7 +466,8 @@ export function createRuntime({ api, store: realStore, kv: realKv, fetch, enqueu
     tick: schedule.tick,
     answerMissed: schedule.answerMissed,
     saveBackup: schedule.saveBackup,
-    runPhoneSync: phoneSync.run
+    runPhoneSync: phoneSync.run,
+    markEveryoneReached: broadcast.markEveryoneReached
   };
 }
 

@@ -122,5 +122,15 @@ export function createBroadcast({ store, kv, withBot, newId }) {
     await enqueue('broadcast', { run: state.run });
   }
 
-  return { prepare, runBatch, resume };
+  /**
+   * For people who got the message while the bot ran elsewhere: that log did not
+   * move here. Without this they would get it again.
+   */
+  async function markEveryoneReached() {
+    const people = await store.readAll('users');
+    for (const { id } of people) await store.claim(STORE, id, { id: String(id), run: 'before', status: 'sent' });
+    return people.length;
+  }
+
+  return { prepare, runBatch, resume, markEveryoneReached };
 }
